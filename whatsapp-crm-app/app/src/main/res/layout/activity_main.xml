@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pantalla única, SIN cabecera de la app (v1.0.1) y SIN botón de
+     menú (v1.0.2): el panel ocupa toda la pantalla, de borde a borde,
+     sin nada superpuesto de la app. La barra verde "WhatsApp CRM" de
+     v1.0.0 (LinearLayout de 56 dp) se eliminó en v1.0.1: era de la app,
+     no del panel, y el panel ya trae su propia cabecera (AUTOIMPULSO).
+     El tema ya era NoActionBar; no hay Toolbar ni ActionBar que quitar.
+     En v1.0.2 se quitó también el botón flotante ⋮ (btnMenu, 36 dp) y
+     su menú (Volver a escanear / Desvincular): Hugo lo pidió así. Sin
+     menú en el teléfono, el re-escaneo sigue siendo automático — si el
+     bot se reinicia o se desvincula, /mobile/me dice no vinculado y la
+     app vuelve sola al escáner — y Desvincular se hace desde el panel
+     de la PC, en Configuración > Móvil. Nunca hay pantalla en blanco:
+     si no hay vínculo se ve el escáner. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- ============ ESCÁNER ============ -->
+    <RelativeLayout
+        android:id="@+id/scannerView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/black">
+
+        <SurfaceView
+            android:id="@+id/cameraPreview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <TextView
+            android:id="@+id/txtScannerHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentTop="true"
+            android:background="#80000000"
+            android:gravity="center"
+            android:padding="16dp"
+            android:text="@string/scan_hint"
+            android:textColor="@android:color/white"
+            android:textSize="16sp" />
+
+        <!-- Marco de encuadre -->
+        <View
+            android:layout_width="240dp"
+            android:layout_height="240dp"
+            android:layout_centerInParent="true"
+            android:background="@drawable/scanner_frame" />
+
+        <TextView
+            android:id="@+id/txtScannerError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentBottom="true"
+            android:background="#80000000"
+            android:gravity="center"
+            android:padding="12dp"
+            android:textColor="#FFCDD2"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/scannerProgress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:visibility="gone" />
+    </RelativeLayout>
+
+    <!-- ============ WEBVIEW (pantalla completa) ============ -->
+    <WebView
+        android:id="@+id/webView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <!-- ============ ERROR DE CARGA DEL PANEL ============ -->
+    <LinearLayout
+        android:id="@+id/webErrorView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="32dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="@string/web_error"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/btnRetryWeb"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/retry" />
+    </LinearLayout>
+
+</FrameLayout>

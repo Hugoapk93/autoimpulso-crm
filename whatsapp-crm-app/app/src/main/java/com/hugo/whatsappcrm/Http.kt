@@ -1,0 +1,71 @@
+package com.hugo.whatsappcrm
+
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+
+/**
+ * Capa HTTP mínima con HttpURLConnection (sin OkHttp, para no añadir
+ * dependencias). El transporte se inyecta para poder probar la lógica
+ * de canje/vínculo con un fake sin tocar la red.
+ */
+data class HttpResponse(val status: Int, val body: String)
+
+interface HttpTransport {
+    @Throws(IOException::class)
+    fun postJson(url: String, jsonBody: String): HttpResponse
+
+    /** POST con cabeceras (p. ej. `x-api-token`). Por defecto las ignora
+     * para que los fakes de pruebas que solo implementan postJson de 2
+     * args sigan compilando; el transporte real sí las envía. */
+    @Throws(IOException::class)
+    fun postJson(url: String, jsonBody: String, headers: Map<String, String>): HttpResponse {
+        return postJson(url, jsonBody)
+    }
+
+    @Throws(IOException::class)
+    fun get(url: String, headers: Map<String, String> = emptyMap()): HttpResponse
+}
+
+class HttpUrlConnectionTransport(
+    private val connectTimeoutMs: Int = 10_000,
+    private val readTimeoutMs: Int = 15_000
+) : HttpTransport {
+
+    override fun postJson(url: String, jsonBody: String): HttpResponse {
+        return postJson(url, jsonBody, emptyMap())
+    }
+
+    override fun postJson(url: String, jsonBody: String, headers: Map<String, String>): HttpResponse {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+            headers.forEach { (k, v) -> setRequestProperty(k, v) }
+        }
+        conn.outputStream.use { it.write(jsonBody.toByteArray(StandardCharsets.UTF_8)) }
+        return readResponse(conn)
+    }
+
+    override fun get(url: String, headers: Map<String, String>): HttpResponse {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            headers.forEach { (k, v) -> setRequestProperty(k, v) }
+        }
+        return readResponse(conn)
+    }
+
+    private fun readResponse(conn: HttpURLConnection): HttpResponse {
+        val status = conn.responseCode
+        val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+        val body = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() } ?: ""
+        conn.disconnect()
+        return HttpResponse(status, body)
+    }
+}

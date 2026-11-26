@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'com.google.gms.google-services'
+}
+
+android {
+    compileSdk 30
+    buildToolsVersion '30.0.3'
+
+    defaultConfig {
+        applicationId 'com.hugo.whatsappcrm'
+        minSdk 24
+        targetSdk 30
+        versionCode 4
+        versionName '1.1.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+}
+
+dependencies {
+    // Único escáner de QR: ZXing core, JAR Java puro, sin recursos Android
+    // ni dependencias transitivas. (Ver README.md: por qué no CameraX/ML Kit.)
+    implementation 'com.google.zxing:core:3.5.2'
+    // Notificaciones FCM: el AAR declara minCompileSdk=1 (verificado en
+    // Google Maven), así que compileSdk 30 vale. Requiere
+    // app/google-services.json al compilar: en GitHub Actions viene del
+    // secreto GOOGLE_SERVICES_JSON (nunca se commitea).
+    implementation 'com.google.firebase:firebase-messaging:24.1.2'
+
+    testImplementation 'junit:junit:4.13.2'
+    // org.json real para las pruebas JVM: android.jar solo trae stubs que
+    // lanzan RuntimeException("Stub!") al ejecutarse.
+    testImplementation 'org.json:json:20230618'
+}
