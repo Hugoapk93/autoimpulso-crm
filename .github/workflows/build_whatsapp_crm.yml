@@ -31,7 +31,7 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Instalar plataforma y build-tools
         run: sdkmanager "platforms;android-30" "build-tools;30.0.3"
