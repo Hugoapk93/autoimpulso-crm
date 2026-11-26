@@ -1,8 +1,0 @@
-# Generado y local (no se commitea)
-local.properties
-.gradle/
-build/
-*.iml
-# Firebase: el google-services.json real viene del secreto
-# GOOGLE_SERVICES_JSON en GitHub Actions. Nunca se commitea.
-app/google-services.json

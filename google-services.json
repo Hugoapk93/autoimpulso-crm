@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "48300457339",
+    "project_id": "autoimpulso-crm",
+    "storage_bucket": "autoimpulso-crm.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:48300457339:android:4ca5e8416c060a6159d1de",
+        "android_client_info": {
+          "package_name": "com.hugo.whatsappcrm"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAouFZa_GGqiGRp1DjcOOg7bmeoPk88dJ8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

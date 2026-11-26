@@ -1,21 +1,15 @@
-buildscript {
-    repositories {
-        mavenCentral()
-        google()
-    }
-    dependencies {
-        classpath 'com.android.tools.build:gradle:4.2.2'
-    }
+// Top-level build file: configuración de los plugins (AGP + Kotlin +
+// google-services para Firebase). La compilación normal es
+// ./gradlew assembleDebug (en GitHub Actions o en un equipo donde Gradle
+// pueda hablar con su daemon; ver README.md, apartado "Por qué no se
+// compiló con Gradle en esta VM").
+
+plugins {
+    id 'com.android.application' version '7.4.2' apply false
+    id 'org.jetbrains.kotlin.android' version '1.7.20' apply false
+    id 'com.google.gms.google-services' version '4.4.2' apply false
 }
 
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
-        maven { url "https://jitpack.io" }
-    }
-}
-
-task clean(type: Delete) {
+tasks.register('clean', Delete) {
     delete rootProject.buildDir
 }
