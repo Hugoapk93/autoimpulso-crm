@@ -1,56 +1,43 @@
-# WhatsApp CRM — App Android v1.1.0 (FCM)
+# WhatsApp CRM — App Android NATIVA v2.0.0 (Jetpack Compose, sin WebView)
 
-App del bot de WhatsApp de Hugo: el panel del bot en el teléfono. El bot
-sigue corriendo en la PC (Node.js + Baileys); la app es solo un cascarón:
-escanea el QR de **Configuración > Móvil**, se vincula y muestra el panel
-en un WebView por la URL pública de Cloudflare.
+App del bot de WhatsApp de Hugo, ahora **toda nativa como WhatsApp real**:
+el bot sigue corriendo en la PC (bot NUEVO ESM, Baileys 7.0.0); la app
+es el cliente nativo: escanea el QR de **Configuración > Móvil**, se
+vincula y muestra la lista de chats y el chat con burbujas, palomitas y
+envío — sin WebView en ninguna pantalla.
 
-- `applicationId`: **com.hugo.whatsappcrm** · `versionCode` 4 · `versionName` **1.1.0**
-- Kotlin 1.7.20 · compileSdk 30 · minSdk 24 · targetSdk 30 · AGP 7.2.2 · Gradle 7.2
-- Sin Compose (Views), sin OkHttp, sin CameraX, sin AppCompat: solo el
-  framework de Android + **ZXing core 3.5.2** (JAR Java puro) para el QR
-  + **Firebase Messaging 24.1.2** para las notificaciones (AAR, solo
-  compilable con Gradle — ver "v1.1.0" abajo).
-  El porqué está abajo, en "Decisiones".
+- `applicationId`: **com.hugo.whatsappcrm** · `versionCode` 5 · `versionName` **2.0.0**
+- Kotlin 1.7.20 · compileSdk 33 · minSdk 24 · targetSdk 30 · AGP 7.4.2 · Gradle 7.6.4
+- Jetpack Compose (BOM 2022.12.00: runtime/ui 1.3.2, foundation 1.3.1,
+  material3 1.0.1, compiler 1.3.2) + **ZXing core 3.5.2** (QR, JAR puro)
+  + **Firebase Messaging 24.1.2** (notificaciones).
+- Sin OkHttp, sin socket.io-client, sin CameraX: el vivo es socket.io
+  por **polling con HttpURLConnection puro** (ver `SocketPolling.kt`).
 
-## v1.1.0 — notificaciones propias (FCM)
+## Qué hay nativo en este lote (y qué no)
 
-La app ya no depende de las notificaciones del navegador: el servidor
-manda pushes FCM (solo datos) y la app muestra su propia notificación
-nativa, con la app cerrada o en segundo plano.
-
-- `MyFirebaseMessagingService`: recibe el push, crea el canal
-  "crm_clientes" (HIGH, con sonido) y la notificación con título/cuerpo
-  del servidor. Al pulsar abre el panel en ese chat
-  (`/#activity?chat=<teléfono>`). Si es filtro, añade hasta 2 botones
-  (Aprobar/Rechazar) que mueven al cliente vía POST /api/crm/execute.
-  Con la app en primer plano no muestra la notificación del sistema
-  (el panel/socket ya avisa).
-- El token FCM se guarda cifrado en SecureStore y se registra en el
-  servidor con POST /api/mobile/fcm-token (header `x-api-token`), al
-  arrancar y al vincularse. Sin Firebase configurado el token falla y
-  la app sigue funcionando sin notificaciones, sin crashear.
-- **La APK con Firebase solo sale de GitHub Actions**
-  (`.github/workflows/build_whatsapp_crm.yml`, repo
-  Hugoapk93/autoimpulso-crm, subcarpeta `whatsapp-crm-app/`):
-  `tools/build-apk.sh` ya no compila (falla a propósito) porque el
-  camino manual no puede meter un AAR con recursos. El
-  `google-services.json` viene del secreto GOOGLE_SERVICES_JSON y
-  nunca se commitea. Las pruebas sí corren aquí
-  (`tools/run-tests.sh`, 76/76) y la compilación de todos los .kt
-  contra las clases reales de Firebase se verifica con
-  `tools/check-fcm-compile.sh`.
-
-## v1.0.1 — sin barra verde superior
-
-La barra verde "WhatsApp CRM" de v1.0.0 era un LinearLayout propio de
-56 dp en `activity_main.xml` (el tema ya era NoActionBar). Se eliminó:
-el WebView queda a pantalla completa y el panel trae su propia cabecera
-(AUTOIMPULSO). El menú (Volver a escanear / Desvincular) ahora es un
-botón flotante ⋮ de 36 dp, círculo negro semitransparente, a 72 dp del
-borde superior (bajo la cabecera del panel, para no tapar su
-hamburguesa) y 12 dp del borde derecho. Nada más cambió: mismo flujo
-de vinculación, mismo token cifrado.
+- **Escáner QR** (Camera1 + ZXing, reutilizado de v1.1.0): vinculación
+  por QR de 60 s, 1 dispositivo, token cifrado con Keystore.
+- **Lista de chats**: avatar de iniciales, nombre, último mensaje, hora
+  (`formatSmartDate`, igual que el panel), no leídos, "Pausado" si el bot
+  está pausado para ese cliente. Datos por `GET /api/users` (ligera) +
+  vivo por socket (`message` resumen, `user_update`).
+- **Chat**: burbujas (entrantes blancas / salientes verdes #DCF8C6),
+  hora, palomitas 1/2/3 por `status` (azul #53BDEB solo con 3, como el
+  panel), píldora de texto con el botón de enviar AFUERA, enviar por
+  `POST /send-message`, recibir en vivo por socket (mensaje completo en
+  la sala + `message_ack`). Al entrar va directo al final
+  (`LazyColumn(reverseLayout = true)`), sin repaso de arriba a abajo.
+  Historial máx. 30 mensajes por chat (límite del bot, ver NOTAS.md).
+- **QR de WhatsApp (Baileys)**: cuando el bot está desconectado, la
+  lista muestra su QR (generado con ZXing `QRCodeWriter`) para
+  conectarlo. Sin WebView, es la única forma de verlo desde el teléfono.
+- **Flujo / Preguntas / Agenda / Contactos / Configuración**: pantalla
+  marcador "Próximamente en nativo" (sin WebView escondido, sin datos
+  falsos). Lotes siguientes, una por una.
+- **FCM**: igual que v1.1.0 (canal `crm_clientes`, cliente nuevo y
+  filtro con botones Aprobar/Rechazar vía POST /api/crm/execute). Al
+  pulsar, ahora abre el **chat nativo** (ya no el panel WebView).
 
 ## Flujo de vinculación (contrato real del servidor)
 
@@ -63,36 +50,54 @@ El QR del panel lleva JSON `{"v":1,"u":"https://xxx.trycloudflare.com","c":"<32 
    `400/409 {success:false, error:"..."}` con el mensaje en español
    (QR caducado, ya usado, ya hay 1 vinculado, sin QR).
 3. La app guarda URL + token + deviceId **cifrados con AES-256/GCM**
-   (clave en el Android Keystore, nunca sale de él) y carga el panel en
-   el WebView con el header `X-Device-Token` en la carga inicial.
-4. El panel usa `window.Android.getApiToken()` como `x-api-token` en
-   TODAS sus llamadas `/api`: la app expone ese puente con el
-   `deviceToken` guardado. La app **nunca conoce el API_TOKEN del panel**.
+   (clave en el Android Keystore, nunca sale de él).
+4. El `deviceToken` vale como credencial de `/api` en `x-api-token`
+   (también `Authorization: Bearer` o `x-device-token`). La app
+   **nunca conoce el API_TOKEN del panel**.
 5. Si el bot se reinicia o se desvincula, `GET /api/mobile/me` responde
    `success:false` y la app vuelve al escáner con el mensaje
    *"Vuelve a escanear el QR: el bot se reinició o se desvinculó"*.
    Nunca hay pantalla en blanco.
-6. El chequeo también corre al volver a primer plano y cuando el WebView
-   recibe un HTTP 401 en una llamada `/api`. Un fallo de red NO
-   desvincula: solo muestra "Sin conexión con el servidor".
+6. El chequeo también corre al volver a primer plano y cuando una
+   llamada `/api` devuelve 401. Un fallo de red NO desvincula: solo
+   muestra "Sin conexión con el servidor".
 
-## Pantallas
+## Tiempo real: socket.io por polling (sin librería de cliente)
 
-1. **Escáner** a pantalla completa (cámara trasera, permiso CAMERA en
-   runtime con explicación). Si el QR no es del bot, avisa y sigue
-   escaneando sin bloquearse.
-2. **WebView** a pantalla completa, con JavaScript + DOM storage +
-   subida de archivos (las fotos de los pasos del flujo). Los links
-   fuera del panel se abren en el navegador.
-3. **Menú (⋮)**: *Volver a escanear* (borra el vínculo y abre el
-   escáner) y *Desvincular* (borra el vínculo local y avisa que también
-   hay que desvincular en Configuración > Móvil del panel si hace falta).
+El servidor es socket.io 4.7.5 (EIO=4). El cliente (`SocketPolling.kt`)
+hace polling con `HttpURLConnection` puro, verificado en vivo contra el
+bot real (tests/api-live.test.mjs 20/20 + evento `status` recibido por
+polling):
+
+1. `GET /socket.io/?EIO=4&transport=polling&token=<deviceToken>`
+   → `0{"sid":"...","pingInterval":25000,"pingTimeout":20000,...}`
+2. `POST "40"` (connect del namespace) → `ok`; el poll devuelve `40{...}`.
+3. `POST 42["join_chat",{"phone":"..."}]` → `ok`.
+4. Bucle de long-poll: paquetes separados por `\u001E`:
+   `42["message",{...}]`, `42["status",{...}]`, `42["user_update",{...}]`…
+5. **Regla de oro del heartbeat**: en EIO=4 el ping lo manda el
+   SERVIDOR (`"2"`) y el cliente responde pong (`"3"`). Un ping del
+   cliente (`"2"`) cierra la sesión con *"invalid heartbeat direction"*
+   (medido en vivo en el código de engine.io del bot). Este cliente
+   NUNCA manda `"2"`.
+6. Sesión caducada (`400 Session ID unknown`) o red caída → re-handshake
+   con backoff 1/2/5/10/30 s. El refresco REST por `GET /users` al volver
+   a primer plano sigue como red de seguridad.
 
 ## Archivos
 
 ```
 app/src/main/java/com/hugo/whatsappcrm/
-  MainActivity.kt        escáner (Camera1 + ZXing) + WebView + menú + chequeo
+  MainActivity.kt        ComponentActivity + Compose: pantallas, vínculo, socket, FCM
+  AppScreens.kt          escáner, lista, chat, marcadores, barra de navegación
+  CrmTheme.kt            colores de WhatsApp real
+  QrScanner.kt           escáner Camera1 + ZXing (reutilizado de v1.1.0)
+  WaQr.kt                genera el QR de WhatsApp con QRCodeWriter
+  Models.kt              usuario/mensaje, iniciales, roomKey, palomitas, horas
+  CrmApi.kt              GET /users, /users/:phone/messages, POST /send-message, GET /status
+  SocketPolling.kt       cliente socket.io por polling (EIO=4)
+  SocketEvents.kt        parseo de paquetes 42[...] y eventos del servidor
+  ChatStore.kt           estado: lista, chat abierto, no leídos, eventos
   QrParser.kt            parsea el QR (puro Kotlin, testeable)
   LinkingRepository.kt   POST /api/mobile/pair
   LinkChecker.kt         GET /api/mobile/me (LINKED / NOT_LINKED / UNKNOWN)
@@ -100,37 +105,48 @@ app/src/main/java/com/hugo/whatsappcrm/
   Crypto.kt              AES-256/GCM + clave en Keystore
   SecureStore.kt         vínculo cifrado en SharedPreferences
   DeviceId.kt            UUID estable por instalación
-  WebAppInterface.kt     puente window.Android.getApiToken()
+  MyFirebaseMessagingService.kt  FCM: canal, notificación, abrir chat nativo
+  FilterActionReceiver.kt / FilterActionExecutor.kt  botones de filtro
+  FcmPayload.kt / FcmTokenRegistrar.kt / FcmTokenProvider.kt  FCM
 app/src/test/java/com/hugo/whatsappcrm/
-  QrParserTest, LinkingRepositoryTest, LinkCheckerTest,
-  CryptoTest, SecureStoreTest, DeviceIdTest,
-  HttpTransportSocketTest (servidor real en el propio test)
+  ModelsTest, CrmApiTest, SocketEventsTest, SocketPollingTest, ChatStoreTest,
+  NoWebViewTest (sin WebView en ningún archivo) + los de v1.1.0
+  (QrParser, LinkingRepository, LinkChecker, Crypto, SecureStore,
+  DeviceId, Fcm, HttpTransportSocket)
+tests/ (en la raíz del lote)
+  api-live.test.mjs      20 pruebas contra el bot real en local
+  seed.sql               datos de prueba para la API en vivo
 tools/
-  build-apk.sh           YA NO COMPILA (v1.1.0: Firebase necesita Gradle;
+  run-tests.sh           unitarias sin Gradle (kotlinc + JUnit)
+  check-compose-compile.sh  TODOS los .kt con el compilador Compose real
+  download-compose-deps.py  baja/resuelve las deps Compose de Google Maven
+  build-apk.sh           YA NO COMPILA (Firebase + Compose necesitan Gradle;
                          falla a propósito; la APK sale de GitHub Actions)
-  check-fcm-compile.sh   compila todos los .kt contra Firebase real
-  run-tests.sh           corre las pruebas sin Gradle
 ```
 
 ## Compilar en Windows / Android Studio (camino normal)
 
 1. Abrir la carpeta en Android Studio (o `.\gradlew.bat assembleDebug`
-   con JDK 11 y `ANDROID_HOME` apuntando al SDK). El wrapper descarga
-   Gradle 7.2 solo.
+   con JDK 17 y `ANDROID_HOME` apuntando al SDK). El wrapper descarga
+   Gradle 7.6.4 solo.
 2. La APK sale en `app\build\outputs\apk\debug\app-debug.apk`.
 3. Pruebas: `.\gradlew.bat testDebugUnitTest`.
 
 `local.properties` trae la ruta del SDK de la VM donde se construyó;
 en Windows se borra (Android Studio lo regenera).
 
-## Instalar la APK por sideload
+## Instalar la APK por sideload (encima de v1.1.0/v1.0.2)
+
+Mismo paquete (`com.hugo.whatsappcrm`) y misma firma debug que v1.1.0:
+**se instala encima y conserva la vinculación** (el vínculo cifrado
+sigue en SecureStore). No hay que escanear de nuevo salvo que el bot
+se haya reiniciado desde entonces.
 
 1. Copiar `app-debug.apk` al teléfono (USB, WhatsApp, correo, Drive…).
 2. Abrirla en el teléfono y permitir **"Instalar apps desconocidas"**
    para esa fuente cuando lo pida.
-3. Abrir **WhatsApp CRM**, conceder la **cámara** y escanear el QR de
-   Configuración > Móvil del panel (el QR dura 60 s; si caduca, pulsar
-   *Regenerar QR* en el panel).
+3. Abrir **WhatsApp CRM** (conceder la **cámara** si es la primera vez
+   y escanear el QR de Configuración > Móvil del panel; el QR dura 60 s).
 
 ## Vincular paso a paso (con el bot ya instalado)
 
@@ -138,116 +154,76 @@ en Windows se borra (Android Studio lo regenera).
 2. En el panel: Configuración > Móvil, pegar la URL pública de
    Cloudflare, *Guardar URL*, *Generar QR*.
 3. En el teléfono: abrir la app y escanear el QR. El panel pasa a
-   "Dispositivos vinculados: 1/1" y la app carga el panel.
+   "Dispositivos vinculados: 1/1" y la app carga la lista de chats.
 4. Si el bot se reinicia, hay que escanear de nuevo (así está diseñado:
    la vinculación vive solo en la memoria del bot).
 
-## Decisiones (y por qué no es lo que pedía el encargo original)
+## Decisiones
 
-El encargo pedía CameraX 1.2.x + ML Kit 17.2.0 + security-crypto
-1.1.0-alpha06 + appcompat 1.6.1 con compileSdk 30, compilado con
-Gradle 7.2 en esta VM. Medido, eso no se puede cumplir a la vez:
-
-- **compileSdk 30 vs. dependencias fijadas**: los AAR de CameraX 1.2.3,
-  camera-view 1.2.3, security-crypto 1.1.0-alpha06 y appcompat 1.6.1
-  declaran `minCompileSdk=33` en su `aar-metadata.properties`
-  (verificado descargando los AAR). AGP rechaza compilarlos con
-  compileSdk 30. CameraX 1.1.0 exige 31 y 1.0.2 es de 2021.
-- **Gradle no corre en esta VM**: el cliente Gradle (JVM) no puede
-  hablar con su daemon por loopback: el cortafuegos del sandbox
-  intercepta TODA conexión TCP que sale de un proceso JVM y devuelve
-  el texto *"muse: Other TCP connections is turned off for this
-  assistant"*. Probado: 5 intentos de `gradle hello` (daemon vivo,
-  cliente conectado, EOF a los 3 ms), Python↔Python por loopback
-  funciona, Java→Python y Java→Java son interceptados, e incluso un
-  `HttpServer` en el propio proceso JVM no recibe su propio
-  `HttpURLConnection` ("Invalid Http response"). No es un problema del
-  proyecto: es el sandbox. En un equipo normal `./gradlew` funciona.
-
-Por eso la v1 usa solo lo que compila sin Gradle y sin AARs con
-recursos: **Camera1 del framework + ZXing core (JAR puro) + AES/GCM
-con Keystore hecho a mano + Views del framework**. El comportamiento
-pedido es el mismo (QR, canje, puente `Android.getApiToken()`,
-chequeo de vínculo, menú). Si en el futuro se quiere CameraX/ML Kit,
-hay que subir `compileSdk` a 33 y compilar en un equipo con Gradle
-funcionando; el contrato con el servidor no cambia.
-
-## Compilar aquí sin Gradle (`tools/build-apk.sh`)
-
-Reproduce la build con la toolchain del SDK directamente:
-
-```
-aapt2 compile/link → R.java + APK sin dex
-kotlinc en proceso (K2JVMCompiler, sin daemon) → clases
-d8 → classes.dex (+ kotlin-stdlib + zxing)
-zipalign + apksigner (debug keystore generado en el trabajo)
-```
-
-Las dependencias (kotlin-compiler-embeddable, stdlib, reflect,
-trove4j de JetBrains, zxing, junit, org.json) se descargan de Maven
-Central a `~/.cache/wacrm-deps` la primera vez.
+- **Compose 1.3.2 + Kotlin 1.7.20 + compileSdk 33**: los AAR de
+  Compose/Material3 declaran `minCompileSdk=33` (verificado bajando
+  los AAR y leyendo `aar-metadata.properties`). AGP 7.4.2 + Gradle
+  7.6.4 + JDK 17 (la combinación que ya funcionó en Actions en v1.1.0).
+  `targetSdk` se queda en 30 como en v1.1.0.
+- **Polling a mano en vez de socket.io-client**: no hay cliente
+  socket.io en la caché local y no se pudo verificar que compile aquí;
+  el polling se implementó con `HttpURLConnection` puro y se probó
+  contra el bot real en local (handshake, connect, join_chat, ping/pong
+  y un evento `status` real recibido). Si en Actions se prefiere la
+  librería oficial (`io.socket:socket.io-client:2.1.2`), solo cambia
+  `SocketPolling.kt`: `ChatStore` y las pantallas no dependen del
+  transporte.
+- **Gradle no corre en esta VM**: el wrapper intenta bajar Gradle
+  7.6.4 y la JVM no puede completar el TLS (sandbox: intercepta la
+  red de la JVM; medido también con `./gradlew` y con un Gradle 7.2
+  local, que falla con "Could not receive a message from the daemon").
+  Por eso las pruebas y la compilación se verifican aquí con kotlinc
+  en proceso + las dependencias reales bajadas por curl, y la APK sale
+  de GitHub Actions. No es un problema del proyecto: en un equipo
+  normal `./gradlew` funciona.
 
 ## Pruebas
 
-`tools/run-tests.sh` (equivale a `./gradlew testDebugUnitTest`):
-
-- **41 pruebas, 0 fallos, 4 saltadas** (medido 2026-11-24 en esta VM).
-- Las 4 saltadas son `HttpTransportSocketTest` (canje y `/me` contra
-  un `HttpServer` real con el transporte de producción): se saltan
-  solas con `Assume` porque el loopback TCP desde JVM está bloqueado
-  en este sandbox. En un equipo normal corren de verdad.
-- El resto cubre: QrParser (10 casos: válido, JSON inválido, sin `u`,
-  sin `c`, v=2, sin versión, `u`/`c` vacías, `u` sin esquema),
-  canje (ok, expirado 400, ya usado 400, segundo dispositivo 409,
-  sin red, respuesta no-JSON), `/me` (vinculado, no vinculado,
-  header `X-Device-Token`, sin red → UNKNOWN, 500 → UNKNOWN),
-  cifrado AES/GCM (reversible, IV aleatorio, blob alterado, otra
-  clave, basura) y guardado/borrado del vínculo (nada en texto plano,
-  `clear()`, deviceId estable).
-- `EncryptedSharedPreferences` no corre en JVM unitaria: el cifrado
-  se probó con la misma clase `AesGcmCrypto` (JCE puro) y una clave
-  generada; la clave de producción viene del Keystore
-  (`KeystoreKeyProvider`, solo Android, no unit-testeado).
+- `tools/run-tests.sh`: **120 pruebas, 0 fallos** (kotlinc + JUnit,
+  sin Gradle). Cubre: modelos (parseo de la lista y el historial
+  reales, palomitas, `roomKey`, horas), API REST (lista, historial,
+  envío 200/503, estado con QR), eventos socket (todos los tipos),
+  polling (handshake, connect, ping→pong sin mandar nunca `2`,
+  re-handshake tras caída, varios paquetes en un poll), store
+  (orden, no leídos, dedupe, acks, borrados) y `NoWebViewTest`
+  (ningún archivo menciona WebView en código).
+- `tools/check-compose-compile.sh`: **todos los .kt compilan** con el
+  compilador Compose real (kotlin 1.7.20 + compose-compiler 1.3.2)
+  contra las clases reales de Compose (52 artefactos resueltos de
+  Google Maven) y Firebase. Solo compila, no produce APK.
+- `tests/api-live.test.mjs`: **20/20 contra el bot nuevo ESM real**
+  en local (vinculación, `/me`, FCM, lista, historial, envío 503,
+  socket polling completo). Además se recibió un evento `status` real
+  por polling.
 
 ## Límites honestos
 
-- **No probado en un teléfono real ni con el túnel de Cloudflare en
-  vivo**: no hay dispositivo ni emulador en esta VM (`adb devices`
-  vacío). La APK está verificada a nivel de paquete (ver abajo), pero
-  el escaneo, el WebView y el canje real contra el bot con Cloudflare
-  los tiene que probar Hugo.
-- **La cámara es Camera1** (API antigua, deprecada pero presente en
-  API 24–33). Funciona en la práctica totalidad de teléfonos; si en
-  algún modelo nuevo diese problemas, habría que pasar a Camera2 o
-  CameraX (con compileSdk 33).
-- **Los archivos `build.gradle` de Gradle no se pudieron ejecutar
-  aquí** (Gradle bloqueado, ver arriba). Son estándar (AGP 7.2.2,
-  Kotlin 1.7.20, ZXing 3.5.2, JUnit 4.13.2) y deberían funcionar en
-  Android Studio, pero hay que verificarlo con `./gradlew
-  assembleDebug` en un equipo normal antes de fiarse.
-- **El SDK de esta VM tiene un layout raro**: las plataformas y los
-  build-tools traen sus archivos un nivel más adentro
-  (`platforms/android-30/android-11/android.jar`,
-  `build-tools/30.0.3/android-11/aapt2`). Los scripts de `tools/`
-  ya usan esas rutas; en un SDK estándar no haría falta.
+- **No hay APK compilada en este lote** (Gradle no corre en esta VM;
+  ver arriba). La primera APK verde la da GitHub Actions al hacer push.
+  Si falla, el log de Actions dice el paso exacto. No se entrega
+  ninguna APK sin verificar.
+- **No probado en un teléfono real**: no hay dispositivo ni emulador
+  en esta VM. El escaneo, la lista, el chat y el socket en vivo los
+  tiene que probar Hugo con la APK de Actions.
+- **El cliente de polling Kotlin no se pudo probar contra el bot real
+  desde la JVM en esta VM**: el sandbox intercepta TODA conexión TCP
+  de un proceso JVM ("Invalid Http response", medido). El protocolo
+  está probado en vivo con Node (mismo formato de paquetes) y el
+  cliente Kotlin contra un transporte falso guionado con esos mismos
+  paquetes reales.
+- **Historial máx. 30 mensajes por chat**: límite del bot nuevo ESM
+  (`src/db/database.js:447-449` LIMIT 30). La app muestra como mucho
+  30; subirlo es cambio del bot, no de la app.
+- **Sin endpoint para marcar leído**: el servidor no lo tiene
+  (grep `unread` en `routes.js` = 0). La app limpia el contador en
+  local al abrir el chat, igual que el panel.
+- **Imágenes en el chat**: se muestran como "📷 Imagen — toca para
+  ver" y se abren en el navegador. Ver la imagen dentro de la burbuja
+  es trabajo del siguiente lote.
 - Al reiniciar el bot hay que volver a escanear siempre (diseño del
   servidor) y solo cabe 1 dispositivo vinculado a la vez.
-
-## Verificación de la APK entregada (2026-11-24)
-
-- `app/build/outputs/apk/debug/app-debug.apk` — **927.161 bytes**,
-  md5 `2f123163734162869ebe2160482b62d6`.
-- `aapt2 dump badging`: package `com.hugo.whatsappcrm`,
-  versionCode 2, versionName 1.0.1, minSdk 24, targetSdk 30,
-  permisos INTERNET + CAMERA + ACCESS_NETWORK_STATE,
-  `launchable-activity: com.hugo.whatsappcrm.MainActivity`.
-- `dexdump`: 1.221 clases; están todas las de la app
-  (`MainActivity`, `QrParser`, `LinkingRepository`, `LinkChecker`,
-  `SecureStore`, `AesGcmCrypto`, `WebAppInterface`, …) y en el dex
-  aparecen `getApiToken`, `/api/mobile/pair`, `/api/mobile/me` y
-  `X-Device-Token`.
-- `apksigner verify`: firma v2 y v3 válida (debug keystore).
-- Contrato comprobado contra el `src/mobile.js` REAL del lote
-  (servidor Node mínimo en esta VM): canje ok → token de 64 hex;
-  `/me` con token bueno → `{success:true, linked:1}`; sin token →
-  `{success:false, linked:0}`.

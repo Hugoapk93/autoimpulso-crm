@@ -5,15 +5,18 @@ plugins {
 }
 
 android {
-    compileSdk 30
-    buildToolsVersion '30.0.3'
+    // Compose 1.3.x / Material3 1.0.1 exigen compileSdk 33 (minCompileSdk=33
+    // en sus aar-metadata.properties, verificado bajando los AAR).
+    // targetSdk se queda en 30 como en v1.1.0.
+    compileSdk 33
+    buildToolsVersion '33.0.0'
 
     defaultConfig {
         applicationId 'com.hugo.whatsappcrm'
         minSdk 24
         targetSdk 30
-        versionCode 4
-        versionName '1.1.0'
+        versionCode 5
+        versionName '2.0.0'
     }
 
     buildTypes {
@@ -30,17 +33,36 @@ android {
     kotlinOptions {
         jvmTarget = '1.8'
     }
+
+    buildFeatures {
+        compose true
+    }
+
+    composeOptions {
+        // Emparejado con Kotlin 1.7.20 (tabla oficial de Compose).
+        kotlinCompilerExtensionVersion '1.3.2'
+    }
 }
 
 dependencies {
     // Único escáner de QR: ZXing core, JAR Java puro, sin recursos Android
     // ni dependencias transitivas. (Ver README.md: por qué no CameraX/ML Kit.)
+    // También GENERA el QR de WhatsApp (Baileys) con QRCodeWriter.
     implementation 'com.google.zxing:core:3.5.2'
     // Notificaciones FCM: el AAR declara minCompileSdk=1 (verificado en
-    // Google Maven), así que compileSdk 30 vale. Requiere
-    // app/google-services.json al compilar: en GitHub Actions viene del
-    // secreto GOOGLE_SERVICES_JSON (nunca se commitea).
+    // Google Maven), así que compileSdk 30 valía; con 33 vale igual.
+    // Requiere app/google-services.json al compilar: en GitHub Actions
+    // viene del secreto GOOGLE_SERVICES_JSON (nunca se commitea).
     implementation 'com.google.firebase:firebase-messaging:24.1.2'
+
+    // Jetpack Compose (nueva en v2.0.0, BOM 2022.12.00: runtime/ui 1.3.2,
+    // foundation 1.3.1, material3 1.0.1; versiones leídas del POM del BOM).
+    implementation platform('androidx.compose:compose-bom:2022.12.00')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-graphics'
+    implementation 'androidx.compose.foundation:foundation-layout'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.activity:activity-compose:1.6.1'
 
     testImplementation 'junit:junit:4.13.2'
     // org.json real para las pruebas JVM: android.jar solo trae stubs que

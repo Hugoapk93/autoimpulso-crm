@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- WhatsApp CRM — app Android v1.1.0 (FCM).
+<!-- WhatsApp CRM — app Android NATIVA v2.0.0 (Jetpack Compose, app totalmente nativa).
      Sin deep links: la única entrada es el launcher. usesCleartextTraffic
      es false porque la URL pública siempre es https (Cloudflare).
      FCM: el servicio MyFirebaseMessagingService recibe los pushes del
      servidor (solo datos) y muestra la notificación nativa; el receptor
-     FilterActionReceiver ejecuta los botones de filtro. La APK con
-     Firebase solo se compila con Gradle (GitHub Actions); ver NOTAS.md. -->
+     FilterActionReceiver ejecuta los botones de filtro. Al pulsar, la
+     notificación abre el CHAT NATIVO (ya no el panel en vista web).
+     La APK con Firebase + Compose solo se compila con Gradle
+     (GitHub Actions); ver NOTAS.md. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.hugo.whatsappcrm">
 

@@ -22,10 +22,12 @@ import kotlin.concurrent.thread
  *    vínculo; si aún no lo hay, queda guardado y se envía al vincularse
  *    (MainActivity.registerFcmTokenIfLinked).
  *  - onMessageReceived: si la app está en primer plano NO muestra la
- *    notificación del sistema (el panel/socket ya muestra el aviso);
+ *    notificación del sistema (el chat nativo/socket ya muestra el aviso);
  *    en segundo plano o cerrada, construye la notificación nativa con el
  *    canal "crm_clientes" (HIGH, con sonido). Al pulsar abre MainActivity
- *    con el chat; si es filtro, añade hasta 2 botones de acción.
+ *    con el CHAT NATIVO (v2.0.0: ya no abre el panel WebView en
+ *    `/#activity?chat=...`; el teléfono viaja en EXTRA_FCM_PHONE y
+ *    MainActivity abre ese chat); si es filtro, añade hasta 2 botones.
  */
 class MyFirebaseMessagingService : FirebaseMessagingService() {
 

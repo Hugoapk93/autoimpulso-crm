@@ -1,0 +1,139 @@
+package com.hugo.whatsappcrm
+
+import org.json.JSONObject
+
+/**
+ * Eventos de socket.io del bot NUEVO ESM (src/socket/panelSocket.js).
+ *
+ * El servidor emite al cliente:
+ *  - `message`: mensaje nuevo. Completo solo a la sala del chat abierto
+ *    (`chat:<roomKey>`); al resto del panel un resumen con `_summary:true`
+ *    (buildMessageSummary). Los tipos de control van completos a los dos:
+ *    `type:"message_ack"` = palomitas, `reaction`, `message_deleted`,
+ *    `chat_cleared`.
+ *  - `user_update`: {phone, name?, bot_enabled?, ...} (panelSocket.js:263).
+ *  - `qr`, `status`, `chat_deleted`.
+ * El cliente solo emite `join_chat {phone}` y `leave_chat`.
+ *
+ * Formato en el cable (socket.io sobre engine.io EIO=4, verificado en
+ * vivo contra el bot real): el paquete engine.io "4" (message) lleva
+ * dentro el paquete socket.io: "40" connect, "42[evento, datos]",
+ * "44" error de conexión. Un poll puede traer varios paquetes separados
+ * por el carácter de registro \u001E.
+ */
+sealed class SocketEvent {
+    /** Mensaje nuevo completo en la sala del chat abierto. */
+    data class MessageFull(val message: ChatMessage, val phone: String) : SocketEvent()
+    /** Resumen ligero para la lista (_summary:true). */
+    data class MessageSummary(
+        val phone: String,
+        val text: String,
+        val fromMe: Boolean,
+        val hasMedia: Boolean,
+        val stepId: String?,
+        val isNewClient: Boolean,
+        val senderName: String?
+    ) : SocketEvent()
+    /** Palomitas: type:"message_ack" con {id|targetId, status}. */
+    data class MessageAck(val messageId: String, val status: Int, val phone: String) : SocketEvent()
+    data class MessageDeleted(val messageId: String, val phone: String) : SocketEvent()
+    data class Reaction(val messageId: String, val reaction: String?, val phone: String) : SocketEvent()
+    data class ChatCleared(val phone: String) : SocketEvent()
+    data class UserUpdate(val phone: String, val name: String?, val botEnabled: Boolean?) : SocketEvent()
+    data class Status(val status: String) : SocketEvent()
+    data class Qr(val qr: String) : SocketEvent()
+    data class ChatDeleted(val phone: String) : SocketEvent()
+    data class Unknown(val name: String) : SocketEvent()
+}
+
+object SocketEvents {
+
+    /** Parte un cuerpo de poll en paquetes engine.io (separador \u001E). */
+    fun splitPackets(body: String): List<String> {
+        if (body.isEmpty()) return emptyList()
+        return body.split('\u001E').filter { it.isNotEmpty() }
+    }
+
+    /**
+     * Parsea el JSON de apertura del handshake: "0{...}" -> mapa con
+     * sid, pingInterval, pingTimeout. null si no es un open válido.
+     */
+    fun parseOpen(packet: String): JSONObject? {
+        if (!packet.startsWith("0{")) return null
+        return try {
+            JSONObject(packet.substring(1))
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Parsea un paquete socket.io "42[nombre, datos]".
+     * Devuelve null si no es un evento (connect "40", pong "3", etc.).
+     */
+    fun parseEvent(packet: String): SocketEvent? {
+        if (!packet.startsWith("42[")) return null
+        val arr = try {
+            org.json.JSONArray(packet.substring(2))
+        } catch (e: Exception) {
+            return null
+        }
+        if (arr.length() < 1) return null
+        val name = arr.optString(0, "")
+        val data = if (arr.length() >= 2) arr.optJSONObject(1) else JSONObject()
+        val d = data ?: JSONObject()
+        return when (name) {
+            "message" -> parseMessageEvent(d)
+            "user_update" -> SocketEvent.UserUpdate(
+                phone = d.optString("phone", ""),
+                name = d.optString("name", "").takeIf { it.isNotEmpty() },
+                botEnabled = if (d.has("bot_enabled") && !d.isNull("bot_enabled")) d.optBoolean("bot_enabled") else null
+            )
+            "status" -> SocketEvent.Status(d.optString("status", ""))
+            "qr" -> SocketEvent.Qr(d.optString("qr", ""))
+            "chat_deleted" -> SocketEvent.ChatDeleted(d.optString("phone", ""))
+            else -> SocketEvent.Unknown(name)
+        }
+    }
+
+    private fun parseMessageEvent(d: JSONObject): SocketEvent {
+        val phone = d.optString("phone", "")
+        val type = d.optString("type", "")
+        val msgId = d.optString("id", "").ifEmpty { d.optString("targetId", "") }
+        return when {
+            type == "message_ack" -> SocketEvent.MessageAck(
+                messageId = msgId,
+                status = d.optInt("status", 1),
+                phone = phone
+            )
+            type == "message_deleted" -> SocketEvent.MessageDeleted(msgId, phone)
+            type == "reaction" -> SocketEvent.Reaction(
+                messageId = msgId,
+                reaction = d.optString("reaction", "").takeIf { it.isNotEmpty() },
+                phone = phone
+            )
+            type == "chat_cleared" -> SocketEvent.ChatCleared(phone)
+            d.optBoolean("_summary", false) -> SocketEvent.MessageSummary(
+                phone = phone,
+                text = d.optString("text", ""),
+                fromMe = d.optBoolean("fromMe", false),
+                hasMedia = d.optBoolean("mediaUrl", false),
+                stepId = d.optString("stepId", "").takeIf { it.isNotEmpty() },
+                isNewClient = d.optBoolean("isNewClient", false),
+                senderName = d.optString("senderName", "").takeIf { it.isNotEmpty() }
+            )
+            else -> SocketEvent.MessageFull(
+                message = Models.parseMessage(d),
+                phone = phone
+            )
+        }
+    }
+
+    /** Carga útil para emitir: 42["join_chat",{"phone":"..."}]. */
+    fun buildJoinChat(phone: String): String {
+        val data = JSONObject().apply { put("phone", phone) }
+        return "42[\"join_chat\"," + data.toString() + "]"
+    }
+
+    fun buildLeaveChat(): String = "42[\"leave_chat\",{}]"
+}
