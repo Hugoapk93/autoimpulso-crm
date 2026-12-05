@@ -9,6 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -947,6 +950,30 @@ private fun SectionCard(
     }
 }
 
+/**
+ * Botón flotante "+" (v2.2.2): el mismo en Flujo, Preguntas y Agenda.
+ * FAB clásico estilo WhatsApp: círculo verde (#00A884, BrandGreen),
+ * "+" blanco grande, fijo en la esquina inferior derecha del Scaffold
+ * de la sección. El Scaffold de cada sección vive dentro del Box del
+ * Scaffold principal (que ya reserva el hueco de la barra inferior
+ * con su padding), así que el FAB queda POR ENCIMA de la lista y
+ * NUNCA tapa la barra inferior. Las listas llevan
+ * BotSections.FAB_BOTTOM_PADDING_DP de espacio al final para que el
+ * último ítem pueda subirse por encima del FAB y no quede detrás.
+ * Chats y Configuración NO lo tienen: ahí no se crea nada.
+ */
+@Composable
+private fun SectionFab(onClick: () -> Unit) {
+    FloatingActionButton(
+        onClick = onClick,
+        shape = CircleShape,
+        containerColor = CrmColors.BrandGreen,
+        contentColor = Color.White
+    ) {
+        Text(text = "+", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SectionTopBar(title: String, onRefresh: () -> Unit) {
@@ -1029,22 +1056,32 @@ fun FlowScreen(
     onCreateStep: (String, String, String) -> Unit
 ) {
     var selectedId by remember { mutableStateOf<String?>(null) }
-    var newId by remember { mutableStateOf("") }
-    var newType by remember { mutableStateOf("message") }
-    var newMsg by remember { mutableStateOf("") }
+    // Crear paso (v2.2.2): el formulario en línea de la v2.2.0 estaba
+    // al final de la lista y había que bajar hasta abajo para crear
+    // un paso. Ahora se abre con el FAB "+" y sale en un diálogo con
+    // los mismos campos (ID, tipo, mensaje) y la misma validación.
+    var showCreate by remember { mutableStateOf(false) }
     val steps = sections.flowSteps
     val selected = steps.find { it.id == selectedId }
 
-    Scaffold(topBar = { SectionTopBar("Flujo", onRefresh) }) { padding ->
+    Scaffold(
+        topBar = { SectionTopBar("Flujo", onRefresh) },
+        floatingActionButton = { SectionFab { showCreate = true } }
+    ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
-            contentPadding = PaddingValues(vertical = 8.dp)
+            // Espacio al final (v2.2.2): el último paso puede subirse
+            // por encima del FAB y no queda tapado por él.
+            contentPadding = PaddingValues(
+                top = 8.dp,
+                bottom = BotSections.FAB_BOTTOM_PADDING_DP.dp
+            )
         ) {
             item {
                 SectionStateLine(
                     loading = sections.flowLoading,
                     error = sections.flowError,
-                    emptyText = "Sin pasos en el flujo todavía. Crea el primero abajo.",
+                    emptyText = "Sin pasos en el flujo todavía. Toca + para crear el primero.",
                     isEmpty = steps.isEmpty()
                 )
             }
@@ -1087,33 +1124,61 @@ fun FlowScreen(
                     )
                 }
             }
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(text = "Crear paso nuevo", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
-                Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+    // Diálogo de crear paso (v2.2.2): lo abre el FAB "+". Es el MISMO
+    // formulario que estaba al final de la lista en la v2.2.0 (ID,
+    // tipo, mensaje) y guarda con el MISMO onCreateStep
+    // (POST /api/flow/step); la tarjeta final de agregar ya no
+    // existe: el FAB es la única vía para agregar (Hugo, 2026-12-05).
+    if (showCreate) {
+        CreateFlowStepDialog(
+            saving = sections.saving,
+            onCreate = { id, type, msg ->
+                onCreateStep(id, type, msg)
+                showCreate = false
+            },
+            onDismiss = { showCreate = false }
+        )
+    }
+}
+
+@Composable
+private fun CreateFlowStepDialog(
+    saving: Boolean,
+    onCreate: (String, String, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var newId by remember { mutableStateOf("") }
+    var newType by remember { mutableStateOf("message") }
+    var newMsg by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "Nuevo paso", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
+        text = {
+            Column {
                 SectionTextField(value = newId, onValueChange = { newId = it }, label = "ID del paso (p. ej. BIENVENIDA)")
                 Spacer(modifier = Modifier.height(8.dp))
                 SectionTextField(value = newType, onValueChange = { newType = it }, label = "Tipo: message, menu, filtro, cita o input")
                 Spacer(modifier = Modifier.height(8.dp))
                 SectionTextField(value = newMsg, onValueChange = { newMsg = it }, label = "Mensaje del paso", singleLine = false)
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        if (newId.isNotBlank()) {
-                            onCreateStep(newId.trim(), newType.trim().ifEmpty { "message" }, newMsg)
-                            newId = ""
-                            newMsg = ""
-                        }
-                    },
-                    enabled = newId.isNotBlank() && !sections.saving,
-                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
-                ) {
-                    Text(text = "Crear paso", color = Color.White)
-                }
-                Spacer(modifier = Modifier.height(16.dp))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onCreate(newId.trim(), newType.trim().ifEmpty { "message" }, newMsg) },
+                enabled = BotSections.isValidNewFlowStep(newId, newType) && !saving,
+                colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+            ) {
+                Text(text = "Crear paso", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "Cancelar", color = CrmColors.TextSecondary)
             }
         }
-    }
+    )
 }
 
 @Composable
@@ -1215,21 +1280,31 @@ fun FaqScreen(
     onDeleteRule: (KeywordRule) -> Unit
 ) {
     var selectedId by remember { mutableStateOf<String?>(null) }
-    var newKeywords by remember { mutableStateOf("") }
-    var newAnswer by remember { mutableStateOf("") }
+    // Crear respuesta (v2.2.2): el formulario en línea de la v2.2.0
+    // estaba al final de la lista. Ahora se abre con el FAB "+" y
+    // sale en un diálogo con los mismos campos (palabras clave,
+    // respuesta) y la misma validación; la tarjeta final de agregar
+    // ya no existe: el FAB es la única vía para agregar.
+    var showCreate by remember { mutableStateOf(false) }
     val rules = sections.keywords
     val selected = rules.find { it.id == selectedId }
 
-    Scaffold(topBar = { SectionTopBar("Preguntas", onRefresh) }) { padding ->
+    Scaffold(
+        topBar = { SectionTopBar("Preguntas", onRefresh) },
+        floatingActionButton = { SectionFab { showCreate = true } }
+    ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
-            contentPadding = PaddingValues(vertical = 8.dp)
+            contentPadding = PaddingValues(
+                top = 8.dp,
+                bottom = BotSections.FAB_BOTTOM_PADDING_DP.dp
+            )
         ) {
             item {
                 SectionStateLine(
                     loading = sections.keywordsLoading,
                     error = sections.keywordsError,
-                    emptyText = "Sin respuestas guardadas todavía. Crea la primera abajo.",
+                    emptyText = "Sin respuestas guardadas todavía. Toca + para crear la primera.",
                     isEmpty = rules.isEmpty()
                 )
                 Text(
@@ -1259,31 +1334,57 @@ fun FaqScreen(
                     )
                 }
             }
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(text = "Crear respuesta nueva", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
-                Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+    // Diálogo de crear respuesta (v2.2.2): lo abre el FAB "+". Es el
+    // MISMO formulario que estaba al final de la lista en la v2.2.0
+    // (palabras clave, respuesta) y guarda con el MISMO onSaveRule
+    // con id null (POST /api/keywords, el servidor crea la regla).
+    if (showCreate) {
+        CreateKeywordDialog(
+            saving = sections.saving,
+            onCreate = { kw, ans ->
+                onSaveRule(null, kw, ans)
+                showCreate = false
+            },
+            onDismiss = { showCreate = false }
+        )
+    }
+}
+
+@Composable
+private fun CreateKeywordDialog(
+    saving: Boolean,
+    onCreate: (String, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var newKeywords by remember { mutableStateOf("") }
+    var newAnswer by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "Nueva respuesta", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
+        text = {
+            Column {
                 SectionTextField(value = newKeywords, onValueChange = { newKeywords = it }, label = "Palabras clave (separadas por coma)")
                 Spacer(modifier = Modifier.height(8.dp))
                 SectionTextField(value = newAnswer, onValueChange = { newAnswer = it }, label = "Respuesta del bot", singleLine = false)
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        if (newKeywords.isNotBlank() && newAnswer.isNotBlank()) {
-                            onSaveRule(null, newKeywords.trim(), newAnswer)
-                            newKeywords = ""
-                            newAnswer = ""
-                        }
-                    },
-                    enabled = newKeywords.isNotBlank() && newAnswer.isNotBlank() && !sections.saving,
-                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
-                ) {
-                    Text(text = "Crear respuesta", color = Color.White)
-                }
-                Spacer(modifier = Modifier.height(16.dp))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onCreate(newKeywords.trim(), newAnswer) },
+                enabled = BotSections.isValidNewKeyword(newKeywords, newAnswer) && !saving,
+                colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+            ) {
+                Text(text = "Crear respuesta", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "Cancelar", color = CrmColors.TextSecondary)
             }
         }
-    }
+    )
 }
 
 @Composable
@@ -1345,22 +1446,29 @@ fun AgendaScreen(
     var rescheduling by remember { mutableStateOf<Appointment?>(null) }
     var newDate by remember { mutableStateOf("") }
     var newTime by remember { mutableStateOf("") }
-    var bookDate by remember { mutableStateOf("") }
-    var bookTime by remember { mutableStateOf("") }
-    var bookPhone by remember { mutableStateOf("") }
-    var bookName by remember { mutableStateOf("") }
-    var bookNote by remember { mutableStateOf("") }
+    // Agendar cita (v2.2.2): el formulario en línea de la v2.2.0
+    // estaba al final de la lista. Ahora se abre con el FAB "+" y
+    // sale en un diálogo con los mismos campos (fecha, hora,
+    // teléfono, nombre, nota) y la misma validación; la tarjeta
+    // final de agregar ya no existe: el FAB es la única vía.
+    var showCreate by remember { mutableStateOf(false) }
 
-    Scaffold(topBar = { SectionTopBar("Agenda", onRefresh) }) { padding ->
+    Scaffold(
+        topBar = { SectionTopBar("Agenda", onRefresh) },
+        floatingActionButton = { SectionFab { showCreate = true } }
+    ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
-            contentPadding = PaddingValues(vertical = 8.dp)
+            contentPadding = PaddingValues(
+                top = 8.dp,
+                bottom = BotSections.FAB_BOTTOM_PADDING_DP.dp
+            )
         ) {
             item {
                 SectionStateLine(
                     loading = sections.agendaLoading,
                     error = sections.agendaError,
-                    emptyText = "Sin citas próximas. Agenda la primera abajo.",
+                    emptyText = "Sin citas próximas. Toca + para agendar la primera.",
                     isEmpty = upcoming.isEmpty()
                 )
             }
@@ -1435,10 +1543,40 @@ fun AgendaScreen(
                     }
                 }
             }
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(text = "Agendar cita nueva", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
-                Spacer(modifier = Modifier.height(4.dp))
+        }
+    }
+    // Diálogo de agendar cita (v2.2.2): lo abre el FAB "+". Es el MISMO
+    // formulario que estaba al final de la lista en la v2.2.0 y guarda
+    // con el MISMO onBook (POST /api/agenda/book); MainActivity
+    // recarga la agenda y la cita nueva aparece en la lista.
+    if (showCreate) {
+        CreateAppointmentDialog(
+            saving = sections.saving,
+            onBook = { date, time, phone, name, note ->
+                onBook(date, time, phone, name, note)
+                showCreate = false
+            },
+            onDismiss = { showCreate = false }
+        )
+    }
+}
+
+@Composable
+private fun CreateAppointmentDialog(
+    saving: Boolean,
+    onBook: (String, String, String, String, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var bookDate by remember { mutableStateOf("") }
+    var bookTime by remember { mutableStateOf("") }
+    var bookPhone by remember { mutableStateOf("") }
+    var bookName by remember { mutableStateOf("") }
+    var bookNote by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "Nueva cita", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     text = "El bot solo agenda en días abiertos y en intervalos de 30 minutos (o el intervalo del paso de cita). Si el día está cerrado o el hueco está ocupado, el servidor lo rechaza y lo dice.",
                     fontSize = 13.sp,
@@ -1454,24 +1592,25 @@ fun AgendaScreen(
                 SectionTextField(value = bookName, onValueChange = { bookName = it }, label = "Nombre del cliente")
                 Spacer(modifier = Modifier.height(8.dp))
                 SectionTextField(value = bookNote, onValueChange = { bookNote = it }, label = "Nota (opcional)")
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        onBook(bookDate.trim(), bookTime.trim(), bookPhone.trim(), bookName.trim(), bookNote.trim())
-                        bookDate = ""
-                        bookTime = ""
-                        bookNote = ""
-                    },
-                    enabled = BotSections.isValidDate(bookDate) && BotSections.isValidTime(bookTime) &&
-                        bookPhone.isNotBlank() && bookName.isNotBlank() && !sections.saving,
-                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
-                ) {
-                    Text(text = "Agendar", color = Color.White)
-                }
-                Spacer(modifier = Modifier.height(16.dp))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onBook(bookDate.trim(), bookTime.trim(), bookPhone.trim(), bookName.trim(), bookNote.trim())
+                },
+                enabled = BotSections.isValidNewAppointment(bookDate, bookTime, bookPhone, bookName) && !saving,
+                colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+            ) {
+                Text(text = "Agendar", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "Cancelar", color = CrmColors.TextSecondary)
             }
         }
-    }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

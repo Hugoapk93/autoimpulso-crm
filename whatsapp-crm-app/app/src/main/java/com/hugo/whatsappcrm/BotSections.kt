@@ -115,6 +115,36 @@ data class MobileStatus(
 
 object BotSections {
 
+    /**
+     * FAB "+" (v2.2.2): espacio libre al final de las listas de Flujo,
+     * Preguntas y Agenda para que el botón flotante no tape el último
+     * ítem. FAB de 56 dp + 16 dp de margen + 16 dp de respiro = 88 dp.
+     */
+    const val FAB_BOTTOM_PADDING_DP = 88
+
+    /**
+     * Validación del formulario de crear paso (v2.2.2): el servidor
+     * normaliza el id a MAYUSCULAS_CON_GUIONES y el tipo vacío se
+     * convierte en "message" en la pantalla, así que lo único
+     * obligatorio es un id no vacío. Igual que el formulario
+     * en línea de la v2.2.0, que solo pedía el id para activar
+     * el botón "Crear paso".
+     */
+    fun isValidNewFlowStep(stepId: String, type: String): Boolean =
+        stepId.isNotBlank()
+
+    /** Validación del formulario de crear respuesta (v2.2.2): los dos
+     * campos son obligatorios, igual que el botón "Crear respuesta"
+     * de la v2.2.0. */
+    fun isValidNewKeyword(keywords: String, answer: String): Boolean =
+        keywords.isNotBlank() && answer.isNotBlank()
+
+    /** Validación del formulario de agendar cita (v2.2.2): fecha y hora
+     * válidas, teléfono y nombre obligatorios. Igual que el botón
+     * "Agendar" de la v2.2.0. La nota es opcional. */
+    fun isValidNewAppointment(date: String, time: String, phone: String, name: String): Boolean =
+        isValidDate(date) && isValidTime(time) && phone.isNotBlank() && name.isNotBlank()
+
     // ---------------------------------------------------------------- flujo
     fun parseFlow(body: String): List<FlowStep> {
         val obj = try {

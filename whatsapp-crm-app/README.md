@@ -1,4 +1,4 @@
-# WhatsApp CRM — App Android NATIVA v2.2.1 (Jetpack Compose, sin WebView)
+# WhatsApp CRM — App Android NATIVA v2.2.2 (Jetpack Compose, sin WebView)
 
 App del bot de WhatsApp de Hugo, ahora **toda nativa como WhatsApp real**:
 el bot sigue corriendo en la PC (bot NUEVO ESM, Baileys 7.0.0); la app
@@ -6,8 +6,12 @@ es el cliente nativo: escanea el QR de **Configuración > Móvil**, se
 vincula y muestra la lista de chats y el chat con burbujas, palomitas y
 envío — sin WebView en ninguna pantalla.
 
-- `applicationId`: **com.hugo.whatsappcrm** · `versionCode` 8 · `versionName` **2.2.1**
+- `applicationId`: **com.hugo.whatsappcrm** · `versionCode` 9 · `versionName` **2.2.2**
 - Kotlin 1.7.20 · compileSdk 33 · minSdk 24 · targetSdk 30 · AGP 7.4.2 · Gradle 7.6.4
+- **v2.2.2 (FAB "+"):** botón flotante "+" en Flujo, Preguntas y
+  Agenda que abre el diálogo de crear (mismos campos y endpoints
+  que el formulario en línea de la v2.2.0); la tarjeta final de
+  agregar ya no existe: el FAB es la única vía para agregar.
 - **v2.2.1 (pulido):** solo un switch de pausa en la cabecera del chat
   (sin botón de texto); Flujo ordenado como en la compu (secuencia
   lineal desde BIENVENIDA) y tarjetas visibles en Flujo, Preguntas y
