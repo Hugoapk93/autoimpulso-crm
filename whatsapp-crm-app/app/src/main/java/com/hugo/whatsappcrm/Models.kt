@@ -23,6 +23,30 @@ import java.util.TimeZone
  * (círculo con iniciales, sin fotos inventadas).
  */
 
+// --------------------------------------------------------------- navegación
+enum class Section(val title: String) {
+    CHATS("Chats"),
+    FLUJO("Flujo"),
+    PREGUNTAS("Preguntas"),
+    AGENDA("Agenda"),
+    CONTACTOS("Contactos"),
+    CONFIG("Configuración")
+}
+
+/**
+ * Secciones de la barra inferior (v2.1.0): Contactos NO está.
+ * Hugo la quitó de la barra y de la navegación; su pantalla nativa
+ * llega en un lote posterior, no como marcador roto. El enum sigue
+ * teniendo CONTACTOS para ese lote.
+ */
+val BOTTOM_SECTIONS = listOf(
+    Section.CHATS,
+    Section.FLUJO,
+    Section.PREGUNTAS,
+    Section.AGENDA,
+    Section.CONFIG
+)
+
 data class ChatUser(
     val phone: String,
     val name: String,
@@ -51,19 +75,96 @@ data class ChatMessage(
 ) {
     /** Milisegundos desde epoch del timestamp ISO (0 si no se puede leer). */
     val epochMs: Long get() = Models.parseIsoMs(timestamp)
+
+    /**
+     * Texto seguro para pintar: el bot puede mandar el texto como JSON
+     * null y el org.json de Android lo convierte en la cadena literal
+     * "null" (ver Models.optStr); un texto así no se pinta nunca.
+     */
+    val safeText: String get() = Models.nullSafe(text) ?: ""
+
+    /** Reacción visible: nula, vacía o la cadena literal "null" no se pinta. */
+    val safeReaction: String? get() = Models.nullSafe(reaction)
+
+    /** Imagen visible: nula, vacía o la cadena literal "null" no es una URL. */
+    val safeMediaUrl: String? get() = Models.nullSafe(mediaUrl)
 }
 
 object Models {
 
+    /**
+     * Lee un campo de texto de un JSONObject sin que un JSON null se
+     * convierta en la cadena literal "null".
+     *
+     * CAUSA DEL "null" EN LAS BURBUJAS (captura de Hugo 2026-12-04,
+     * chat con Esposa: TODAS las burbujas muestran "null" debajo del
+     * texto): el bot manda `reaction: null` y `mediaUrl: null`
+     * explícitos (database.js messageRowToObject). El org.json que
+     * corre EN EL TELÉFONO (el de Android) implementa optString como
+     * `object != null ? object.toString() : fallback`, y
+     * JSONObject.NULL.toString() es "null": optString("reaction","")
+     * devuelve "null", no "". El org.json de las pruebas JVM
+     * (json:20230618) sí devuelve "" para un null, por eso el test
+     * viejo `parseMessage lee el historial real con palomitas` pasaba
+     * aquí y la app pintaba "null" en vivo. Por eso NINGÚN parseo de
+     * texto nullable puede usar optString directamente: primero
+     * isNull(), y además se descarta la cadena literal "null" por si
+     * algún emisor ya la trae escrita.
+     */
+    fun optStr(json: JSONObject, key: String): String? {
+        if (!json.has(key) || json.isNull(key)) return null
+        val raw = try {
+            json.optString(key, "")
+        } catch (e: Exception) {
+            return null
+        }
+        return nullSafe(raw)
+    }
+
+    /** Como optStr, pero con "" cuando el campo no viene o es nulo. */
+    fun optStrOrEmpty(json: JSONObject, key: String): String = optStr(json, key) ?: ""
+
+    /** null, vacío o la cadena literal "null" -> null; si no, el valor tal cual. */
+    fun nullSafe(value: String?): String? {
+        if (value == null) return null
+        val clean = value.trim()
+        if (clean.isEmpty() || clean.equals("null", ignoreCase = true)) return null
+        return value
+    }
+
+    /**
+     * Buscador de la lista de chats (v2.1.0): filtra por nombre,
+     * teléfono o último mensaje, en vivo, sin importar mayúsculas ni
+     * acentos ("jose" casa con "José"). Con la consulta vacía devuelve
+     * la lista tal cual.
+     */
+    fun filterChats(chats: List<ChatUser>, query: String): List<ChatUser> {
+        val q = foldSearch(query)
+        if (q.isEmpty()) return chats
+        val qDigits = q.filter { it.isDigit() }
+        return chats.filter { chat ->
+            foldSearch(chat.displayName).contains(q) ||
+                (qDigits.isNotEmpty() && chat.phone.filter { it.isDigit() }.contains(qDigits)) ||
+                foldSearch(chat.lastMessage).contains(q)
+        }
+    }
+
+    /** Minúsculas sin acentos, para comparar en el buscador. */
+    fun foldSearch(value: String): String {
+        val folded = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+        return folded.lowercase(java.util.Locale("es", "MX")).trim()
+    }
+
     fun parseUser(json: JSONObject): ChatUser {
         return ChatUser(
-            phone = json.optString("phone", ""),
-            name = json.optString("name", ""),
-            lastMessage = json.optString("last_message", ""),
-            lastActive = json.optString("last_active", ""),
+            phone = optStrOrEmpty(json, "phone"),
+            name = optStrOrEmpty(json, "name"),
+            lastMessage = optStrOrEmpty(json, "last_message"),
+            lastActive = optStrOrEmpty(json, "last_active"),
             unreadCount = json.optInt("unreadCount", 0),
             botEnabled = json.optBoolean("bot_enabled", true),
-            currentStep = json.optString("current_step", "").takeIf { it.isNotEmpty() },
+            currentStep = optStr(json, "current_step"),
             blocked = json.optBoolean("blocked", false)
         )
     }
@@ -88,19 +189,19 @@ object Models {
         val tsRaw = when {
             json.has("timestamp") && !json.isNull("timestamp") -> {
                 val v = json.get("timestamp")
-                if (v is Number) isoFromMs(v.toLong()) else json.optString("timestamp", "")
+                if (v is Number) isoFromMs(v.toLong()) else optStrOrEmpty(json, "timestamp")
             }
             else -> ""
         }
         return ChatMessage(
-            id = json.optString("id", ""),
-            text = json.optString("text", ""),
-            mediaUrl = json.optString("mediaUrl", "").takeIf { it.isNotEmpty() },
+            id = optStrOrEmpty(json, "id"),
+            text = optStrOrEmpty(json, "text"),
+            mediaUrl = optStr(json, "mediaUrl"),
             fromMe = json.optBoolean("fromMe", false),
-            stepId = json.optString("stepId", "").takeIf { it.isNotEmpty() },
+            stepId = optStr(json, "stepId"),
             timestamp = tsRaw,
-            type = json.optString("type", "text"),
-            reaction = json.optString("reaction", "").takeIf { it.isNotEmpty() },
+            type = optStr(json, "type") ?: "text",
+            reaction = optStr(json, "reaction"),
             deleted = json.optBoolean("deleted", false),
             // status: la BD ya trae 1 por defecto si falta (database.js:257);
             // aquí se guarda tal cual y la vista aplica msgStatus() del panel.

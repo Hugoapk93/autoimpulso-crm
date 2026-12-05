@@ -39,7 +39,7 @@ class CrmApi(private val http: HttpTransport = HttpUrlConnectionTransport()) {
 
     private fun readError(body: String, fallback: String): String {
         return try {
-            JSONObject(body).optString("error", "").ifEmpty { fallback }
+            Models.optStrOrEmpty(JSONObject(body), "error").ifEmpty { fallback }
         } catch (e: Exception) {
             fallback
         }
@@ -108,9 +108,9 @@ class CrmApi(private val http: HttpTransport = HttpUrlConnectionTransport()) {
             // la app lo dibuja nativo con WaQr cuando el bot está offline.
             ApiResult.Ok(
                 BotStatus(
-                    json.optString("status", ""),
+                    Models.optStrOrEmpty(json, "status"),
                     json.optBoolean("isConnected", false),
-                    json.optString("qr", "").takeIf { it.isNotEmpty() }
+                    Models.optStr(json, "qr")
                 )
             )
         } catch (e: Exception) {

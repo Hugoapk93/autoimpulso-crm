@@ -3,7 +3,6 @@ package com.hugo.whatsappcrm
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -11,7 +10,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -74,7 +72,8 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MaterialTheme(colorScheme = CrmColorScheme) {
+            // Tema claro/oscuro según el teléfono (v2.1.0).
+            CrmTheme {
                 key(uiTick) {
                     CrmApp()
                 }
@@ -140,22 +139,24 @@ class MainActivity : ComponentActivity() {
                     if (s.section == Section.CHATS) {
                         ChatListScreen(
                             store = chatStore,
-                            onOpenChat = { chat -> openChat(chat.phone) },
-                            onRefresh = { refreshAll() },
-                            onOpenMedia = { url -> openMedia(url) }
+                            onOpenChat = { chat -> openChat(chat.phone) }
                         )
                     } else {
                         PlaceholderScreen(section = s.section)
                     }
                 }
             }
-            is AppScreen.Chat -> ChatScreen(
-                store = chatStore,
-                phone = s.phone,
-                onBack = { closeChat() },
-                onSend = { text -> sendMessage(s.phone, text) },
-                onOpenMedia = { url -> openMedia(url) }
-            )
+            is AppScreen.Chat -> {
+                val link = store.loadLink()
+                ChatScreen(
+                    store = chatStore,
+                    phone = s.phone,
+                    serverUrl = link?.serverUrl ?: "",
+                    deviceToken = link?.deviceToken ?: "",
+                    onBack = { closeChat() },
+                    onSend = { text -> sendMessage(s.phone, text) }
+                )
+            }
         }
     }
 
@@ -307,19 +308,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openMedia(url: String) {
-        val link = store.loadLink()
-        val absolute = when {
-            url.startsWith("http://") || url.startsWith("https://") -> url
-            link != null -> link.serverUrl.trimEnd('/') + "/" + url.trimStart('/')
-            else -> url
-        }
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(absolute)))
-        } catch (e: Exception) {
-            Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
-        }
-    }
+    // Sin openMedia: las imágenes se ven dentro de la burbuja y en el
+    // visor interno de ChatScreen (v2.1.0). Nada abre el navegador.
 
     // -------------------------------------------------------------- socket
     private fun startSocket() {

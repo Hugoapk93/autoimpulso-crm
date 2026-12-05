@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# build-apk.sh — YA NO COMPILA LA APK v2.0.0.
+# build-apk.sh — YA NO COMPILA LA APK v2.1.0.
 #
 # Desde v1.1.0 la app lleva Firebase (FCM), que es un AAR con recursos y
-# necesita Gradle (plugin google-services + google-services.json). En v2.0.0
+# necesita Gradle (plugin google-services + google-services.json). En v2.1.0
 # se suma Jetpack Compose, que también necesita Gradle. En esta VM Gradle
 # no corre (el sandbox bloquea la red de la JVM) y el camino manual
 # (aapt2+kotlinc+d8) no puede meter un AAR con recursos. La APK sale de
@@ -10,9 +10,9 @@
 # Hugoapk93/autoimpulso-crm. Ver NOTAS.md.
 #
 # Este script queda solo como referencia histórica; falla a propósito para
-# no producir una APK sin Firebase ni Compose que parecería la v2.0.0 y no
+# no producir una APK sin Firebase ni Compose que parecería la v2.1.0 y no
 # avisaría.
-echo "ERROR: la APK v2.0.0 con Firebase y Compose no se compila aquí." >&2
+echo "ERROR: la APK v2.1.0 con Firebase y Compose no se compila aquí." >&2
 echo "Compílala en GitHub Actions (workflow build_whatsapp_crm.yml)." >&2
 exit 1
 set -euo pipefail
@@ -66,7 +66,7 @@ echo "== 4/8 aapt2 link (APK sin dex + R.java)"
   -I "$ANDROID_JAR" \
   --java "$WORK/gen" \
   --min-sdk-version 24 --target-sdk-version 30 \
-  --version-code 5 --version-name 2.0.0 \
+  --version-code 6 --version-name 2.1.0 \
   "$WORK/compiled.zip"
 find "$WORK/gen" -name 'R.java'
 

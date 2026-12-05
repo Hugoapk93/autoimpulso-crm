@@ -40,9 +40,9 @@ class SecureStore(
         } catch (e: Exception) {
             return null
         }
-        val u = json.optString("u", "")
-        val t = json.optString("t", "")
-        val d = json.optString("d", "")
+        val u = Models.optStrOrEmpty(json, "u")
+        val t = Models.optStrOrEmpty(json, "t")
+        val d = Models.optStrOrEmpty(json, "d")
         if (u.isEmpty() || t.isEmpty() || d.isEmpty()) return null
         return LinkData(u, t, d)
     }

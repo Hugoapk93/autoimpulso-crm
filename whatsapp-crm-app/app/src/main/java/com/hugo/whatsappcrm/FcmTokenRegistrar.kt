@@ -40,7 +40,7 @@ class FcmTokenRegistrar(private val http: HttpTransport = HttpUrlConnectionTrans
             val json = JSONObject(resp.body)
             if (json.optBoolean("success", false)) FcmRegisterResult.Ok
             else FcmRegisterResult.Error(
-                json.optString("error", "El servidor rechazó el token FCM"),
+                Models.optStr(json, "error") ?: "El servidor rechazó el token FCM",
                 resp.status
             )
         } catch (e: Exception) {
@@ -50,7 +50,7 @@ class FcmTokenRegistrar(private val http: HttpTransport = HttpUrlConnectionTrans
 
     private fun readError(body: String, fallback: String): String {
         return try {
-            JSONObject(body).optString("error", "").ifEmpty { fallback }
+            Models.optStrOrEmpty(JSONObject(body), "error").ifEmpty { fallback }
         } catch (e: Exception) {
             fallback
         }

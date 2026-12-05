@@ -85,21 +85,21 @@ object SocketEvents {
         return when (name) {
             "message" -> parseMessageEvent(d)
             "user_update" -> SocketEvent.UserUpdate(
-                phone = d.optString("phone", ""),
-                name = d.optString("name", "").takeIf { it.isNotEmpty() },
+                phone = Models.optStrOrEmpty(d, "phone"),
+                name = Models.optStr(d, "name"),
                 botEnabled = if (d.has("bot_enabled") && !d.isNull("bot_enabled")) d.optBoolean("bot_enabled") else null
             )
-            "status" -> SocketEvent.Status(d.optString("status", ""))
-            "qr" -> SocketEvent.Qr(d.optString("qr", ""))
-            "chat_deleted" -> SocketEvent.ChatDeleted(d.optString("phone", ""))
+            "status" -> SocketEvent.Status(Models.optStrOrEmpty(d, "status"))
+            "qr" -> SocketEvent.Qr(Models.optStrOrEmpty(d, "qr"))
+            "chat_deleted" -> SocketEvent.ChatDeleted(Models.optStrOrEmpty(d, "phone"))
             else -> SocketEvent.Unknown(name)
         }
     }
 
     private fun parseMessageEvent(d: JSONObject): SocketEvent {
-        val phone = d.optString("phone", "")
-        val type = d.optString("type", "")
-        val msgId = d.optString("id", "").ifEmpty { d.optString("targetId", "") }
+        val phone = Models.optStrOrEmpty(d, "phone")
+        val type = Models.optStrOrEmpty(d, "type")
+        val msgId = Models.optStrOrEmpty(d, "id").ifEmpty { Models.optStrOrEmpty(d, "targetId") }
         return when {
             type == "message_ack" -> SocketEvent.MessageAck(
                 messageId = msgId,
@@ -109,18 +109,18 @@ object SocketEvents {
             type == "message_deleted" -> SocketEvent.MessageDeleted(msgId, phone)
             type == "reaction" -> SocketEvent.Reaction(
                 messageId = msgId,
-                reaction = d.optString("reaction", "").takeIf { it.isNotEmpty() },
+                reaction = Models.optStr(d, "reaction"),
                 phone = phone
             )
             type == "chat_cleared" -> SocketEvent.ChatCleared(phone)
             d.optBoolean("_summary", false) -> SocketEvent.MessageSummary(
                 phone = phone,
-                text = d.optString("text", ""),
+                text = Models.optStrOrEmpty(d, "text"),
                 fromMe = d.optBoolean("fromMe", false),
                 hasMedia = d.optBoolean("mediaUrl", false),
-                stepId = d.optString("stepId", "").takeIf { it.isNotEmpty() },
+                stepId = Models.optStr(d, "stepId"),
                 isNewClient = d.optBoolean("isNewClient", false),
-                senderName = d.optString("senderName", "").takeIf { it.isNotEmpty() }
+                senderName = Models.optStr(d, "senderName")
             )
             else -> SocketEvent.MessageFull(
                 message = Models.parseMessage(d),

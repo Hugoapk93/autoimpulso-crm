@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,9 +35,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -53,7 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
@@ -68,15 +70,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // --------------------------------------------------------------- navegación
-enum class Section(val title: String) {
-    CHATS("Chats"),
-    FLUJO("Flujo"),
-    PREGUNTAS("Preguntas"),
-    AGENDA("Agenda"),
-    CONTACTOS("Contactos"),
-    CONFIG("Configuración")
-}
-
+// Section y BOTTOM_SECTIONS viven en Models.kt (Kotlin puro, sin
+// Compose) para que las pruebas unitarias puedan comprobar la barra
+// sin inflar Compose.
 sealed class AppScreen {
     data class Scanner(val message: String?) : AppScreen()
     data class Main(val section: Section) : AppScreen()
@@ -209,21 +205,15 @@ fun ScannerScreen(
 @Composable
 fun ChatListScreen(
     store: ChatStore,
-    onOpenChat: (ChatUser) -> Unit,
-    onRefresh: () -> Unit,
-    onOpenMedia: (String) -> Unit
+    onOpenChat: (ChatUser) -> Unit
 ) {
+    // v2.1.0: la cabecera es solo el título. Sin indicador de bot
+    // conectado (punto verde + "Bot conectado") y sin botón
+    // "Actualizar": la lista ya se actualiza sola por socket y al
+    // volver a primer plano, así que el botón no hacía falta.
     val botConnected = store.botConnected
-    val statusText = when (botConnected) {
-        true -> "Bot conectado"
-        false -> "Bot sin conexión"
-        null -> "Comprobando…"
-    }
-    val statusColor = when (botConnected) {
-        true -> Color(0xFF25D366)
-        false -> Color(0xFFFF5252)
-        null -> Color(0xFFFFC107)
-    }
+    var query by remember { mutableStateOf("") }
+    val chats = Models.filterChats(store.chats, query)
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val waQr = store.waQr
     LaunchedEffect(waQr) {
@@ -236,36 +226,47 @@ fun ChatListScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(text = "WhatsApp CRM", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.size(8.dp).background(statusColor, CircleShape))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = statusText, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
-                        }
-                    }
-                },
-                actions = {
-                    Text(
-                        text = "Actualizar",
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        modifier = Modifier
-                            .padding(end = 16.dp)
-                            .clickable { onRefresh() }
-                    )
+                    Text(text = "WhatsApp CRM", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 },
                 colors = TopAppBarDefaults.smallTopAppBarColors(containerColor = CrmColors.HeaderGreen)
             )
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            // Buscador nativo (v2.1.0): filtra por nombre, teléfono o
+            // último mensaje, en vivo al escribir, como en WhatsApp real.
+            TextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Buscar chats", color = CrmColors.TextSecondary) },
+                leadingIcon = { Text("⌕", color = CrmColors.TextSecondary, fontSize = 20.sp) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        Text(
+                            text = "✕",
+                            color = CrmColors.TextSecondary,
+                            fontSize = 16.sp,
+                            modifier = Modifier.clickable { query = "" }
+                        )
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+                colors = TextFieldDefaults.textFieldColors(
+                    containerColor = CrmColors.SearchBackground,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            )
             if (store.lastError != null) {
                 Text(
                     text = store.lastError!!,
-                    color = Color(0xFFB00020),
+                    color = CrmColors.ErrorRed,
                     fontSize = 14.sp,
-                    modifier = Modifier.fillMaxWidth().padding(12.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                 )
             }
             // QR de WhatsApp (Baileys) cuando el bot está desconectado:
@@ -301,11 +302,10 @@ fun ChatListScreen(
                     }
                 }
             }
-            val chats = store.chats
             if (chats.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "Sin chats todavía",
+                        text = if (query.isBlank()) "Sin chats todavía" else "Sin resultados para \"$query\"",
                         color = CrmColors.TextSecondary,
                         fontSize = 16.sp
                     )
@@ -388,16 +388,22 @@ fun ChatRow(chat: ChatUser, unread: Int, onClick: () -> Unit) {
 fun ChatScreen(
     store: ChatStore,
     phone: String,
+    serverUrl: String,
+    deviceToken: String,
     onBack: () -> Unit,
-    onSend: (String) -> Unit,
-    onOpenMedia: (String) -> Unit
+    onSend: (String) -> Unit
 ) {
     val chat = store.chats.find { Models.roomKey(it.phone) == Models.roomKey(phone) }
     val name = chat?.displayName ?: phone
     val messages = store.openMessages
     var draft by remember { mutableStateOf("") }
+    // Visor interno de imágenes (v2.1.0): la foto se abre dentro de
+    // la app, nunca en el navegador externo.
+    var viewerMsg by remember { mutableStateOf<ChatMessage?>(null) }
 
-    BackHandler { onBack() }
+    BackHandler {
+        if (viewerMsg != null) viewerMsg = null else onBack()
+    }
 
     Scaffold(
         topBar = {
@@ -434,7 +440,7 @@ fun ChatScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFFF0F2F5))
+                    .background(CrmColors.InputBarBackground)
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -444,7 +450,7 @@ fun ChatScreen(
                     placeholder = { Text("Escribe un mensaje", color = CrmColors.TextSecondary) },
                     shape = RoundedCornerShape(24.dp),
                     colors = TextFieldDefaults.textFieldColors(
-                        containerColor = Color.White,
+                        containerColor = CrmColors.InputBackground,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent
                     ),
@@ -500,16 +506,111 @@ fun ChatScreen(
                                         fontSize = 13.sp,
                                         color = CrmColors.TextPrimary,
                                         modifier = Modifier
-                                            .background(Color(0xFFFFFFFF), RoundedCornerShape(8.dp))
+                                            .background(CrmColors.DayChipBackground, RoundedCornerShape(8.dp))
                                             .padding(horizontal = 12.dp, vertical = 4.dp)
                                     )
                                 }
                             }
-                            is DisplayItem.Msg -> MessageBubble(msg = item.msg, onOpenMedia = onOpenMedia)
+                            is DisplayItem.Msg -> MessageBubble(
+                                msg = item.msg,
+                                serverUrl = serverUrl,
+                                deviceToken = deviceToken,
+                                onViewImage = { viewerMsg = it }
+                            )
                         }
                     }
                 }
             }
+            // Visor interno de la imagen tocada (v2.1.0).
+            val viewing = viewerMsg
+            if (viewing != null) {
+                MediaViewer(
+                    msg = viewing,
+                    serverUrl = serverUrl,
+                    deviceToken = deviceToken,
+                    onClose = { viewerMsg = null }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Visor de imagen dentro de la app (v2.1.0): pantalla completa
+ * negra, zoom con dos dedos (pellizco) y arrastre, botón ✕ para
+ * cerrar y botón Atrás. Nunca abre el navegador externo.
+ */
+@Composable
+fun MediaViewer(
+    msg: ChatMessage,
+    serverUrl: String,
+    deviceToken: String,
+    onClose: () -> Unit
+) {
+    val absoluteUrl = remember(msg.safeMediaUrl, serverUrl) {
+        MediaLoader.resolveMediaUrl(serverUrl, msg.safeMediaUrl)
+    }
+    var bitmap by remember(absoluteUrl) { mutableStateOf(MediaLoader.cached(absoluteUrl ?: "")) }
+    var failed by remember(absoluteUrl) { mutableStateOf(false) }
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(absoluteUrl) {
+        if (absoluteUrl == null || bitmap != null) return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) { MediaLoader.load(absoluteUrl, deviceToken) }
+        if (loaded != null) bitmap = loaded else failed = true
+    }
+    BackHandler { onClose() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        val loaded = bitmap
+        if (loaded != null) {
+            Image(
+                bitmap = loaded.asImageBitmap(),
+                contentDescription = "Imagen ampliada",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        translationX = offset.x,
+                        translationY = offset.y
+                    )
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 4f)
+                            offset = if (scale <= 1f) Offset.Zero else offset + pan
+                        }
+                    },
+                contentScale = ContentScale.Fit
+            )
+        } else if (failed) {
+            Text(text = "No se pudo cargar la imagen", color = Color.White, fontSize = 16.sp)
+        } else {
+            CircularProgressIndicator(color = Color.White)
+        }
+        Text(
+            text = "✕",
+            color = Color.White,
+            fontSize = 24.sp,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 48.dp, end = 20.dp)
+                .clickable { onClose() }
+        )
+        if (msg.safeText.isNotEmpty()) {
+            Text(
+                text = msg.safeText,
+                color = Color.White,
+                fontSize = 15.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -542,7 +643,12 @@ fun buildDisplayItems(messages: List<ChatMessage>): List<DisplayItem> {
 }
 
 @Composable
-fun MessageBubble(msg: ChatMessage, onOpenMedia: (String) -> Unit) {
+fun MessageBubble(
+    msg: ChatMessage,
+    serverUrl: String,
+    deviceToken: String,
+    onViewImage: (ChatMessage) -> Unit
+) {
     val fromMe = msg.fromMe
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -568,23 +674,43 @@ fun MessageBubble(msg: ChatMessage, onOpenMedia: (String) -> Unit) {
                     fontSize = 15.sp
                 )
             } else {
-                if (msg.mediaUrl != null) {
-                    Text(
-                        text = "📷 Imagen — toca para ver",
-                        color = CrmColors.Teal,
-                        fontSize = 15.sp,
-                        modifier = Modifier.clickable { onOpenMedia(msg.mediaUrl) }
-                    )
-                    if (msg.text.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(4.dp))
+                // Imagen DENTRO de la burbuja (v2.1.0): se baja de
+                // <serverUrl>/uploads/... y se muestra aquí. Si el
+                // archivo no es imagen (vídeo, audio, documento) se
+                // pinta solo su etiqueta, sin abrir el navegador.
+                val mediaUrl = msg.safeMediaUrl
+                if (mediaUrl != null) {
+                    if (MediaLoader.isImageMedia(msg.type, mediaUrl)) {
+                        MediaImage(
+                            msg = msg,
+                            serverUrl = serverUrl,
+                            deviceToken = deviceToken,
+                            onViewImage = onViewImage
+                        )
+                        if (msg.safeText.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
+                    } else {
+                        Text(
+                            text = MediaLoader.nonImageLabel(msg.type, mediaUrl),
+                            color = CrmColors.Teal,
+                            fontSize = 15.sp
+                        )
+                        if (msg.safeText.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
                     }
                 }
-                if (msg.text.isNotEmpty()) {
-                    Text(text = msg.text, color = CrmColors.TextPrimary, fontSize = 16.sp)
+                if (msg.safeText.isNotEmpty()) {
+                    Text(text = msg.safeText, color = CrmColors.TextPrimary, fontSize = 16.sp)
                 }
-                if (msg.reaction != null) {
+                // Reacción: solo si hay una de verdad. Un campo nulo
+                // NO se pinta (el "null" de la captura era la reacción
+                // nula pintada como texto; ver Models.optStr).
+                val reaction = msg.safeReaction
+                if (reaction != null) {
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(text = msg.reaction, fontSize = 13.sp, color = CrmColors.TextSecondary)
+                    Text(text = reaction, fontSize = 13.sp, color = CrmColors.TextSecondary)
                 }
             }
             Row(
@@ -606,6 +732,63 @@ fun MessageBubble(msg: ChatMessage, onOpenMedia: (String) -> Unit) {
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Imagen de una burbuja: se carga en segundo plano con MediaLoader
+ * (HttpURLConnection + BitmapFactory, con caché) y se muestra a todo
+ * el ancho de la burbuja. Al tocarla se abre el visor interno.
+ * Mientras carga se ve un cuadro gris; si falla, un texto gris
+ * (nunca un enlace al navegador).
+ */
+@Composable
+fun MediaImage(
+    msg: ChatMessage,
+    serverUrl: String,
+    deviceToken: String,
+    onViewImage: (ChatMessage) -> Unit
+) {
+    val absoluteUrl = remember(msg.safeMediaUrl, serverUrl) {
+        MediaLoader.resolveMediaUrl(serverUrl, msg.safeMediaUrl)
+    }
+    var bitmap by remember(absoluteUrl) { mutableStateOf(MediaLoader.cached(absoluteUrl ?: "")) }
+    var failed by remember(absoluteUrl) { mutableStateOf(false) }
+    var reloadTick by remember { mutableStateOf(0) }
+    LaunchedEffect(absoluteUrl, reloadTick) {
+        if (absoluteUrl == null || bitmap != null) return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) { MediaLoader.load(absoluteUrl, deviceToken) }
+        if (loaded != null) bitmap = loaded else failed = true
+    }
+    val loaded = bitmap
+    if (loaded != null) {
+        Image(
+            bitmap = loaded.asImageBitmap(),
+            contentDescription = "Imagen del mensaje",
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onViewImage(msg) },
+            contentScale = ContentScale.FillWidth
+        )
+    } else if (failed) {
+        Text(
+            text = "📷 Imagen — no se pudo cargar, toca para reintentar",
+            color = CrmColors.TextSecondary,
+            fontSize = 14.sp,
+            modifier = Modifier.clickable { failed = false; reloadTick++ }
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(140.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(CrmColors.Divider),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = "📷", fontSize = 28.sp)
         }
     }
 }
@@ -647,15 +830,43 @@ fun PlaceholderScreen(section: Section) {
 }
 
 // ------------------------------------------------------- barra de navegación
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Barra inferior (v2.1.0): 5 botones, sin Contactos. Barra propia
+ * (Row con pesos iguales) en vez de NavigationBar: con 6 botones las
+ * etiquetas se partían en dos líneas ("Pregunt as", "Contact os",
+ * "Configu ración", captura de Hugo 2026-12-04). Aquí cada etiqueta
+ * va en UNA sola línea (maxLines = 1, sin ajuste) a 11 sp: la más
+ * larga, "Configuración" (13 letras, ~69 dp a 11 sp), cabe en los
+ * 72 dp que le tocan a 360 dp de ancho; si el teléfono es más
+ * angosto se recorta con "…" pero nunca se parte.
+ */
 @Composable
 fun CrmBottomBar(current: Section, onSelect: (Section) -> Unit) {
-    NavigationBar(containerColor = Color.White) {
-        for (section in Section.values()) {
-            NavigationBarItem(
-                selected = current == section,
-                onClick = { onSelect(section) },
-                icon = {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(CrmColors.Surface)
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        for (section in BOTTOM_SECTIONS) {
+            val selected = current == section
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { onSelect(section) }
+                    .padding(vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .background(
+                            if (selected) CrmColors.SelectedIndicator else Color.Transparent,
+                            RoundedCornerShape(16.dp)
+                        )
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
                         text = when (section) {
                             Section.CHATS -> "✉"
@@ -665,16 +876,19 @@ fun CrmBottomBar(current: Section, onSelect: (Section) -> Unit) {
                             Section.CONTACTOS -> "☰"
                             Section.CONFIG -> "⚙"
                         },
-                        fontSize = 20.sp
+                        fontSize = 20.sp,
+                        color = if (selected) CrmColors.BrandGreen else CrmColors.TextSecondary
                     )
-                },
-                label = { Text(text = section.title, fontSize = 11.sp) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = CrmColors.BrandGreen,
-                    selectedTextColor = CrmColors.BrandGreen,
-                    indicatorColor = Color(0xFFE6F4F1)
+                }
+                Text(
+                    text = section.title,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (selected) CrmColors.BrandGreen else CrmColors.TextSecondary
                 )
-            )
+            }
         }
     }
 }

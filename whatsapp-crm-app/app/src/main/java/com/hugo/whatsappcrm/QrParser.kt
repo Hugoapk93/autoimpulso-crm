@@ -26,12 +26,12 @@ object QrParser {
         }
         val v = if (json.has("v")) json.optInt("v", -1) else -1
         if (v != 1) return QrParseResult.Error("Versión de QR no compatible (v=$v)")
-        val u = json.optString("u", "").trim()
+        val u = Models.optStrOrEmpty(json, "u").trim()
         if (u.isEmpty()) return QrParseResult.Error("El QR no trae la dirección del servidor (u)")
         if (!u.startsWith("http://") && !u.startsWith("https://")) {
             return QrParseResult.Error("La dirección del servidor no es http(s)")
         }
-        val c = json.optString("c", "").trim()
+        val c = Models.optStrOrEmpty(json, "c").trim()
         if (c.isEmpty()) return QrParseResult.Error("El QR no trae el código (c)")
         return QrParseResult.Ok(QrPayload(u.trimEnd('/'), c))
     }

@@ -13,7 +13,7 @@ import org.junit.Test
  *  - ningún .kt importa android.webkit ni instancia WebView, ni usa
  *    addJavascriptInterface ni WebAppInterface
  *  - el manifiesto no declara nada de WebView
- *  - la versión es 5 / 2.0.0
+ *  - la versión es 6 / 2.1.0
  *  - las pantallas pendientes son marcadores "Próximamente en nativo"
  *  - el regreso automático al escáner sigue intacto: 401 en /api ->
  *    checkLinkAsync -> no vinculado -> borrar token y escáner.
@@ -85,10 +85,10 @@ class NoWebViewTest {
     }
 
     @Test
-    fun `la version es 5 y 2_0_0`() {
+    fun `la version es 6 y 2_1_0`() {
         val text = findProjectFile("app/build.gradle", "android/app/build.gradle").readText()
-        assertTrue(text.contains("versionCode 5"))
-        assertTrue(text.contains("versionName '2.0.0'"))
+        assertTrue(text.contains("versionCode 6"))
+        assertTrue(text.contains("versionName '2.1.0'"))
     }
 
     @Test

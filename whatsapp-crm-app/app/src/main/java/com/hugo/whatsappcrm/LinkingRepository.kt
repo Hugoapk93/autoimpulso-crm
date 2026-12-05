@@ -34,11 +34,11 @@ class LinkingRepository(private val http: HttpTransport = HttpUrlConnectionTrans
             return PairResult.Error("Respuesta inválida del servidor (HTTP ${resp.status})", resp.status)
         }
         if (resp.status == 200 && json.optBoolean("success", false)) {
-            val token = json.optString("deviceToken", "")
+            val token = Models.optStrOrEmpty(json, "deviceToken")
             if (token.isNotEmpty()) return PairResult.Ok(token)
             return PairResult.Error("El servidor no devolvió el token", resp.status)
         }
-        val msg = json.optString("error", "").ifEmpty {
+        val msg = Models.optStrOrEmpty(json, "error").ifEmpty {
             "No se pudo vincular (HTTP ${resp.status})"
         }
         return PairResult.Error(msg, resp.status)
