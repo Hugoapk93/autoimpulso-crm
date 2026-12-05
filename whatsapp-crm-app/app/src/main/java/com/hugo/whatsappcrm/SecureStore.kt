@@ -71,6 +71,38 @@ class SecureStore(
         return crypto.decrypt(blob)?.takeIf { it.isNotBlank() }
     }
 
+    /**
+     * ¿Ya se pidieron los permisos en el primer arranque? (v2.2.0,
+     * pedido 4). Se guarda cifrado como el resto, en clave aparte; no
+     * es un secreto, pero así no se añade otra superficie de prefs.
+     * clear() NO lo borra: preguntar una vez es suficiente, y si el
+     * usuario negó un permiso se le vuelve a pedir cuando toque
+     * usarlo (cámara en el escáner, notificaciones al vincular).
+     */
+    fun setPermissionsAsked() {
+        prefs.edit().putString(KEY_PERMISSIONS_ASKED, crypto.encrypt("1")).apply()
+    }
+
+    val permissionsAsked: Boolean get() {
+        val blob = prefs.getString(KEY_PERMISSIONS_ASKED, null) ?: return false
+        return crypto.decrypt(blob) == "1"
+    }
+
+    /**
+     * Último fallo de conexión, en texto (v2.2.0, pedido 2): el error
+     * ya no se pinta en rojo en la lista; se guarda aquí y se ve en
+     * Configuración > "Registro de conexión". Solo trae el mensaje de
+     * la excepción (host, tipo de fallo); nunca el token.
+     */
+    fun saveLastConnectionError(text: String) {
+        prefs.edit().putString(KEY_LAST_CONN_ERROR, crypto.encrypt(text.take(300))).apply()
+    }
+
+    fun loadLastConnectionError(): String? {
+        val blob = prefs.getString(KEY_LAST_CONN_ERROR, null) ?: return null
+        return crypto.decrypt(blob)?.takeIf { it.isNotBlank() }
+    }
+
     fun clear() {
         // No se borra KEY_FCM_TOKEN: al revincular se reenvía el mismo
         // token; el servidor lo olvida al desvincular (vive junto al vínculo).
@@ -84,5 +116,7 @@ class SecureStore(
         const val KEY_LINK = "link_v1"
         const val KEY_DEVICE_ID = "device_id_v1"
         const val KEY_FCM_TOKEN = "fcm_token_v1"
+        const val KEY_PERMISSIONS_ASKED = "permissions_asked_v1"
+        const val KEY_LAST_CONN_ERROR = "last_conn_error_v1"
     }
 }

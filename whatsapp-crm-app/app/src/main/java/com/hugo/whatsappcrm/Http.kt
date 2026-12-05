@@ -26,6 +26,15 @@ interface HttpTransport {
 
     @Throws(IOException::class)
     fun get(url: String, headers: Map<String, String> = emptyMap()): HttpResponse
+
+    /** DELETE con cabeceras (p. ej. borrar un paso del flujo o una
+     * respuesta). Por defecto no soportado: los fakes de pruebas que
+     * no lo necesitan siguen compilando; el transporte real sí lo
+     * implementa. */
+    @Throws(IOException::class)
+    fun delete(url: String, headers: Map<String, String> = emptyMap()): HttpResponse {
+        throw IOException("DELETE no soportado por este transporte")
+    }
 }
 
 class HttpUrlConnectionTransport(
@@ -54,6 +63,16 @@ class HttpUrlConnectionTransport(
     override fun get(url: String, headers: Map<String, String>): HttpResponse {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            headers.forEach { (k, v) -> setRequestProperty(k, v) }
+        }
+        return readResponse(conn)
+    }
+
+    override fun delete(url: String, headers: Map<String, String>): HttpResponse {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "DELETE"
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
             headers.forEach { (k, v) -> setRequestProperty(k, v) }

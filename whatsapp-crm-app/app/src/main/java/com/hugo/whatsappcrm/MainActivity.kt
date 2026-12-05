@@ -19,26 +19,41 @@ import androidx.compose.ui.Modifier
 import kotlin.concurrent.thread
 
 /**
- * Actividad única de la app NATIVA v2.0.0.
+ * Actividad única de la app NATIVA v2.2.0.
  *
+ *  - Primer arranque: puerta de permisos (cámara + notificaciones en
+ *    Android 13+), con explicación en español, antes del escáner o de
+ *    la lista. Si se niegan, la app sigue.
  *  - Sin vínculo guardado: escáner QR a pantalla completa (Camera1+ZXing).
  *  - Con vínculo: lista de chats nativa (Compose) y chat nativo con
- *    burbujas, palomitas y envío por POST /send-message.
- *  - Flujo / Preguntas / Agenda / Contactos / Configuración: pantalla
- *    marcador "Próximamente en nativo" (sin WebView escondido).
- *  - Sin WebView en ninguna pantalla: no hay WebView, ni puente JS,
- *    ni layout con WebView. La v1.1.0 era WebView del panel.
+ *    burbujas, palomitas, envío por POST /send-message y pausa del bot
+ *    en la cabecera (POST /api/contacts/update, como el panel).
+ *  - Flujo / Preguntas / Agenda / Configuración: pantallas NATIVAS
+ *    reales contra la API del bot (ver BotSections.kt). Solo Contactos
+ *    sigue como marcador (no está en la barra).
+ *  - Sin WebView en ninguna pantalla.
  *
  * Vivo por socket.io polling (EngineIoPollingClient, HttpURLConnection
  * puro) + refresco REST al volver a primer plano como red de seguridad.
- * Fallo de red NO desvincula: solo avisa (LinkStatus.UNKNOWN).
- * Si /mobile/me dice no vinculado, se borra el token y se vuelve al
- * escáner (como en v1.0.2).
+ *
+ * Fallo de red (v2.2.0, pedido 2):
+ *  - Host muerto (no resuelve / no conecta: LinkStatus.HOST_DEAD o
+ *    NetworkError con kind UNRESOLVABLE/UNREACHABLE): la app va
+ *    DIRECTO al escáner QR, SIN borrar el vínculo guardado y SIN
+ *    pintar el error en rojo en la lista. El texto del error queda
+ *    solo en el registro interno (ConnectionLog + SecureStore, visible
+ *    en Configuración > Registro de conexión).
+ *  - NOT_LINKED (/api/mobile/me dice no vinculado): se borra el token
+ *    y se vuelve al escáner (como en v1.0.2).
+ *  - Fallo pasajero (timeout aislado, UNKNOWN): quedarse en la lista,
+ *    sin borrar nada y sin ir al escáner.
  */
 class MainActivity : ComponentActivity() {
 
     private lateinit var store: SecureStore
     private val chatStore = ChatStore()
+    private val sectionsStore = SectionsStore()
+    private val connectionLog = ConnectionLog()
     private val api = CrmApi()
     private val repo = LinkingRepository()
     private val linkChecker = LinkChecker()
@@ -47,9 +62,11 @@ class MainActivity : ComponentActivity() {
 
     private val scannerController = QrScannerController { text -> onQrRead(text) }
 
-    private var screen by mutableStateOf<AppScreen>(AppScreen.Scanner(null))
+    private var screen by mutableStateOf<AppScreen>(AppScreen.PermissionsGate)
     private var uiTick by mutableStateOf(0)
     private var linking by mutableStateOf(false)
+    private var botToggling by mutableStateOf(false)
+    private var lastConnError by mutableStateOf<String?>(null)
 
     /** Deep link del chat que pidió una notificación FCM (teléfono). */
     private var fcmPhone: String? = null
@@ -58,18 +75,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         store = SecureStore(this)
         chatStore.onChange = { runOnUiThread { uiTick++ } }
+        sectionsStore.onChange = { runOnUiThread { uiTick++ } }
         fcmPhone = intent?.getStringExtra(MyFirebaseMessagingService.EXTRA_FCM_PHONE)
             ?.takeIf { it.isNotBlank() }
+        lastConnError = store.loadLastConnectionError()
 
-        if (store.isLinked) {
-            screen = AppScreen.Main(Section.CHATS)
-            startSocket()
-            refreshAll()
-            requestNotificationPermissionIfNeeded()
-            registerFcmTokenIfLinked()
+        // Puerta de permisos solo en el primer arranque: después se
+        // entra directo (el escáner y la vinculación vuelven a pedir
+        // cada permiso cuando toque usarlo).
+        screen = if (store.permissionsAsked) {
+            AppScreen.Scanner(null)
         } else {
-            screen = AppScreen.Scanner(null)
+            AppScreen.PermissionsGate
         }
+        if (store.permissionsAsked) enterApp()
 
         setContent {
             // Tema claro/oscuro según el teléfono (v2.1.0).
@@ -78,6 +97,20 @@ class MainActivity : ComponentActivity() {
                     CrmApp()
                 }
             }
+        }
+    }
+
+    /** Entrada normal a la app (tras la puerta de permisos, o directa
+     * si ya se pidió antes): escáner si no hay vínculo, lista si lo hay. */
+    private fun enterApp() {
+        if (store.isLinked) {
+            screen = AppScreen.Main(Section.CHATS)
+            startSocket()
+            refreshAll()
+            requestNotificationPermissionIfNeeded()
+            registerFcmTokenIfLinked()
+        } else {
+            screen = AppScreen.Scanner(null)
         }
     }
 
@@ -93,6 +126,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (screen is AppScreen.PermissionsGate) return
         if (store.isLinked) {
             // Refresco REST al volver a primer plano (red de seguridad del
             // socket) + comprobación del vínculo.
@@ -120,6 +154,10 @@ class MainActivity : ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun CrmApp() {
         when (val s = screen) {
+            is AppScreen.PermissionsGate -> PermissionsGateScreen { _ ->
+                store.setPermissionsAsked()
+                enterApp()
+            }
             is AppScreen.Scanner -> ScannerScreen(
                 controller = scannerController,
                 message = s.message,
@@ -130,19 +168,48 @@ class MainActivity : ComponentActivity() {
                 bottomBar = {
                     CrmBottomBar(current = s.section) { section ->
                         screen = AppScreen.Main(section)
+                        loadSection(section)
                     }
                 }
             ) { padding ->
                 androidx.compose.foundation.layout.Box(
                     modifier = Modifier.padding(padding)
                 ) {
-                    if (s.section == Section.CHATS) {
-                        ChatListScreen(
+                    when (s.section) {
+                        Section.CHATS -> ChatListScreen(
                             store = chatStore,
                             onOpenChat = { chat -> openChat(chat.phone) }
                         )
-                    } else {
-                        PlaceholderScreen(section = s.section)
+                        Section.FLUJO -> FlowScreen(
+                            sections = sectionsStore,
+                            onRefresh = { loadSection(Section.FLUJO) },
+                            onSaveStep = { step, msg, next, opts -> saveFlowStep(step, msg, next, opts) },
+                            onDeleteStep = { step -> deleteFlowStep(step) },
+                            onCreateStep = { id, type, msg -> createFlowStep(id, type, msg) }
+                        )
+                        Section.PREGUNTAS -> FaqScreen(
+                            sections = sectionsStore,
+                            onRefresh = { loadSection(Section.PREGUNTAS) },
+                            onSaveRule = { id, kw, ans -> saveKeyword(id, kw, ans) },
+                            onDeleteRule = { rule -> deleteKeyword(rule) }
+                        )
+                        Section.AGENDA -> AgendaScreen(
+                            sections = sectionsStore,
+                            onRefresh = { loadSection(Section.AGENDA) },
+                            onBook = { date, time, phone, name, note -> bookAppointment(date, time, phone, name, note) },
+                            onDelete = { appt -> deleteAppointment(appt) },
+                            onReschedule = { appt, date, time -> rescheduleAppointment(appt, date, time) }
+                        )
+                        Section.CONFIG -> ConfigScreen(
+                            sections = sectionsStore,
+                            botConnected = chatStore.botConnected,
+                            lastConnError = lastConnError,
+                            onRefresh = { loadSection(Section.CONFIG) },
+                            onSaveSettings = { tz, biz, adv, addr, active -> saveSettings(tz, biz, adv, addr, active) },
+                            onRestartTunnel = { restartTunnel() },
+                            onUnlink = { unlinkMobile() }
+                        )
+                        Section.CONTACTOS -> PlaceholderScreen(section = s.section)
                     }
                 }
             }
@@ -154,7 +221,9 @@ class MainActivity : ComponentActivity() {
                     serverUrl = link?.serverUrl ?: "",
                     deviceToken = link?.deviceToken ?: "",
                     onBack = { closeChat() },
-                    onSend = { text -> sendMessage(s.phone, text) }
+                    onSend = { text -> sendMessage(s.phone, text) },
+                    botToggling = botToggling,
+                    onToggleBot = { enabled -> toggleBotInChat(s.phone, enabled) }
                 )
             }
         }
@@ -198,18 +267,51 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Guarda el fallo en el registro interno (nunca en la lista). */
+    private fun recordConnectionFailure(kind: ConnectionFailureKind, detail: String) {
+        connectionLog.record(kind, detail)
+        store.saveLastConnectionError("${kind.name}: $detail")
+        runOnUiThread { lastConnError = store.loadLastConnectionError() }
+    }
+
+    /**
+     * Host muerto (v2.2.0, pedido 2): al escáner QR DIRECTO, SIN
+     * borrar el vínculo guardado. Lo que murió es el túnel (la URL
+     * guardada ya no existe), no la vinculación: al escanear el QR
+     * nuevo del panel, el vínculo se reemplaza con el bueno.
+     */
+    private fun goToScannerKeepLink(reason: String, kind: ConnectionFailureKind, detail: String) {
+        recordConnectionFailure(kind, detail)
+        socketClient?.stop()
+        socketClient = null
+        chatStore.closeChat()
+        runOnUiThread {
+            screen = AppScreen.Scanner(reason)
+        }
+    }
+
+    /** No vinculado (bot reiniciado o desvinculado): borrar y escáner. */
+    private fun goToScannerUnlinked() {
+        socketClient?.stop()
+        socketClient = null
+        store.clear()
+        chatStore.closeChat()
+        runOnUiThread {
+            screen = AppScreen.Scanner(getString(R.string.relink_needed))
+        }
+    }
+
     /** Comprueba GET /mobile/me; si dice no vinculado, vuelve al escáner. */
     private fun checkLinkAsync() {
         val link = store.loadLink() ?: return
         thread {
             when (linkChecker.check(link.serverUrl, link.deviceToken)) {
-                LinkStatus.NOT_LINKED -> runOnUiThread {
-                    socketClient?.stop()
-                    socketClient = null
-                    store.clear()
-                    chatStore.closeChat()
-                    screen = AppScreen.Scanner(getString(R.string.relink_needed))
-                }
+                LinkStatus.NOT_LINKED -> goToScannerUnlinked()
+                LinkStatus.HOST_DEAD -> goToScannerKeepLink(
+                    "No se pudo conectar con el servidor guardado (el túnel ya no existe). Escanea el QR nuevo en Configuración > Móvil.",
+                    ConnectionFailureKind.UNRESOLVABLE_HOST,
+                    "Host guardado sin resolver: ${link.serverUrl}"
+                )
                 LinkStatus.UNKNOWN -> runOnUiThread {
                     Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
                 }
@@ -223,18 +325,22 @@ class MainActivity : ComponentActivity() {
         val link = store.loadLink() ?: return
         thread {
             when (linkChecker.check(link.serverUrl, link.deviceToken)) {
-                LinkStatus.NOT_LINKED -> runOnUiThread {
-                    socketClient?.stop()
-                    socketClient = null
-                    store.clear()
-                    chatStore.closeChat()
-                    screen = AppScreen.Scanner(getString(R.string.relink_needed))
-                }
+                LinkStatus.NOT_LINKED -> goToScannerUnlinked()
+                LinkStatus.HOST_DEAD -> goToScannerKeepLink(
+                    "No se pudo conectar con el servidor guardado (el túnel ya no existe). Escanea el QR nuevo en Configuración > Móvil.",
+                    ConnectionFailureKind.UNRESOLVABLE_HOST,
+                    "Host guardado sin resolver: ${link.serverUrl}"
+                )
                 LinkStatus.UNKNOWN -> {
-                    chatStore.setError(getString(R.string.no_connection))
+                    recordConnectionFailure(
+                        ConnectionFailureKind.TRANSIENT,
+                        "Fallo pasajero comprobando el vínculo (sin internet o timeout)"
+                    )
+                    runOnUiThread {
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
                 }
                 LinkStatus.LINKED -> {
-                    chatStore.setError(null)
                     when (val users = api.getUsers(link.serverUrl, link.deviceToken)) {
                         is ApiResult.Ok -> {
                             chatStore.applyUsers(users.value)
@@ -248,7 +354,17 @@ class MainActivity : ComponentActivity() {
                             if (users.status == 401) checkLinkAsync()
                             else chatStore.setError(users.message)
                         }
-                        is ApiResult.NetworkError -> chatStore.setError(users.message)
+                        is ApiResult.NetworkError -> {
+                            if (ConnectionFailure.shouldOpenScanner(users.kind)) {
+                                goToScannerKeepLink(
+                                    "No se pudo conectar con el servidor guardado (el túnel ya no existe). Escanea el QR nuevo en Configuración > Móvil.",
+                                    users.kind,
+                                    users.message
+                                )
+                            } else {
+                                recordConnectionFailure(users.kind, users.message)
+                            }
+                        }
                     }
                     when (val st = api.getStatus(link.serverUrl, link.deviceToken)) {
                         is ApiResult.Ok -> {
@@ -256,7 +372,17 @@ class MainActivity : ComponentActivity() {
                             chatStore.setWaQr(st.value.qr)
                         }
                         is ApiResult.HttpError -> Unit
-                        is ApiResult.NetworkError -> Unit
+                        is ApiResult.NetworkError -> {
+                            if (ConnectionFailure.shouldOpenScanner(st.kind)) {
+                                goToScannerKeepLink(
+                                    "No se pudo conectar con el servidor guardado (el túnel ya no existe). Escanea el QR nuevo en Configuración > Móvil.",
+                                    st.kind,
+                                    st.message
+                                )
+                            } else {
+                                recordConnectionFailure(st.kind, st.message)
+                            }
+                        }
                     }
                 }
             }
@@ -275,7 +401,17 @@ class MainActivity : ComponentActivity() {
                     if (msgs.status == 401) checkLinkAsync()
                     else chatStore.setError(msgs.message)
                 }
-                is ApiResult.NetworkError -> chatStore.setError(msgs.message)
+                is ApiResult.NetworkError -> {
+                    if (ConnectionFailure.shouldOpenScanner(msgs.kind)) {
+                        goToScannerKeepLink(
+                            "No se pudo conectar con el servidor guardado (el túnel ya no existe). Escanea el QR nuevo en Configuración > Móvil.",
+                            msgs.kind,
+                            msgs.message
+                        )
+                    } else {
+                        recordConnectionFailure(msgs.kind, msgs.message)
+                    }
+                }
             }
         }
     }
@@ -303,7 +439,497 @@ class MainActivity : ComponentActivity() {
                     if (r.status == 401) checkLinkAsync()
                     else chatStore.setError(r.message)
                 }
-                is ApiResult.NetworkError -> chatStore.setError(r.message)
+                is ApiResult.NetworkError -> {
+                    if (ConnectionFailure.shouldOpenScanner(r.kind)) {
+                        goToScannerKeepLink(
+                            "No se pudo conectar con el servidor guardado (el túnel ya no existe). Escanea el QR nuevo en Configuración > Móvil.",
+                            r.kind,
+                            r.message
+                        )
+                    } else {
+                        recordConnectionFailure(r.kind, r.message)
+                        runOnUiThread {
+                            Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------- pausa del bot
+    /**
+     * Pausa / reanuda del bot para un chat (v2.2.0, pedido 1): POST
+     * /api/contacts/update, el mismo del interruptor del panel. Solo
+     * se actualiza el estado local si el servidor confirma; si falla,
+     * la cabecera queda como estaba y se avisa con un toast. El socket
+     * (user_update) también refleja el cambio en vivo.
+     */
+    private fun toggleBotInChat(phone: String, enabled: Boolean) {
+        val link = store.loadLink() ?: return
+        val chat = chatStore.chats.find { it.phone == phone }
+        botToggling = true
+        thread {
+            when (val r = api.toggleBot(link.serverUrl, link.deviceToken, phone, chat?.name, enabled)) {
+                is ApiResult.Ok -> {
+                    chatStore.setBotEnabled(phone, enabled)
+                    runOnUiThread {
+                        botToggling = false
+                        Toast.makeText(
+                            this,
+                            if (enabled) "Bot activado para este chat" else "Bot pausado para este chat",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        botToggling = false
+                        Toast.makeText(this, r.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        botToggling = false
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    recordConnectionFailure(r.kind, r.message)
+                }
+            }
+        }
+    }
+
+    // -------------------------------------------------- secciones reales
+    private fun loadSection(section: Section) {
+        val link = store.loadLink() ?: return
+        when (section) {
+            Section.FLUJO -> {
+                sectionsStore.setFlowLoading(true)
+                thread {
+                    when (val r = api.getFlow(link.serverUrl, link.deviceToken)) {
+                        is ApiResult.Ok -> sectionsStore.applyFlow(r.value)
+                        is ApiResult.HttpError -> {
+                            if (r.status == 401) checkLinkAsync()
+                            else sectionsStore.setFlowError(r.message)
+                        }
+                        is ApiResult.NetworkError -> handleSectionNetworkError(r) { sectionsStore.setFlowError("Sin conexión con el servidor.") }
+                    }
+                }
+            }
+            Section.PREGUNTAS -> {
+                sectionsStore.setKeywordsLoading(true)
+                thread {
+                    when (val r = api.getKeywords(link.serverUrl, link.deviceToken)) {
+                        is ApiResult.Ok -> sectionsStore.applyKeywords(r.value)
+                        is ApiResult.HttpError -> {
+                            if (r.status == 401) checkLinkAsync()
+                            else sectionsStore.setKeywordsError(r.message)
+                        }
+                        is ApiResult.NetworkError -> handleSectionNetworkError(r) { sectionsStore.setKeywordsError("Sin conexión con el servidor.") }
+                    }
+                }
+            }
+            Section.AGENDA -> {
+                sectionsStore.setAgendaLoading(true)
+                thread {
+                    when (val r = api.getAgenda(link.serverUrl, link.deviceToken)) {
+                        is ApiResult.Ok -> sectionsStore.applyAgenda(r.value)
+                        is ApiResult.HttpError -> {
+                            if (r.status == 401) checkLinkAsync()
+                            else sectionsStore.setAgendaError(r.message)
+                        }
+                        is ApiResult.NetworkError -> handleSectionNetworkError(r) { sectionsStore.setAgendaError("Sin conexión con el servidor.") }
+                    }
+                }
+            }
+            Section.CONFIG -> {
+                sectionsStore.setSettingsLoading(true)
+                thread {
+                    when (val r = api.getSettings(link.serverUrl, link.deviceToken)) {
+                        is ApiResult.Ok -> sectionsStore.applySettings(r.value)
+                        is ApiResult.HttpError -> {
+                            if (r.status == 401) checkLinkAsync()
+                            else sectionsStore.setSettingsError(r.message)
+                        }
+                        is ApiResult.NetworkError -> handleSectionNetworkError(r) { sectionsStore.setSettingsError("Sin conexión con el servidor.") }
+                    }
+                    when (val m = api.getMobileStatus(link.serverUrl, link.deviceToken)) {
+                        is ApiResult.Ok -> sectionsStore.applyMobileStatus(m.value)
+                        is ApiResult.HttpError -> Unit
+                        is ApiResult.NetworkError -> handleSectionNetworkError(m) { }
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    /** Error de red en una sección: host muerto -> escáner; si no, error local. */
+    private fun handleSectionNetworkError(r: ApiResult.NetworkError, onTransient: () -> Unit) {
+        if (ConnectionFailure.shouldOpenScanner(r.kind)) {
+            goToScannerKeepLink(
+                "No se pudo conectar con el servidor guardado (el túnel ya no existe). Escanea el QR nuevo en Configuración > Móvil.",
+                r.kind,
+                r.message
+            )
+        } else {
+            recordConnectionFailure(r.kind, r.message)
+            runOnUiThread { onTransient() }
+        }
+    }
+
+    private fun saveFlowStep(step: FlowStep, message: String, nextStep: String, options: List<FlowOption>) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            val body = BotSections.buildFlowStepSaveBody(step, message, nextStep, options)
+            when (val r = api.saveFlowStep(link.serverUrl, link.deviceToken, body)) {
+                is ApiResult.Ok -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Paso ${step.id} guardado")
+                        Toast.makeText(this, "Paso ${step.id} guardado", Toast.LENGTH_SHORT).show()
+                    }
+                    loadSection(Section.FLUJO)
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.message)
+                        Toast.makeText(this, r.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
+
+    private fun createFlowStep(stepId: String, type: String, message: String) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            val body = BotSections.buildNewFlowStepBody(stepId, type, message)
+            when (val r = api.saveFlowStep(link.serverUrl, link.deviceToken, body)) {
+                is ApiResult.Ok -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Paso $stepId creado")
+                        Toast.makeText(this, "Paso $stepId creado", Toast.LENGTH_SHORT).show()
+                    }
+                    loadSection(Section.FLUJO)
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.message)
+                        Toast.makeText(this, r.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
+
+    private fun deleteFlowStep(step: FlowStep) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            when (val r = api.deleteFlowStep(link.serverUrl, link.deviceToken, step.id)) {
+                is ApiResult.Ok -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Paso ${step.id} borrado")
+                        Toast.makeText(this, "Paso ${step.id} borrado", Toast.LENGTH_SHORT).show()
+                    }
+                    loadSection(Section.FLUJO)
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.message)
+                        Toast.makeText(this, r.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
+
+    private fun saveKeyword(id: String?, keywords: String, answer: String) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            val body = BotSections.buildKeywordSaveBody(id, keywords, answer)
+            when (val r = api.saveKeyword(link.serverUrl, link.deviceToken, body)) {
+                is ApiResult.Ok -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Respuesta guardada")
+                        Toast.makeText(this, "Respuesta guardada", Toast.LENGTH_SHORT).show()
+                    }
+                    loadSection(Section.PREGUNTAS)
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.message)
+                        Toast.makeText(this, r.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
+
+    private fun deleteKeyword(rule: KeywordRule) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            when (val r = api.deleteKeyword(link.serverUrl, link.deviceToken, rule.id)) {
+                is ApiResult.Ok -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Respuesta borrada")
+                        Toast.makeText(this, "Respuesta borrada", Toast.LENGTH_SHORT).show()
+                    }
+                    loadSection(Section.PREGUNTAS)
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.message)
+                        Toast.makeText(this, r.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
+
+    private fun bookAppointment(date: String, time: String, phone: String, name: String, note: String) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            val body = BotSections.buildBookBody(date, time, phone, name, note)
+            when (val r = api.bookAppointment(link.serverUrl, link.deviceToken, body)) {
+                is ApiResult.Ok -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.value)
+                        Toast.makeText(this, r.value, Toast.LENGTH_SHORT).show()
+                    }
+                    loadSection(Section.AGENDA)
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.message)
+                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
+
+    private fun deleteAppointment(appt: Appointment) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            val body = BotSections.buildDeleteBody(appt.date, appt.time)
+            when (val r = api.deleteAppointment(link.serverUrl, link.deviceToken, body)) {
+                is ApiResult.Ok -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Cita cancelada")
+                        Toast.makeText(this, "Cita cancelada", Toast.LENGTH_SHORT).show()
+                    }
+                    loadSection(Section.AGENDA)
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.message)
+                        Toast.makeText(this, r.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
+
+    /**
+     * Reagendar: NO hay endpoint directo en el bot, así que es book
+     * nuevo + delete viejo, EN ESE ORDEN: si el hueco nuevo está
+     * ocupado o el día está cerrado, el book falla y la cita vieja
+     * sigue intacta. Si el book pasa pero el delete falla (casi
+     * imposible: mismo servidor), quedan las dos y se avisa.
+     */
+    private fun rescheduleAppointment(old: Appointment, date: String, time: String) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            val bookBody = BotSections.buildBookBody(date, time, old.phone, old.name, old.note)
+            when (val booked = api.bookAppointment(link.serverUrl, link.deviceToken, bookBody)) {
+                is ApiResult.Ok -> {
+                    val delBody = BotSections.buildDeleteBody(old.date, old.time)
+                    when (api.deleteAppointment(link.serverUrl, link.deviceToken, delBody)) {
+                        is ApiResult.Ok -> {
+                            runOnUiThread {
+                                sectionsStore.setSaving(false, "Cita movida a $date $time")
+                                Toast.makeText(this, "Cita movida a $date $time", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        else -> {
+                            runOnUiThread {
+                                sectionsStore.setSaving(false, "La cita nueva se creó pero la vieja no se borró: bórrala en Agenda.")
+                                Toast.makeText(this, "La cita nueva se creó pero la vieja no se borró.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                    loadSection(Section.AGENDA)
+                }
+                is ApiResult.HttpError -> {
+                    if (booked.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, booked.message)
+                        Toast.makeText(this, booked.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    handleSectionNetworkError(booked) { }
+                }
+            }
+        }
+    }
+
+    private fun saveSettings(timezone: String, businessName: String, advisorName: String, address: String, scheduleActive: Boolean) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            val patch = BotSections.buildSettingsPatchBody(timezone, scheduleActive, businessName, advisorName, address)
+            when (val r = api.saveSettings(link.serverUrl, link.deviceToken, patch)) {
+                is ApiResult.Ok -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Ajustes guardados")
+                        Toast.makeText(this, "Ajustes guardados", Toast.LENGTH_SHORT).show()
+                    }
+                    loadSection(Section.CONFIG)
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.message)
+                        Toast.makeText(this, r.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
+
+    private fun restartTunnel() {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            when (val r = api.restartTunnel(link.serverUrl, link.deviceToken)) {
+                is ApiResult.Ok -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Túnel reiniciándose")
+                        Toast.makeText(this, "Túnel reiniciándose: la URL puede cambiar y habría que escanear de nuevo.", Toast.LENGTH_LONG).show()
+                    }
+                    loadSection(Section.CONFIG)
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.message)
+                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
+
+    private fun unlinkMobile() {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            when (val r = api.unlinkMobile(link.serverUrl, link.deviceToken)) {
+                is ApiResult.Ok -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Teléfono desvinculado")
+                        Toast.makeText(this, "Teléfono desvinculado", Toast.LENGTH_SHORT).show()
+                    }
+                    goToScannerUnlinked()
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.message)
+                        Toast.makeText(this, r.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    recordConnectionFailure(r.kind, r.message)
+                }
             }
         }
     }
@@ -358,7 +984,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Android 13+: permiso para mostrar notificaciones. */
+    /** Android 13+: permiso para mostrar notificaciones (re-pregunta
+     * si se negó en la puerta de permisos del primer arranque). */
     private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=

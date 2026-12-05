@@ -13,8 +13,10 @@ import org.junit.Test
  *  - ningún .kt importa android.webkit ni instancia WebView, ni usa
  *    addJavascriptInterface ni WebAppInterface
  *  - el manifiesto no declara nada de WebView
- *  - la versión es 6 / 2.1.0
+ *  - la versión es 7 / 2.2.0
  *  - las pantallas pendientes son marcadores "Próximamente en nativo"
+ *    (v2.2.0: solo Contactos; Flujo, Preguntas, Agenda y Config ya
+ *    son reales)
  *  - el regreso automático al escáner sigue intacto: 401 en /api ->
  *    checkLinkAsync -> no vinculado -> borrar token y escáner.
  *
@@ -85,10 +87,10 @@ class NoWebViewTest {
     }
 
     @Test
-    fun `la version es 6 y 2_1_0`() {
+    fun `la version es 7 y 2_2_0`() {
         val text = findProjectFile("app/build.gradle", "android/app/build.gradle").readText()
-        assertTrue(text.contains("versionCode 6"))
-        assertTrue(text.contains("versionName '2.1.0'"))
+        assertTrue(text.contains("versionCode 7"))
+        assertTrue(text.contains("versionName '2.2.0'"))
     }
 
     @Test
@@ -100,9 +102,19 @@ class NoWebViewTest {
         ).readText()
         assertTrue(src.contains("Próximamente en nativo"))
         assertTrue(src.contains("Sin WebView y sin datos falsos"))
-        for (section in listOf("FLUJO", "PREGUNTAS", "AGENDA", "CONTACTOS", "CONFIG")) {
-            assertTrue("falta el marcador de $section", src.contains(section))
+        // v2.2.0: solo Contactos sigue como marcador. Flujo, Preguntas,
+        // Agenda y Configuración ya son pantallas reales (no marcadores).
+        assertTrue("falta el marcador de CONTACTOS", src.contains("CONTACTOS"))
+        for (fn in listOf("fun FlowScreen", "fun FaqScreen", "fun AgendaScreen", "fun ConfigScreen")) {
+            assertTrue("falta la pantalla real $fn", src.contains(fn))
         }
+        assertTrue("Flujo ya no es marcador", !placeholderContains(src, "FLUJO"))
+        assertTrue("Config ya no es marcador", !placeholderContains(src, "CONFIG"))
+    }
+
+    private fun placeholderContains(src: String, section: String): Boolean {
+        val block = src.substringAfter("val PLACEHOLDER_TEXT").substringBefore(")")
+        return block.contains(section)
     }
 
     @Test

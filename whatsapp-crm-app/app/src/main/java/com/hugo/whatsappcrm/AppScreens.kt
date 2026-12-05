@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -36,7 +37,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -74,17 +77,18 @@ import kotlinx.coroutines.withContext
 // Compose) para que las pruebas unitarias puedan comprobar la barra
 // sin inflar Compose.
 sealed class AppScreen {
+    /** Puerta de permisos del primer arranque (v2.2.0, pedido 4). */
+    object PermissionsGate : AppScreen()
     data class Scanner(val message: String?) : AppScreen()
     data class Main(val section: Section) : AppScreen()
     data class Chat(val phone: String) : AppScreen()
 }
 
 val PLACEHOLDER_TEXT = mapOf(
-    Section.FLUJO to "El flujo de conversación del bot (pasos, respuestas y captura de datos) llegará nativo en el siguiente lote.",
-    Section.PREGUNTAS to "Las preguntas frecuentes y sus respuestas llegarán nativas en el siguiente lote.",
-    Section.AGENDA to "Las citas y la agenda del bot llegarán nativas en el siguiente lote.",
-    Section.CONTACTOS to "Los contactos guardados del bot llegarán nativos en el siguiente lote.",
-    Section.CONFIG to "Los ajustes del bot (incluido Configuración > Móvil) llegarán nativos en el siguiente lote."
+    // v2.2.0: Flujo, Preguntas, Agenda y Configuración ya son nativas
+    // de verdad; solo Contactos sigue como marcador (no está en la
+    // barra inferior y llega en un lote posterior, no como pantalla rota).
+    Section.CONTACTOS to "Los contactos guardados del bot llegarán nativos en el siguiente lote."
 )
 
 // ------------------------------------------------------------ componentes
@@ -200,6 +204,81 @@ fun ScannerScreen(
     }
 }
 
+// ------------------------------------------------------- puerta de permisos
+/**
+ * Puerta de permisos del primer arranque (v2.2.0, pedido 4): explica
+ * en español qué se pide y por qué, y lo pide ANTES de llegar al
+ * escáner o a la lista. Si el usuario niega, la app sigue (onDone se
+ * llama igual) y se le vuelve a pedir el permiso cuando toque usarlo
+ * (cámara en el escáner, notificaciones al vincular).
+ */
+@Composable
+fun PermissionsGateScreen(onDone: (Set<String>) -> Unit) {
+    val required = remember { AppPermissions.requiredPermissions() }
+    var asked by remember { mutableStateOf(false) }
+    var denied by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val granted = result.filterValues { it }.keys
+        if (granted.size < required.size) denied = true
+        onDone(granted)
+    }
+    LaunchedEffect(Unit) {
+        if (!asked) {
+            asked = true
+            launcher.launch(required.toTypedArray())
+        }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CrmColors.Surface)
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = AppPermissions.EXPLANATION_TITLE,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = CrmColors.TextPrimary,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = AppPermissions.EXPLANATION_BODY,
+            fontSize = 16.sp,
+            color = CrmColors.TextSecondary,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(text = "📷 ${AppPermissions.CAMERA_LINE}", fontSize = 15.sp, color = CrmColors.TextPrimary)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(text = "🔔 ${AppPermissions.NOTIFICATIONS_LINE}", fontSize = 15.sp, color = CrmColors.TextPrimary)
+        if (denied) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Algún permiso quedó negado: la app sigue funcionando, pero sin cámara no podrás escanear el QR y sin notificaciones no te avisará de clientes nuevos.",
+                fontSize = 14.sp,
+                color = CrmColors.ErrorRed,
+                textAlign = TextAlign.Center
+            )
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+        Button(
+            onClick = { launcher.launch(required.toTypedArray()) },
+            colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+        ) {
+            Text(text = "Permitir", color = Color.White, fontSize = 16.sp)
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        TextButton(onClick = { onDone(emptySet()) }) {
+            Text(text = "Continuar sin permisos", color = CrmColors.BrandGreen, fontSize = 15.sp)
+        }
+    }
+}
+
 // ------------------------------------------------------------ lista de chats
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -261,14 +340,12 @@ fun ChatListScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             )
-            if (store.lastError != null) {
-                Text(
-                    text = store.lastError!!,
-                    color = CrmColors.ErrorRed,
-                    fontSize = 14.sp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-                )
-            }
+            // v2.2.0: la lista YA NO pinta el error de conexión en rojo
+            // (captura de Hugo: "Sin conexión con el servidor: Unable to
+            // resolve host..."). Si el host guardado murió, la app va
+            // directo al escáner QR; si es un fallo pasajero, la lista
+            // se queda como estaba y el texto del error queda solo en
+            // el registro interno (Configuración > Registro de conexión).
             // QR de WhatsApp (Baileys) cuando el bot está desconectado:
             // sin WebView es la única forma de verlo desde el teléfono.
             if (botConnected == false && qrBitmap != null) {
@@ -391,10 +468,16 @@ fun ChatScreen(
     serverUrl: String,
     deviceToken: String,
     onBack: () -> Unit,
-    onSend: (String) -> Unit
+    onSend: (String) -> Unit,
+    // Pausa del bot (v2.2.0, pedido 1): la cabecera muestra el estado
+    // y el botón lo cambia con POST /api/contacts/update (el mismo del
+    // panel). Mientras cambia, el botón se desactiva.
+    botToggling: Boolean = false,
+    onToggleBot: ((Boolean) -> Unit)? = null
 ) {
     val chat = store.chats.find { Models.roomKey(it.phone) == Models.roomKey(phone) }
     val name = chat?.displayName ?: phone
+    val botEnabled = chat?.botEnabled ?: true
     val messages = store.openMessages
     var draft by remember { mutableStateOf("") }
     // Visor interno de imágenes (v2.1.0): la foto se abre dentro de
@@ -416,7 +499,7 @@ fun ChatScreen(
                             Text(text = name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (chat != null) {
                                 Text(
-                                    text = if (chat.botEnabled) "Bot activado" else "Bot pausado",
+                                    text = if (botEnabled) "Bot activado" else "Bot pausado",
                                     color = Color.White.copy(alpha = 0.85f),
                                     fontSize = 13.sp
                                 )
@@ -431,6 +514,32 @@ fun ChatScreen(
                         fontSize = 32.sp,
                         modifier = Modifier.padding(start = 12.dp, end = 4.dp).clickable { onBack() }
                     )
+                },
+                // Botón táctil de pausa en la cabecera: en la captura de
+                // Hugo (chat con César 528146943453) solo se veía "Bot
+                // activado", sin forma de pausarlo desde el teléfono.
+                actions = {
+                    if (onToggleBot != null) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .background(
+                                    if (botEnabled) Color.White.copy(alpha = 0.22f) else Color(0xFFFFC107).copy(alpha = 0.35f),
+                                    RoundedCornerShape(16.dp)
+                                )
+                                .clickable(enabled = !botToggling) { onToggleBot(!botEnabled) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (botToggling) "…" else if (botEnabled) "⏸ Pausar" else "▶ Reanudar",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.smallTopAppBarColors(containerColor = CrmColors.HeaderGreen)
             )
@@ -793,6 +902,722 @@ fun MediaImage(
     }
 }
 
+// ------------------------------------------- secciones reales (v2.2.0)
+// Flujo, Preguntas, Agenda y Configuración ya NO son marcadores: cargan
+// datos reales del bot (GET /api/flow, /api/keywords, /api/agenda,
+// /api/settings) y guardan con sus POST/DELETE (ver BotSections.kt para
+// el contrato verificado). Mientras cargan se ve "Cargando…"; si falla,
+// el mensaje de error y la lista queda como estaba (nunca se vacía con
+// un error ni se muestran datos falsos).
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SectionTopBar(title: String, onRefresh: () -> Unit) {
+    TopAppBar(
+        title = {
+            Text(text = title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        },
+        actions = {
+            Text(
+                text = "Actualizar",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(end = 16.dp).clickable { onRefresh() }
+            )
+        },
+        colors = TopAppBarDefaults.smallTopAppBarColors(containerColor = CrmColors.HeaderGreen)
+    )
+}
+
+@Composable
+private fun SectionStateLine(loading: Boolean, error: String?, emptyText: String, isEmpty: Boolean) {
+    if (loading) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircularProgressIndicator(color = CrmColors.BrandGreen)
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(text = "Cargando…", color = CrmColors.TextSecondary, fontSize = 15.sp)
+        }
+    }
+    if (error != null) {
+        Text(
+            text = error,
+            color = CrmColors.ErrorRed,
+            fontSize = 14.sp,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+    }
+    if (!loading && error == null && isEmpty) {
+        Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text(text = emptyText, color = CrmColors.TextSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SectionTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    singleLine: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label, color = CrmColors.TextSecondary) },
+        singleLine = singleLine,
+        shape = RoundedCornerShape(8.dp),
+        colors = TextFieldDefaults.textFieldColors(
+            containerColor = CrmColors.SearchBackground,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent
+        ),
+        modifier = modifier.fillMaxWidth()
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FlowScreen(
+    sections: SectionsStore,
+    onRefresh: () -> Unit,
+    onSaveStep: (FlowStep, String, String, List<FlowOption>) -> Unit,
+    onDeleteStep: (FlowStep) -> Unit,
+    onCreateStep: (String, String, String) -> Unit
+) {
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var newId by remember { mutableStateOf("") }
+    var newType by remember { mutableStateOf("message") }
+    var newMsg by remember { mutableStateOf("") }
+    val steps = sections.flowSteps
+    val selected = steps.find { it.id == selectedId }
+
+    Scaffold(topBar = { SectionTopBar("Flujo", onRefresh) }) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(vertical = 8.dp)
+        ) {
+            item {
+                SectionStateLine(
+                    loading = sections.flowLoading,
+                    error = sections.flowError,
+                    emptyText = "Sin pasos en el flujo todavía. Crea el primero abajo.",
+                    isEmpty = steps.isEmpty()
+                )
+            }
+            items(steps, key = { it.id }) { step ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        .clickable { selectedId = if (selectedId == step.id) null else step.id },
+                    colors = CardDefaults.cardColors(containerColor = CrmColors.Surface)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = step.id,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = CrmColors.TextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(text = step.type, fontSize = 13.sp, color = CrmColors.BrandGreen)
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(text = step.summary, fontSize = 14.sp, color = CrmColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (step.options.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Opciones: " + step.options.joinToString(" · ") { it.label },
+                                fontSize = 13.sp,
+                                color = CrmColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                if (selected?.id == step.id) {
+                    FlowStepEditor(
+                        step = step,
+                        saving = sections.saving,
+                        onSave = { msg, next, opts -> onSaveStep(step, msg, next, opts) },
+                        onDelete = { onDeleteStep(step) },
+                        onClose = { selectedId = null }
+                    )
+                }
+            }
+            item {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(text = "Crear paso nuevo", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = newId, onValueChange = { newId = it }, label = "ID del paso (p. ej. BIENVENIDA)")
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = newType, onValueChange = { newType = it }, label = "Tipo: message, menu, filtro, cita o input")
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = newMsg, onValueChange = { newMsg = it }, label = "Mensaje del paso", singleLine = false)
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        if (newId.isNotBlank()) {
+                            onCreateStep(newId.trim(), newType.trim().ifEmpty { "message" }, newMsg)
+                            newId = ""
+                            newMsg = ""
+                        }
+                    },
+                    enabled = newId.isNotBlank() && !sections.saving,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                ) {
+                    Text(text = "Crear paso", color = Color.White)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlowStepEditor(
+    step: FlowStep,
+    saving: Boolean,
+    onSave: (String, String, List<FlowOption>) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    var message by remember(step) { mutableStateOf(step.message) }
+    var nextStep by remember(step) { mutableStateOf(step.nextStep) }
+    var options by remember(step) { mutableStateOf(step.options) }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = CrmColors.SearchBackground)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+            Text(text = "Editar ${step.id} (${step.type})", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = CrmColors.TextPrimary)
+            Spacer(modifier = Modifier.height(8.dp))
+            SectionTextField(value = message, onValueChange = { message = it }, label = "Mensaje", singleLine = false)
+            Spacer(modifier = Modifier.height(8.dp))
+            SectionTextField(value = nextStep, onValueChange = { nextStep = it }, label = "Siguiente paso (ID, vacío si no hay)")
+            if (step.type == "menu" || step.type == "filtro" || options.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(text = "Opciones", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = CrmColors.TextPrimary)
+                options.forEachIndexed { index, opt ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            SectionTextField(
+                                value = opt.label,
+                                onValueChange = { v ->
+                                    options = options.toMutableList().also { it[index] = it[index].copy(label = v) }
+                                },
+                                label = "Texto del botón"
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            SectionTextField(
+                                value = opt.nextStep,
+                                onValueChange = { v ->
+                                    options = options.toMutableList().also { it[index] = it[index].copy(nextStep = v) }
+                                },
+                                label = "Destino (ID del paso)"
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "✕",
+                            color = CrmColors.ErrorRed,
+                            fontSize = 18.sp,
+                            modifier = Modifier.clickable {
+                                options = options.toMutableList().also { it.removeAt(index) }
+                            }
+                        )
+                    }
+                }
+                TextButton(onClick = { options = options + FlowOption("", "") }) {
+                    Text(text = "+ Opción", color = CrmColors.BrandGreen)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onSave(message, nextStep, options) },
+                    enabled = !saving,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(text = "Guardar", color = Color.White)
+                }
+                Button(
+                    onClick = onDelete,
+                    enabled = !saving,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.ErrorRed),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(text = "Borrar paso", color = Color.White)
+                }
+                TextButton(onClick = onClose) {
+                    Text(text = "Cerrar", color = CrmColors.TextSecondary)
+                }
+            }
+            if (step.keywords.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(text = "Palabras clave: ${step.keywords.joinToString(", ")}", fontSize = 13.sp, color = CrmColors.TextSecondary)
+            }
+            if (step.saveVar.isNotBlank()) {
+                Text(text = "Guarda en variable: ${step.saveVar}", fontSize = 13.sp, color = CrmColors.TextSecondary)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FaqScreen(
+    sections: SectionsStore,
+    onRefresh: () -> Unit,
+    onSaveRule: (String?, String, String) -> Unit,
+    onDeleteRule: (KeywordRule) -> Unit
+) {
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var newKeywords by remember { mutableStateOf("") }
+    var newAnswer by remember { mutableStateOf("") }
+    val rules = sections.keywords
+    val selected = rules.find { it.id == selectedId }
+
+    Scaffold(topBar = { SectionTopBar("Preguntas", onRefresh) }) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(vertical = 8.dp)
+        ) {
+            item {
+                SectionStateLine(
+                    loading = sections.keywordsLoading,
+                    error = sections.keywordsError,
+                    emptyText = "Sin respuestas guardadas todavía. Crea la primera abajo.",
+                    isEmpty = rules.isEmpty()
+                )
+                Text(
+                    text = "Cada respuesta se activa cuando el cliente escribe una de sus palabras clave. La pregunta más parecida a lo que escribió el cliente es la que contesta el bot.",
+                    fontSize = 13.sp,
+                    color = CrmColors.TextSecondary,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            }
+            items(rules, key = { it.id }) { rule ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        .clickable { selectedId = if (selectedId == rule.id) null else rule.id },
+                    colors = CardDefaults.cardColors(containerColor = CrmColors.Surface)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text(text = rule.keywords, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(text = rule.answer, fontSize = 14.sp, color = CrmColors.TextSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (selected?.id == rule.id) {
+                    FaqRuleEditor(
+                        rule = rule,
+                        saving = sections.saving,
+                        onSave = { kw, ans -> onSaveRule(rule.id, kw, ans) },
+                        onDelete = { onDeleteRule(rule) },
+                        onClose = { selectedId = null }
+                    )
+                }
+            }
+            item {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(text = "Crear respuesta nueva", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = newKeywords, onValueChange = { newKeywords = it }, label = "Palabras clave (separadas por coma)")
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = newAnswer, onValueChange = { newAnswer = it }, label = "Respuesta del bot", singleLine = false)
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        if (newKeywords.isNotBlank() && newAnswer.isNotBlank()) {
+                            onSaveRule(null, newKeywords.trim(), newAnswer)
+                            newKeywords = ""
+                            newAnswer = ""
+                        }
+                    },
+                    enabled = newKeywords.isNotBlank() && newAnswer.isNotBlank() && !sections.saving,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                ) {
+                    Text(text = "Crear respuesta", color = Color.White)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FaqRuleEditor(
+    rule: KeywordRule,
+    saving: Boolean,
+    onSave: (String, String) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    var keywords by remember(rule) { mutableStateOf(rule.keywords) }
+    var answer by remember(rule) { mutableStateOf(rule.answer) }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = CrmColors.SearchBackground)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+            SectionTextField(value = keywords, onValueChange = { keywords = it }, label = "Palabras clave (separadas por coma)")
+            Spacer(modifier = Modifier.height(8.dp))
+            SectionTextField(value = answer, onValueChange = { answer = it }, label = "Respuesta del bot", singleLine = false)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onSave(keywords, answer) },
+                    enabled = keywords.isNotBlank() && answer.isNotBlank() && !saving,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(text = "Guardar", color = Color.White)
+                }
+                Button(
+                    onClick = onDelete,
+                    enabled = !saving,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.ErrorRed),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(text = "Borrar", color = Color.White)
+                }
+                TextButton(onClick = onClose) {
+                    Text(text = "Cerrar", color = CrmColors.TextSecondary)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AgendaScreen(
+    sections: SectionsStore,
+    onRefresh: () -> Unit,
+    onBook: (String, String, String, String, String) -> Unit,
+    onDelete: (Appointment) -> Unit,
+    onReschedule: (Appointment, String, String) -> Unit
+) {
+    val todayIso = remember {
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale("es", "MX")).format(java.util.Date())
+    }
+    val upcoming = remember(sections.appointments, todayIso) {
+        BotSections.upcomingAppointments(sections.appointments, todayIso)
+    }
+    var rescheduling by remember { mutableStateOf<Appointment?>(null) }
+    var newDate by remember { mutableStateOf("") }
+    var newTime by remember { mutableStateOf("") }
+    var bookDate by remember { mutableStateOf("") }
+    var bookTime by remember { mutableStateOf("") }
+    var bookPhone by remember { mutableStateOf("") }
+    var bookName by remember { mutableStateOf("") }
+    var bookNote by remember { mutableStateOf("") }
+
+    Scaffold(topBar = { SectionTopBar("Agenda", onRefresh) }) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(vertical = 8.dp)
+        ) {
+            item {
+                SectionStateLine(
+                    loading = sections.agendaLoading,
+                    error = sections.agendaError,
+                    emptyText = "Sin citas próximas. Agenda la primera abajo.",
+                    isEmpty = upcoming.isEmpty()
+                )
+            }
+            items(upcoming, key = { it.date + "|" + it.time }) { appt ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    colors = CardDefaults.cardColors(containerColor = CrmColors.Surface)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "${appt.date} · ${appt.time}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = CrmColors.TextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (appt.reminded) {
+                                Text(text = "✓ Recordatorio enviado", fontSize = 12.sp, color = CrmColors.BrandGreen)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(text = appt.displayName, fontSize = 15.sp, color = CrmColors.TextPrimary)
+                        if (appt.phone.isNotBlank()) {
+                            Text(text = appt.phone, fontSize = 13.sp, color = CrmColors.TextSecondary)
+                        }
+                        if (appt.note.isNotBlank()) {
+                            Text(text = appt.note, fontSize = 13.sp, color = CrmColors.TextSecondary)
+                        }
+                        if (rescheduling == appt) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SectionTextField(value = newDate, onValueChange = { newDate = it }, label = "Nueva fecha (AAAA-MM-DD)")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SectionTextField(value = newTime, onValueChange = { newTime = it }, label = "Nueva hora (HH:MM, 24 h)")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        if (BotSections.isValidDate(newDate) && BotSections.isValidTime(newTime)) {
+                                            onReschedule(appt, newDate.trim(), newTime.trim())
+                                            rescheduling = null
+                                        }
+                                    },
+                                    enabled = BotSections.isValidDate(newDate) && BotSections.isValidTime(newTime) && !sections.saving,
+                                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                                ) {
+                                    Text(text = "Mover cita", color = Color.White)
+                                }
+                                TextButton(onClick = { rescheduling = null }) {
+                                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
+                                }
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        rescheduling = appt
+                                        newDate = appt.date
+                                        newTime = appt.time
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                                ) {
+                                    Text(text = "Cambiar fecha/hora", color = Color.White)
+                                }
+                                Button(
+                                    onClick = { onDelete(appt) },
+                                    enabled = !sections.saving,
+                                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.ErrorRed)
+                                ) {
+                                    Text(text = "Cancelar cita", color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(text = "Agendar cita nueva", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "El bot solo agenda en días abiertos y en intervalos de 30 minutos (o el intervalo del paso de cita). Si el día está cerrado o el hueco está ocupado, el servidor lo rechaza y lo dice.",
+                    fontSize = 13.sp,
+                    color = CrmColors.TextSecondary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = bookDate, onValueChange = { bookDate = it }, label = "Fecha (AAAA-MM-DD)")
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = bookTime, onValueChange = { bookTime = it }, label = "Hora (HH:MM, 24 h)")
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = bookPhone, onValueChange = { bookPhone = it }, label = "Teléfono del cliente")
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = bookName, onValueChange = { bookName = it }, label = "Nombre del cliente")
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = bookNote, onValueChange = { bookNote = it }, label = "Nota (opcional)")
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        onBook(bookDate.trim(), bookTime.trim(), bookPhone.trim(), bookName.trim(), bookNote.trim())
+                        bookDate = ""
+                        bookTime = ""
+                        bookNote = ""
+                    },
+                    enabled = BotSections.isValidDate(bookDate) && BotSections.isValidTime(bookTime) &&
+                        bookPhone.isNotBlank() && bookName.isNotBlank() && !sections.saving,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                ) {
+                    Text(text = "Agendar", color = Color.White)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConfigScreen(
+    sections: SectionsStore,
+    botConnected: Boolean?,
+    lastConnError: String?,
+    onRefresh: () -> Unit,
+    onSaveSettings: (String, String, String, String, Boolean) -> Unit,
+    onRestartTunnel: () -> Unit,
+    onUnlink: () -> Unit
+) {
+    val settings = sections.settings
+    val mobile = sections.mobileStatus
+    var timezone by remember(settings) { mutableStateOf(settings?.timezone ?: "America/Matamoros") }
+    var businessName by remember(settings) { mutableStateOf(settings?.businessName ?: "") }
+    var advisorName by remember(settings) { mutableStateOf(settings?.advisorName ?: "") }
+    var address by remember(settings) { mutableStateOf(settings?.address ?: "") }
+    var scheduleActive by remember(settings) { mutableStateOf(settings?.scheduleActive ?: false) }
+    var confirmUnlink by remember { mutableStateOf(false) }
+
+    if (confirmUnlink) {
+        AlertDialog(
+            onDismissRequest = { confirmUnlink = false },
+            title = { Text("Desvincular este teléfono") },
+            text = {
+                Text("El bot dejará de hablar con esta app y tendrás que escanear un QR nuevo en Configuración > Móvil para volver a vincularla. ¿Seguro?")
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmUnlink = false; onUnlink() }) {
+                    Text("Desvincular", color = CrmColors.ErrorRed)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmUnlink = false }) {
+                    Text("Cancelar", color = CrmColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    Scaffold(topBar = { SectionTopBar("Configuración", onRefresh) }) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(vertical = 8.dp)
+        ) {
+            item {
+                SectionStateLine(
+                    loading = sections.settingsLoading,
+                    error = sections.settingsError,
+                    emptyText = "",
+                    isEmpty = settings == null
+                )
+            }
+            item {
+                Text(text = "Bot y conexión", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = when (botConnected) {
+                        true -> "Bot conectado a WhatsApp."
+                        false -> "Bot desconectado de WhatsApp: escanea su QR en la lista para conectarlo."
+                        null -> "Estado del bot sin comprobar todavía."
+                    },
+                    fontSize = 14.sp,
+                    color = CrmColors.TextSecondary
+                )
+                if (mobile != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(text = "Vinculado: " + if (mobile.linked) "sí" else "no", fontSize = 14.sp, color = CrmColors.TextSecondary)
+                    if (mobile.publicUrl.isNotBlank()) {
+                        Text(text = "URL pública: ${mobile.publicUrl}", fontSize = 14.sp, color = CrmColors.TextSecondary)
+                    }
+                    if (mobile.tunnelState.isNotBlank()) {
+                        Text(text = "Túnel: ${mobile.tunnelState}" + if (mobile.tunnelUrl.isNotBlank()) " (${mobile.tunnelUrl})" else "", fontSize = 14.sp, color = CrmColors.TextSecondary)
+                    }
+                    if (mobile.tunnelError.isNotBlank()) {
+                        Text(text = "Error del túnel: ${mobile.tunnelError}", fontSize = 14.sp, color = CrmColors.ErrorRed)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onRestartTunnel,
+                        enabled = !sections.saving,
+                        colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                    ) {
+                        Text(text = "Reiniciar túnel", color = Color.White)
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(text = "Negocio y horario", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = timezone, onValueChange = { timezone = it }, label = "Zona horaria (p. ej. America/Matamoros)")
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = businessName, onValueChange = { businessName = it }, label = "Negocio")
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = advisorName, onValueChange = { advisorName = it }, label = "Asesor")
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(value = address, onValueChange = { address = it }, label = "Ubicación", singleLine = false)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Horario de atención activo",
+                        fontSize = 15.sp,
+                        color = CrmColors.TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(checked = scheduleActive, onCheckedChange = { scheduleActive = it })
+                }
+                Text(
+                    text = "Apagado, el bot no aplica el horario por día. Los horarios por día se editan en el panel web.",
+                    fontSize = 13.sp,
+                    color = CrmColors.TextSecondary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { onSaveSettings(timezone.trim(), businessName, advisorName, address, scheduleActive) },
+                    enabled = timezone.isNotBlank() && !sections.saving,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                ) {
+                    Text(text = "Guardar ajustes", color = Color.White)
+                }
+                if (settings != null && settings.schedulerTargetStep.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val schedulerLine = "Recordatorio programado: " +
+                        (if (settings.schedulerActive) "activo" else "apagado") +
+                        (if (settings.schedulerTime.isNotBlank()) " a las ${settings.schedulerTime}" else "") +
+                        " → paso ${settings.schedulerTargetStep}. Se cambia en el panel web."
+                    Text(
+                        text = schedulerLine,
+                        fontSize = 13.sp,
+                        color = CrmColors.TextSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(text = "Registro de conexión", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = lastConnError ?: "Sin fallos de conexión registrados en este teléfono.",
+                    fontSize = 14.sp,
+                    color = if (lastConnError != null) CrmColors.ErrorRed else CrmColors.TextSecondary
+                )
+                Text(
+                    text = "Aquí queda el texto del último fallo (por ejemplo, el host que ya no resolvió). No se muestra en rojo en la lista.",
+                    fontSize = 13.sp,
+                    color = CrmColors.TextSecondary
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(text = "Este teléfono", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { confirmUnlink = true },
+                    enabled = !sections.saving,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.ErrorRed)
+                ) {
+                    Text(text = "Desvincular este teléfono", color = Color.White)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "La app no cierra la sesión de WhatsApp del bot ni borra datos: eso solo se hace desde el panel web.",
+                    fontSize = 13.sp,
+                    color = CrmColors.TextSecondary
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
 // -------------------------------------------------------------- marcador
 @Composable
 fun PlaceholderScreen(section: Section) {
@@ -831,14 +1656,16 @@ fun PlaceholderScreen(section: Section) {
 
 // ------------------------------------------------------- barra de navegación
 /**
- * Barra inferior (v2.1.0): 5 botones, sin Contactos. Barra propia
- * (Row con pesos iguales) en vez de NavigationBar: con 6 botones las
- * etiquetas se partían en dos líneas ("Pregunt as", "Contact os",
- * "Configu ración", captura de Hugo 2026-12-04). Aquí cada etiqueta
- * va en UNA sola línea (maxLines = 1, sin ajuste) a 11 sp: la más
- * larga, "Configuración" (13 letras, ~69 dp a 11 sp), cabe en los
- * 72 dp que le tocan a 360 dp de ancho; si el teléfono es más
- * angosto se recorta con "…" pero nunca se parte.
+ * Barra inferior (v2.2.0): 5 botones, sin Contactos, con iconos
+ * propios dibujados en Canvas (ver BottomBarIcons.kt): globo de
+ * diálogo (Chats), tres nodos (Flujo), globo con ? (Preguntas),
+ * calendario (Agenda) y engranaje (Configuración). En v2.1.0 eran
+ * glifos genéricos de texto ("✉", "↗", "?", "▦", "⚙") y Hugo reportó
+ * que se veían genéricos y con la etiqueta "Configuraci..." cortada.
+ * Cada etiqueta va en UNA sola línea (maxLines = 1, sin ajuste) a
+ * 11 sp: la más larga, "Configuración" (13 letras, ~69 dp), cabe en
+ * los 72 dp que le tocan a 360 dp de ancho; el estado activo se marca
+ * con la píldora de fondo + icono verde + etiqueta en negrita.
  */
 @Composable
 fun CrmBottomBar(current: Section, onSelect: (Section) -> Unit) {
@@ -867,18 +1694,7 @@ fun CrmBottomBar(current: Section, onSelect: (Section) -> Unit) {
                         .padding(horizontal = 16.dp, vertical = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = when (section) {
-                            Section.CHATS -> "✉"
-                            Section.FLUJO -> "↗"
-                            Section.PREGUNTAS -> "?"
-                            Section.AGENDA -> "▦"
-                            Section.CONTACTOS -> "☰"
-                            Section.CONFIG -> "⚙"
-                        },
-                        fontSize = 20.sp,
-                        color = if (selected) CrmColors.BrandGreen else CrmColors.TextSecondary
-                    )
+                    SectionIcon(section = section, selected = selected)
                 }
                 Text(
                     text = section.title,
@@ -886,6 +1702,7 @@ fun CrmBottomBar(current: Section, onSelect: (Section) -> Unit) {
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                     color = if (selected) CrmColors.BrandGreen else CrmColors.TextSecondary
                 )
             }

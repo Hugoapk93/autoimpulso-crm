@@ -407,3 +407,18 @@ object Models {
         }
     }
 }
+
+/**
+ * Ancho estimado de una etiqueta de la barra inferior a 11 sp (lo
+ * que usa la barra): ~5,3 dp por carácter. "Configuración" (13
+ * letras) ≈ 69 dp y cabe en los 72 dp que le tocan a 360 dp de ancho
+ * (5 botones). Top-level y puro, para probarlo en JVM sin Compose
+ * (BottomBarIcons.kt, que dibuja los iconos, no compila en la suite
+ * unitaria sin Gradle).
+ */
+fun estimatedLabelWidthDp(label: String, fontSp: Float = 11f): Float =
+    label.length * (fontSp * 0.48f)
+
+/** ¿Cabe la etiqueta en su hueco a 360 dp de ancho (72 dp por botón)? */
+fun bottomBarLabelFits(label: String, screenWidthDp: Float = 360f, sections: Int = 5): Boolean =
+    estimatedLabelWidthDp(label) <= screenWidthDp / sections

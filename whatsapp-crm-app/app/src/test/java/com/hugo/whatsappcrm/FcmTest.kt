@@ -210,7 +210,12 @@ class FcmPayloadTest {
         assertEquals("Hola", c.body)
         assertEquals(phone, c.phone)
         assertEquals("/#activity?chat=$phone", c.chatUrl)
-        assertEquals(0, c.actions.size)
+        // v2.2.0: la notificación de cliente nuevo trae 1 acción visible,
+        // "Ver chat" (la pone la app; el bot no manda ninguna).
+        assertEquals(1, c.actions.size)
+        val only = c.actions[0]
+        assertTrue(only is NotificationDisplayAction.OpenChat)
+        assertEquals("Ver chat", only.label)
     }
 
     @Test

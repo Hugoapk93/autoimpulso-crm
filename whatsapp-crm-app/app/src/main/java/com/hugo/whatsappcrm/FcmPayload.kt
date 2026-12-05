@@ -67,6 +67,12 @@ object FcmPayload {
  * es lo que el servicio usa para construir el Notification. El id es
  * estable por teléfono, así la notificación de filtro reemplaza a la de
  * cliente nuevo del mismo cliente.
+ *
+ * `actions` son las acciones VISIBLES (v2.2.0, pedido 5): las del
+ * filtro (máx. 2, con la etiqueta acortada para que quepa) + "Ver
+ * chat" al final, que abre el chat nativo. Nunca más de 3 (tope de
+ * Android). El bot solo manda 2 como mucho (fcm.js slice(0, 2)); la
+ * tercera la pone la app y no toca el servidor.
  */
 data class FcmNotificationContent(
     val channelId: String,
@@ -75,7 +81,7 @@ data class FcmNotificationContent(
     val body: String,
     val phone: String,
     val chatUrl: String,
-    val actions: List<FcmAction>
+    val actions: List<NotificationDisplayAction>
 ) {
     companion object {
         const val CHANNEL_ID = "crm_clientes"
@@ -88,7 +94,7 @@ data class FcmNotificationContent(
                 body = notification.body,
                 phone = notification.phone,
                 chatUrl = notification.chatUrl(),
-                actions = notification.actions
+                actions = NotificationActions.displayActionsFor(notification)
             )
     }
 }

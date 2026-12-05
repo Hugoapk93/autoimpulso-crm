@@ -66,7 +66,7 @@ test -s "$COMPOSE_PLUGIN" || { echo "Falta el plugin del compilador Compose: $CO
 # plugin del compilador y kotlin-stdlib (se usa el 1.7.20 local).
 COMPOSE_CP="$(awk -F' -> ' '{print $2}' "$COMPOSE_DIR/MANIFEST.txt" | grep -v 'compiler-1.3.2.jar' | grep -v '^kotlin-stdlib' | sed "s|^|$COMPOSE_DIR/|" | paste -sd: -)"
 
-echo "== aapt2: R.java (recursos + manifiesto v2.1.0)"
+echo "== aapt2: R.java (recursos + manifiesto v2.2.0)"
 rm -rf "$WORK"
 mkdir -p "$WORK/gen" "$WORK/classes"
 "$AAPT2" compile --dir "$PROJECT_DIR/app/src/main/res" -o "$WORK/compiled.zip"
@@ -75,7 +75,7 @@ mkdir -p "$WORK/gen" "$WORK/classes"
   -I "$ANDROID_JAR" \
   --java "$WORK/gen" \
   --min-sdk-version 24 --target-sdk-version 30 \
-  --version-code 6 --version-name 2.1.0 \
+  --version-code 7 --version-name 2.2.0 \
   "$WORK/compiled.zip"
 find "$WORK/gen" -name 'R.java'
 

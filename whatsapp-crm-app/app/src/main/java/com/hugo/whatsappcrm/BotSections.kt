@@ -1,0 +1,387 @@
+package com.hugo.whatsappcrm
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Modelos y parseo de las secciones reales (v2.2.0, pedido 6): Flujo,
+ * Preguntas (FAQ/keywords), Agenda y Configuración, contra la API real
+ * del bot NUEVO ESM (src/api/routes.js). Todo puro Kotlin (sin Android)
+ * para probarlo en JVM contra JSON fiel al del bot.
+ *
+ * Endpoints verificados en routes.js (no supuestos):
+ *  - Flujo: GET /api/flow -> {id: paso}; POST /api/flow/step
+ *    {stepId, stepData}; DELETE /api/flow/step/:id. Paso:
+ *    {type, message, media[], options[{label, next_step}], next_step,
+ *    keywords[], save_var, admin_number, msg_date, msg_time, interval,
+ *    exact_phrase, error_message, fallback_step} (public/js/flow.js).
+ *  - Preguntas: GET /api/keywords -> [{id, keywords, answer, media[]}];
+ *    POST /api/keywords {id?, keywords, answer, media};
+ *    DELETE /api/keywords/:id (saveKeyword: con id actualiza, sin id
+ *    crea kw_<timestamp>).
+ *  - Agenda: GET /api/agenda -> {fecha: [{time, phone, name, jid,
+ *    note, created_at, recordatorio_enviado}]}; POST /api/agenda/book
+ *    {date, time, phone, name, note} (rechaza fecha pasada, día
+ *    cerrado, fuera de horario e intervalos que no sean múltiplos del
+ *    intervalo de la cita; el servidor devuelve {success, message});
+ *    POST /api/agenda/delete {date, time}. NO hay endpoint de
+ *    reagendar: reagendar = book nuevo + delete viejo (en ese orden,
+ *    para no perder la cita si el hueco nuevo está ocupado).
+ *  - Configuración: GET /api/settings -> {schedule:{active, days},
+ *    customVars:{clave:{value, desc, system}}, timezone, scheduler?,
+ *    mobilePublicUrl, mobilePublicUrlSource, mobileTunnelAuto,
+ *    mobileTunnelPath}; POST /api/settings hace deep merge en el
+ *    servidor (routes.js), así que basta mandar el parche con lo que
+ *    cambió. GET /api/mobile/status -> {linked, device, qrActive,
+ *    qrSecondsLeft, publicUrl, publicUrlSource, tunnel:{state, url,
+ *    error, restarts, lastUrlAt}}; POST /api/mobile/tunnel-restart;
+ *    POST /api/mobile/unlink.
+ *
+ * Lo que NO existe y por eso NO se implementa (sin marcadores falsos):
+ *  - Marcar leído (grep "unread" en routes.js = 0; ya documentado).
+ *  - Subir imágenes a un paso o a una respuesta (POST /api/upload
+ *    existe, pero en el teléfono no se suben archivos en este lote).
+ *  - Reagendar directo, cambiar el intervalo de cita desde la app ni
+ *    editar el horario por día (schedule.days): el panel web lo hace;
+ *    la app solo enciende/apaga el horario (schedule.active).
+ *  - Cerrar la sesión de WhatsApp (POST /api/logout reinicia la
+ *    conexión y genera QR nuevo): no se expone en la app para no
+ *    romper el bot por un toque.
+ */
+
+data class FlowOption(val label: String, val nextStep: String)
+
+data class FlowStep(
+    val id: String,
+    val type: String,
+    val message: String,
+    val nextStep: String,
+    val options: List<FlowOption>,
+    val keywords: List<String>,
+    val saveVar: String,
+    /** JSON original del paso, para conservar al guardar los campos que
+     * la app no edita (media, exact_phrase, msg_date...). */
+    val rawJson: String
+) {
+    /** Resumen de una línea para la lista (tipo + primer texto). */
+    val summary: String get() = when {
+        message.isNotBlank() -> message
+        options.isNotEmpty() -> options.joinToString(", ") { it.label }
+        type == "cita" -> "Pregunta día y hora, luego agenda"
+        else -> "Paso $type sin texto"
+    }
+}
+
+data class KeywordRule(
+    val id: String,
+    val keywords: String,
+    val answer: String
+)
+
+data class Appointment(
+    val date: String,
+    val time: String,
+    val phone: String,
+    val name: String,
+    val note: String,
+    val reminded: Boolean
+) {
+    val displayName: String get() = name.trim().ifEmpty { phone }
+}
+
+data class AppSettings(
+    val timezone: String,
+    val scheduleActive: Boolean,
+    val businessName: String,
+    val advisorName: String,
+    val address: String,
+    val schedulerActive: Boolean,
+    val schedulerTime: String,
+    val schedulerTargetStep: String,
+    val mobilePublicUrl: String,
+    val mobileTunnelAuto: Boolean
+)
+
+data class MobileStatus(
+    val linked: Boolean,
+    val deviceId: String,
+    val qrActive: Boolean,
+    val qrSecondsLeft: Int,
+    val publicUrl: String,
+    val tunnelState: String,
+    val tunnelUrl: String,
+    val tunnelError: String
+)
+
+object BotSections {
+
+    // ---------------------------------------------------------------- flujo
+    fun parseFlow(body: String): List<FlowStep> {
+        val obj = try {
+            JSONObject(body)
+        } catch (e: Exception) {
+            return emptyList()
+        }
+        val out = mutableListOf<FlowStep>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val id = keys.next()
+            val step = obj.optJSONObject(id) ?: continue
+            out += parseFlowStep(id, step)
+        }
+        // Orden del panel: por id (el orden de inserción de la BD no
+        // viene garantizado en el JSON de un objeto).
+        return out.sortedBy { it.id }
+    }
+
+    fun parseFlowStep(id: String, step: JSONObject): FlowStep {
+        val options = mutableListOf<FlowOption>()
+        val arr = step.optJSONArray("options")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                options += FlowOption(
+                    Models.optStrOrEmpty(o, "label"),
+                    Models.optStrOrEmpty(o, "next_step")
+                )
+            }
+        }
+        val keywords = mutableListOf<String>()
+        val kw = step.optJSONArray("keywords")
+        if (kw != null) {
+            for (i in 0 until kw.length()) {
+                val v = try {
+                    kw.optString(i, "")
+                } catch (e: Exception) {
+                    ""
+                }
+                if (v.isNotBlank() && !v.equals("null", ignoreCase = true)) keywords += v
+            }
+        }
+        return FlowStep(
+            id = id,
+            type = Models.optStrOrEmpty(step, "type").ifEmpty { "message" },
+            message = Models.optStrOrEmpty(step, "message"),
+            nextStep = Models.optStrOrEmpty(step, "next_step"),
+            options = options,
+            keywords = keywords,
+            saveVar = Models.optStrOrEmpty(step, "save_var"),
+            rawJson = step.toString()
+        )
+    }
+
+    /**
+     * Cuerpo de POST /api/flow/step: parte del JSON original del paso
+     * (conserva media, exact_phrase, msg_date...) y pisa solo lo que
+     * la app edita: message, next_step y options. Las opciones con
+     * etiqueta vacía se descartan; el servidor normaliza los ids a
+     * MAYUSCULAS_CON_GUIONES (database.js normalizeStepId).
+     */
+    fun buildFlowStepSaveBody(step: FlowStep, message: String, nextStep: String, options: List<FlowOption>): String {
+        val data = try {
+            JSONObject(step.rawJson)
+        } catch (e: Exception) {
+            JSONObject()
+        }
+        data.put("type", step.type)
+        data.put("message", message)
+        data.put("next_step", nextStep)
+        val arr = JSONArray()
+        for (o in options) {
+            if (o.label.isBlank()) continue
+            arr.put(JSONObject().apply {
+                put("label", o.label)
+                put("next_step", o.nextStep)
+            })
+        }
+        data.put("options", arr)
+        return JSONObject().apply {
+            put("stepId", step.id)
+            put("stepData", data)
+        }.toString()
+    }
+
+    /** Paso nuevo de tipo message: lo mínimo que acepta el servidor. */
+    fun buildNewFlowStepBody(stepId: String, type: String, message: String): String {
+        return JSONObject().apply {
+            put("stepId", stepId)
+            put("stepData", JSONObject().apply {
+                put("type", type)
+                put("message", message)
+            })
+        }.toString()
+    }
+
+    // ------------------------------------------------------------- preguntas
+    fun parseKeywords(body: String): List<KeywordRule> {
+        val arr = try {
+            JSONArray(body)
+        } catch (e: Exception) {
+            return emptyList()
+        }
+        val out = mutableListOf<KeywordRule>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out += KeywordRule(
+                id = Models.optStrOrEmpty(o, "id"),
+                keywords = Models.optStrOrEmpty(o, "keywords"),
+                answer = Models.optStrOrEmpty(o, "answer")
+            )
+        }
+        return out.sortedBy { it.keywords.lowercase() }
+    }
+
+    /** POST /api/keywords: con id actualiza, sin id el servidor crea. */
+    fun buildKeywordSaveBody(id: String?, keywords: String, answer: String): String {
+        return JSONObject().apply {
+            if (!id.isNullOrBlank()) put("id", id)
+            put("keywords", keywords)
+            put("answer", answer)
+            put("media", JSONArray())
+        }.toString()
+    }
+
+    // --------------------------------------------------------------- agenda
+    fun parseAgenda(body: String): List<Appointment> {
+        val obj = try {
+            JSONObject(body)
+        } catch (e: Exception) {
+            return emptyList()
+        }
+        val out = mutableListOf<Appointment>()
+        val dates = obj.keys()
+        while (dates.hasNext()) {
+            val date = dates.next()
+            val arr = obj.optJSONArray(date) ?: continue
+            for (i in 0 until arr.length()) {
+                val c = arr.optJSONObject(i) ?: continue
+                out += Appointment(
+                    date = date,
+                    time = Models.optStrOrEmpty(c, "time"),
+                    phone = Models.optStrOrEmpty(c, "phone"),
+                    name = Models.optStrOrEmpty(c, "name"),
+                    note = Models.optStrOrEmpty(c, "note"),
+                    reminded = c.optBoolean("recordatorio_enviado", false)
+                )
+            }
+        }
+        // Próximas primero: por fecha y hora (el servidor ya las da
+        // ordenadas por fecha, pero aquí no se confía en el orden).
+        return out.sortedWith(compareBy({ it.date }, { it.time }))
+    }
+
+    /** Solo las citas de hoy en adelante (las pasadas ya no se tocan). */
+    fun upcomingAppointments(all: List<Appointment>, todayIso: String): List<Appointment> =
+        all.filter { it.date >= todayIso }
+
+    fun isValidDate(value: String): Boolean {
+        if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(value.trim())) return false
+        val (y, m, d) = value.trim().split("-").map { it.toInt() }
+        if (m !in 1..12 || d !in 1..31) return false
+        return try {
+            val cal = java.util.Calendar.getInstance()
+            cal.isLenient = false
+            cal.set(y, m - 1, d)
+            cal.time
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun isValidTime(value: String): Boolean {
+        if (!Regex("""\d{2}:\d{2}""").matches(value.trim())) return false
+        val (h, m) = value.trim().split(":").map { it.toInt() }
+        return h in 0..23 && m in 0..59
+    }
+
+    fun buildBookBody(date: String, time: String, phone: String, name: String, note: String): String {
+        return JSONObject().apply {
+            put("date", date)
+            put("time", time)
+            put("phone", phone)
+            put("name", name)
+            if (note.isNotBlank()) put("note", note)
+        }.toString()
+    }
+
+    fun buildDeleteBody(date: String, time: String): String {
+        return JSONObject().apply {
+            put("date", date)
+            put("time", time)
+        }.toString()
+    }
+
+    // --------------------------------------------------------- configuración
+    private fun customVarValue(settings: JSONObject, key: String): String {
+        val vars = settings.optJSONObject("customVars") ?: return ""
+        val entry = vars.optJSONObject(key) ?: return ""
+        return Models.optStrOrEmpty(entry, "value")
+    }
+
+    fun parseSettings(body: String): AppSettings? {
+        val obj = try {
+            JSONObject(body)
+        } catch (e: Exception) {
+            return null
+        }
+        val schedule = obj.optJSONObject("schedule")
+        val scheduler = obj.optJSONObject("scheduler")
+        return AppSettings(
+            timezone = Models.optStrOrEmpty(obj, "timezone").ifEmpty { "America/Matamoros" },
+            scheduleActive = schedule?.optBoolean("active", false) ?: false,
+            businessName = customVarValue(obj, "negocio"),
+            advisorName = customVarValue(obj, "asesor"),
+            address = customVarValue(obj, "ubicacion"),
+            schedulerActive = scheduler?.optBoolean("active", false) ?: false,
+            schedulerTime = Models.optStrOrEmpty(scheduler ?: JSONObject(), "time"),
+            schedulerTargetStep = Models.optStrOrEmpty(scheduler ?: JSONObject(), "target_step"),
+            mobilePublicUrl = Models.optStrOrEmpty(obj, "mobilePublicUrl"),
+            mobileTunnelAuto = obj.optBoolean("mobileTunnelAuto", true)
+        )
+    }
+
+    /**
+     * Parche de POST /api/settings: solo lo que la app edita. El
+     * servidor hace deep merge, así que customVars.{negocio,asesor,
+     * ubicacion}.{value} se fusiona con su {desc, system} guardado
+     * sin borrarlo, y schedule.{active} no toca schedule.days.
+     */
+    fun buildSettingsPatchBody(
+        timezone: String,
+        scheduleActive: Boolean,
+        businessName: String,
+        advisorName: String,
+        address: String
+    ): String {
+        return JSONObject().apply {
+            put("timezone", timezone)
+            put("schedule", JSONObject().apply { put("active", scheduleActive) })
+            put("customVars", JSONObject().apply {
+                put("negocio", JSONObject().apply { put("value", businessName) })
+                put("asesor", JSONObject().apply { put("value", advisorName) })
+                put("ubicacion", JSONObject().apply { put("value", address) })
+            })
+        }.toString()
+    }
+
+    fun parseMobileStatus(body: String): MobileStatus? {
+        val obj = try {
+            JSONObject(body)
+        } catch (e: Exception) {
+            return null
+        }
+        val tunnel = obj.optJSONObject("tunnel")
+        val device = obj.optJSONObject("device")
+        return MobileStatus(
+            linked = obj.optInt("linked", 0) == 1,
+            deviceId = Models.optStrOrEmpty(device ?: JSONObject(), "deviceId"),
+            qrActive = obj.optBoolean("qrActive", false),
+            qrSecondsLeft = obj.optInt("qrSecondsLeft", 0),
+            publicUrl = Models.optStrOrEmpty(obj, "publicUrl"),
+            tunnelState = Models.optStrOrEmpty(tunnel ?: JSONObject(), "state"),
+            tunnelUrl = Models.optStrOrEmpty(tunnel ?: JSONObject(), "url"),
+            tunnelError = Models.optStrOrEmpty(tunnel ?: JSONObject(), "error")
+        )
+    }
+}

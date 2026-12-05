@@ -93,18 +93,37 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
             setContentIntent(openPending)
         }
-        content.actions.forEachIndexed { index, fcmAction ->
-            val actIntent = Intent(this, FilterActionReceiver::class.java).apply {
-                action = ACTION_FILTER + "." + content.notificationId + "." + index
-                putExtra(EXTRA_FCM_PHONE, content.phone)
-                putExtra(EXTRA_FILTER_STEP, fcmAction.stepId)
-                putExtra(EXTRA_NOTIFICATION_ID, content.notificationId)
+        content.actions.forEachIndexed { index, displayAction ->
+            when (displayAction) {
+                is NotificationDisplayAction.Filter -> {
+                    val actIntent = Intent(this, FilterActionReceiver::class.java).apply {
+                        action = ACTION_FILTER + "." + content.notificationId + "." + index
+                        putExtra(EXTRA_FCM_PHONE, content.phone)
+                        putExtra(EXTRA_FILTER_STEP, displayAction.stepId)
+                        putExtra(EXTRA_NOTIFICATION_ID, content.notificationId)
+                    }
+                    val actPending = PendingIntent.getBroadcast(
+                        this, content.notificationId * 10 + index, actIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    builder.addAction(0, displayAction.label, actPending)
+                }
+                is NotificationDisplayAction.OpenChat -> {
+                    // Tercera acción (v2.2.0): "Ver chat" abre el chat
+                    // nativo de ese cliente, igual que pulsar la
+                    // notificación. No toca el servidor.
+                    val viewIntent = Intent(this, MainActivity::class.java).apply {
+                        putExtra(EXTRA_FCM_PHONE, content.phone)
+                        putExtra(EXTRA_FCM_URL, content.chatUrl)
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    }
+                    val viewPending = PendingIntent.getActivity(
+                        this, content.notificationId * 10 + index, viewIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    builder.addAction(0, displayAction.label, viewPending)
+                }
             }
-            val actPending = PendingIntent.getBroadcast(
-                this, content.notificationId * 10 + index, actIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            builder.addAction(0, fcmAction.label, actPending)
         }
         nm.notify(content.notificationId, builder.build())
     }
@@ -115,5 +134,6 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         const val EXTRA_FILTER_STEP = "filter_step"
         const val EXTRA_NOTIFICATION_ID = "notification_id"
         const val ACTION_FILTER = "com.hugo.whatsappcrm.FILTER_ACTION"
+        const val ACTION_OPEN_CHAT = "com.hugo.whatsappcrm.OPEN_CHAT"
     }
 }

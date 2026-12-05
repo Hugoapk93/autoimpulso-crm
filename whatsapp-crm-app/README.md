@@ -1,4 +1,4 @@
-# WhatsApp CRM — App Android NATIVA v2.1.0 (Jetpack Compose, sin WebView)
+# WhatsApp CRM — App Android NATIVA v2.2.0 (Jetpack Compose, sin WebView)
 
 App del bot de WhatsApp de Hugo, ahora **toda nativa como WhatsApp real**:
 el bot sigue corriendo en la PC (bot NUEVO ESM, Baileys 7.0.0); la app
@@ -6,7 +6,7 @@ es el cliente nativo: escanea el QR de **Configuración > Móvil**, se
 vincula y muestra la lista de chats y el chat con burbujas, palomitas y
 envío — sin WebView en ninguna pantalla.
 
-- `applicationId`: **com.hugo.whatsappcrm** · `versionCode` 6 · `versionName` **2.1.0**
+- `applicationId`: **com.hugo.whatsappcrm** · `versionCode` 7 · `versionName` **2.2.0**
 - Kotlin 1.7.20 · compileSdk 33 · minSdk 24 · targetSdk 30 · AGP 7.4.2 · Gradle 7.6.4
 - Jetpack Compose (BOM 2022.12.00: runtime/ui 1.3.2, foundation 1.3.1,
   material3 1.0.1, compiler 1.3.2) + **ZXing core 3.5.2** (QR, JAR puro)
@@ -32,12 +32,15 @@ envío — sin WebView en ninguna pantalla.
 - **QR de WhatsApp (Baileys)**: cuando el bot está desconectado, la
   lista muestra su QR (generado con ZXing `QRCodeWriter`) para
   conectarlo. Sin WebView, es la única forma de verlo desde el teléfono.
-- **Flujo / Preguntas / Agenda / Contactos / Configuración**: pantalla
-  marcador "Próximamente en nativo" (sin WebView escondido, sin datos
-  falsos). Lotes siguientes, una por una.
-- **FCM**: igual que v1.1.0 (canal `crm_clientes`, cliente nuevo y
-  filtro con botones Aprobar/Rechazar vía POST /api/crm/execute). Al
-  pulsar, ahora abre el **chat nativo** (ya no el panel WebView).
+- **Flujo / Preguntas / Agenda / Configuración**: pantallas NATIVAS
+  reales (v2.2.0): ver y editar pasos del flujo, respuestas rápidas,
+  citas (agendar, cambiar fecha/hora, cancelar) y ajustes (zona
+  horaria, negocio, asesor, ubicación, horario, túnel y desvincular).
+  Solo **Contactos** sigue como marcador "Próximamente en nativo".
+- **FCM**: canal `crm_clientes`, cliente nuevo y filtro con botones
+  vía POST /api/crm/execute. Al pulsar, abre el **chat nativo** (ya no
+  el panel WebView). En v2.2.0 la notificación trae 3 botones: las 2
+  opciones del filtro que manda el bot + "Ver chat" (lo pone la app).
 
 ## Flujo de vinculación (contrato real del servidor)
 
@@ -59,8 +62,18 @@ El QR del panel lleva JSON `{"v":1,"u":"https://xxx.trycloudflare.com","c":"<32 
    *"Vuelve a escanear el QR: el bot se reinició o se desvinculó"*.
    Nunca hay pantalla en blanco.
 6. El chequeo también corre al volver a primer plano y cuando una
-   llamada `/api` devuelve 401. Un fallo de red NO desvincula: solo
-   muestra "Sin conexión con el servidor".
+   llamada `/api` devuelve 401. Un fallo de red NO desvincula. En
+   v2.2.0, si el host guardado ya no resuelve (túnel muerto, URL
+   vieja), la app va DIRECTO al escáner QR sin borrar el vínculo y
+   sin pintar el error en rojo en la lista; el texto del error queda
+   solo en el registro interno (Configuración > Registro de conexión).
+   Un timeout aislado no va al escáner ni borra nada.
+7. En el primer arranque la app pide cámara y notificaciones (Android
+   13+) con explicación en español; si se niegan, sigue funcionando.
+8. En el chat, la cabecera trae el botón "⏸ Pausar" / "▶ Reanudar"
+   para pausar el bot solo en ese chat (POST /api/contacts/update,
+   el mismo del panel web); el estado se refleja en vivo por socket
+   (`user_update`).
 
 ## Tiempo real: socket.io por polling (sin librería de cliente)
 

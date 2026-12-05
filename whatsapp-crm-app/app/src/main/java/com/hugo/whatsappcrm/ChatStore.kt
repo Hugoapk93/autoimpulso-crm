@@ -93,6 +93,17 @@ class ChatStore {
         notifyChange()
     }
 
+    /**
+     * Pausa / reanuda del bot para un chat (v2.2.0, pedido 1): la llama
+     * MainActivity cuando POST /api/contacts/update confirma, y el
+     * socket ya lo hacía con el evento user_update. Actualiza la fila
+     * y reordena como updateRow.
+     */
+    fun setBotEnabled(phone: String, enabled: Boolean) {
+        updateRow(phone) { it.copy(botEnabled = enabled) }
+        notifyChange()
+    }
+
     fun setError(message: String?) {
         lastError = message
         notifyChange()

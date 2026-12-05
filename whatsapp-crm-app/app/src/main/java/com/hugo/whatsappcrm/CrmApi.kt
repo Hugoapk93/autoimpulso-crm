@@ -26,8 +26,15 @@ sealed class ApiResult<out T> {
     data class Ok<T>(val value: T) : ApiResult<T>()
     /** Error HTTP del servidor (status + mensaje legible si lo trae). */
     data class HttpError(val status: Int, val message: String) : ApiResult<Nothing>()
-    /** Sin red / sin respuesta: NO desvincula, solo avisa. */
-    data class NetworkError(val message: String) : ApiResult<Nothing>()
+    /**
+     * Sin red / sin respuesta: NO desvincula, solo avisa. `kind`
+     * clasifica el fallo (v2.2.0): UNRESOLVABLE_HOST / UNREACHABLE_HOST
+     * mandan al escáner QR sin borrar el vínculo; TRANSIENT no.
+     */
+    data class NetworkError(
+        val message: String,
+        val kind: ConnectionFailureKind = ConnectionFailureKind.TRANSIENT
+    ) : ApiResult<Nothing>()
 }
 
 data class BotStatus(val status: String, val isConnected: Boolean, val qr: String? = null)
@@ -49,7 +56,7 @@ class CrmApi(private val http: HttpTransport = HttpUrlConnectionTransport()) {
         val resp = try {
             http.get(serverUrl.trimEnd('/') + "/api/users", authHeaders(deviceToken))
         } catch (e: Exception) {
-            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}")
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
         }
         if (resp.status != 200) {
             return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo cargar la lista (HTTP ${resp.status})"))
@@ -61,7 +68,7 @@ class CrmApi(private val http: HttpTransport = HttpUrlConnectionTransport()) {
         val resp = try {
             http.get(serverUrl.trimEnd('/') + "/api/users/" + phone.trim() + "/messages", authHeaders(deviceToken))
         } catch (e: Exception) {
-            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}")
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
         }
         if (resp.status != 200) {
             return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo cargar el historial (HTTP ${resp.status})"))
@@ -77,7 +84,7 @@ class CrmApi(private val http: HttpTransport = HttpUrlConnectionTransport()) {
         val resp = try {
             http.postJson(serverUrl.trimEnd('/') + "/api/send-message", body, authHeaders(deviceToken))
         } catch (e: Exception) {
-            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}")
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
         }
         if (resp.status == 503) {
             return ApiResult.HttpError(503, "Bot offline: el mensaje no se envió. Inténtalo cuando el bot esté conectado.")
@@ -97,7 +104,7 @@ class CrmApi(private val http: HttpTransport = HttpUrlConnectionTransport()) {
         val resp = try {
             http.get(serverUrl.trimEnd('/') + "/api/status", authHeaders(deviceToken))
         } catch (e: Exception) {
-            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}")
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
         }
         if (resp.status != 200) {
             return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo leer el estado (HTTP ${resp.status})"))
@@ -116,5 +123,236 @@ class CrmApi(private val http: HttpTransport = HttpUrlConnectionTransport()) {
         } catch (e: Exception) {
             ApiResult.HttpError(resp.status, "Respuesta inválida del servidor (HTTP ${resp.status})")
         }
+    }
+
+    // ------------------------------------------------------- pausa del bot
+    /**
+     * Pausa / reanuda el bot para UN chat (v2.2.0, pedido 1).
+     *
+     * Endpoint real: POST /api/contacts/update, EL MISMO que usa el
+     * interruptor del panel web (public/js/chat/chatWindow.js
+     * toggleCurrentBot: {phone, name, enable, bot_enabled}). Hace
+     * upsert (crea el usuario si no existe) y emite `user_update`, así
+     * el cambio se refleja en vivo en el panel y en la app.
+     *
+     * NO se usa POST /api/contacts/toggle: ese solo toca la tabla de
+     * contactos y devuelve {success:false, "Contacto no encontrado"}
+     * si el teléfono no está en esa tabla, aunque el chat sí exista.
+     */
+    fun toggleBot(serverUrl: String, deviceToken: String, phone: String, name: String?, enabled: Boolean): ApiResult<Boolean> {
+        val body = JSONObject().apply {
+            put("phone", phone)
+            if (!name.isNullOrBlank()) put("name", name)
+            put("enable", enabled)
+            put("bot_enabled", enabled)
+        }.toString()
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/contacts/update", body, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo cambiar el bot (HTTP ${resp.status})"))
+        }
+        return try {
+            if (JSONObject(resp.body).optBoolean("success", false)) ApiResult.Ok(true)
+            else ApiResult.HttpError(resp.status, "El servidor no confirmó el cambio")
+        } catch (e: Exception) {
+            ApiResult.HttpError(resp.status, "Respuesta inválida del servidor (HTTP ${resp.status})")
+        }
+    }
+
+    // --------------------------------------------- secciones reales (v2.2.0)
+    // Flujo / Preguntas / Agenda / Configuración contra la API real del
+    // bot nuevo ESM (ver BotSections.kt para el contrato verificado).
+    // Todos devuelven ApiResult con el mismo trato de errores que el
+    // resto de la clase (401 -> checkLinkAsync en MainActivity).
+
+    fun getFlow(serverUrl: String, deviceToken: String): ApiResult<List<FlowStep>> {
+        val resp = try {
+            http.get(serverUrl.trimEnd('/') + "/api/flow", authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo cargar el flujo (HTTP ${resp.status})"))
+        }
+        return ApiResult.Ok(BotSections.parseFlow(resp.body))
+    }
+
+    /** stepDataJson: cuerpo de POST /api/flow/step (lo arma BotSections). */
+    fun saveFlowStep(serverUrl: String, deviceToken: String, stepDataJson: String): ApiResult<Unit> {
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/flow/step", stepDataJson, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo guardar el paso (HTTP ${resp.status})"))
+        }
+        return ApiResult.Ok(Unit)
+    }
+
+    fun deleteFlowStep(serverUrl: String, deviceToken: String, stepId: String): ApiResult<Unit> {
+        val resp = try {
+            http.delete(serverUrl.trimEnd('/') + "/api/flow/step/" + stepId.trim(), authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo borrar el paso (HTTP ${resp.status})"))
+        }
+        return ApiResult.Ok(Unit)
+    }
+
+    fun getKeywords(serverUrl: String, deviceToken: String): ApiResult<List<KeywordRule>> {
+        val resp = try {
+            http.get(serverUrl.trimEnd('/') + "/api/keywords", authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudieron cargar las preguntas (HTTP ${resp.status})"))
+        }
+        return ApiResult.Ok(BotSections.parseKeywords(resp.body))
+    }
+
+    /** bodyJson: lo arma BotSections.buildKeywordSaveBody. */
+    fun saveKeyword(serverUrl: String, deviceToken: String, bodyJson: String): ApiResult<KeywordRule?> {
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/keywords", bodyJson, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo guardar la respuesta (HTTP ${resp.status})"))
+        }
+        return try {
+            val rule = JSONObject(resp.body).optJSONObject("rule")
+            ApiResult.Ok(rule?.let { KeywordRule(Models.optStrOrEmpty(it, "id"), Models.optStrOrEmpty(it, "keywords"), Models.optStrOrEmpty(it, "answer")) })
+        } catch (e: Exception) {
+            ApiResult.Ok(null)
+        }
+    }
+
+    fun deleteKeyword(serverUrl: String, deviceToken: String, ruleId: String): ApiResult<Unit> {
+        val resp = try {
+            http.delete(serverUrl.trimEnd('/') + "/api/keywords/" + ruleId.trim(), authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo borrar la respuesta (HTTP ${resp.status})"))
+        }
+        return ApiResult.Ok(Unit)
+    }
+
+    fun getAgenda(serverUrl: String, deviceToken: String): ApiResult<List<Appointment>> {
+        val resp = try {
+            http.get(serverUrl.trimEnd('/') + "/api/agenda", authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo cargar la agenda (HTTP ${resp.status})"))
+        }
+        return ApiResult.Ok(BotSections.parseAgenda(resp.body))
+    }
+
+    /** bodyJson: lo arma BotSections.buildBookBody. */
+    fun bookAppointment(serverUrl: String, deviceToken: String, bodyJson: String): ApiResult<String> {
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/agenda/book", bodyJson, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        return try {
+            val json = JSONObject(resp.body)
+            if (json.optBoolean("success", false)) ApiResult.Ok(json.optString("message", "Cita agendada"))
+            else ApiResult.HttpError(resp.status, Models.optStrOrEmpty(json, "message").ifEmpty { "No se pudo agendar (HTTP ${resp.status})" })
+        } catch (e: Exception) {
+            ApiResult.HttpError(resp.status, "Respuesta inválida del servidor (HTTP ${resp.status})")
+        }
+    }
+
+    /** bodyJson: lo arma BotSections.buildDeleteBody. */
+    fun deleteAppointment(serverUrl: String, deviceToken: String, bodyJson: String): ApiResult<Unit> {
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/agenda/delete", bodyJson, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        return try {
+            if (JSONObject(resp.body).optBoolean("success", false)) ApiResult.Ok(Unit)
+            else ApiResult.HttpError(resp.status, "No se pudo borrar la cita")
+        } catch (e: Exception) {
+            ApiResult.HttpError(resp.status, "Respuesta inválida del servidor (HTTP ${resp.status})")
+        }
+    }
+
+    fun getSettings(serverUrl: String, deviceToken: String): ApiResult<AppSettings> {
+        val resp = try {
+            http.get(serverUrl.trimEnd('/') + "/api/settings", authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo cargar la configuración (HTTP ${resp.status})"))
+        }
+        val parsed = BotSections.parseSettings(resp.body)
+            ?: return ApiResult.HttpError(resp.status, "Respuesta inválida del servidor")
+        return ApiResult.Ok(parsed)
+    }
+
+    /** patchJson: lo arma BotSections.buildSettingsPatchBody. */
+    fun saveSettings(serverUrl: String, deviceToken: String, patchJson: String): ApiResult<Unit> {
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/settings", patchJson, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo guardar la configuración (HTTP ${resp.status})"))
+        }
+        return ApiResult.Ok(Unit)
+    }
+
+    fun getMobileStatus(serverUrl: String, deviceToken: String): ApiResult<MobileStatus> {
+        val resp = try {
+            http.get(serverUrl.trimEnd('/') + "/api/mobile/status", authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo leer el estado móvil (HTTP ${resp.status})"))
+        }
+        val parsed = BotSections.parseMobileStatus(resp.body)
+            ?: return ApiResult.HttpError(resp.status, "Respuesta inválida del servidor")
+        return ApiResult.Ok(parsed)
+    }
+
+    fun restartTunnel(serverUrl: String, deviceToken: String): ApiResult<Unit> {
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/mobile/tunnel-restart", "{}", authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo reiniciar el túnel (HTTP ${resp.status})"))
+        }
+        return ApiResult.Ok(Unit)
+    }
+
+    /** Desvincula ESTE dispositivo en el servidor (luego hay que borrar el vínculo local). */
+    fun unlinkMobile(serverUrl: String, deviceToken: String): ApiResult<Unit> {
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/mobile/unlink", "{}", authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo desvincular (HTTP ${resp.status})"))
+        }
+        return ApiResult.Ok(Unit)
     }
 }
