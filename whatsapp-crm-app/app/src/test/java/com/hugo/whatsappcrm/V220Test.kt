@@ -141,15 +141,16 @@ class V220Test {
     }
 
     @Test
-    fun `la cabecera del chat tiene boton Pausar y Reanudar`() {
+    fun `la cabecera del chat tiene solo un switch de pausa, sin boton Pausar ni Reanudar`() {
         val src = mainSrc("AppScreens.kt")
         val chat = src.substringAfter("fun ChatScreen").substringBefore("fun MediaViewer")
-        assertTrue(chat.contains("Pausar"))
-        assertTrue(chat.contains("Reanudar"))
+        assertTrue("el switch está en la cabecera", chat.contains("Switch("))
         assertTrue(chat.contains("onToggleBot"))
         assertTrue(chat.contains("botToggling"))
         assertTrue(chat.contains("Bot activado"))
         assertTrue(chat.contains("Bot pausado"))
+        assertFalse("ya no hay botón Pausar", chat.contains("Pausar"))
+        assertFalse("ya no hay botón Reanudar", chat.contains("Reanudar"))
     }
 
     @Test

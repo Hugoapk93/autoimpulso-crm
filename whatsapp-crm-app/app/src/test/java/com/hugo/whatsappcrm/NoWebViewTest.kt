@@ -13,7 +13,7 @@ import org.junit.Test
  *  - ningún .kt importa android.webkit ni instancia WebView, ni usa
  *    addJavascriptInterface ni WebAppInterface
  *  - el manifiesto no declara nada de WebView
- *  - la versión es 7 / 2.2.0
+ *  - la versión es 8 / 2.2.1
  *  - las pantallas pendientes son marcadores "Próximamente en nativo"
  *    (v2.2.0: solo Contactos; Flujo, Preguntas, Agenda y Config ya
  *    son reales)
@@ -89,8 +89,8 @@ class NoWebViewTest {
     @Test
     fun `la version es 7 y 2_2_0`() {
         val text = findProjectFile("app/build.gradle", "android/app/build.gradle").readText()
-        assertTrue(text.contains("versionCode 7"))
-        assertTrue(text.contains("versionName '2.2.0'"))
+        assertTrue(text.contains("versionCode 8"))
+        assertTrue(text.contains("versionName '2.2.1'"))
     }
 
     @Test

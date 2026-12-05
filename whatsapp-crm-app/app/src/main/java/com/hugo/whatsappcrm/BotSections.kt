@@ -129,9 +129,48 @@ object BotSections {
             val step = obj.optJSONObject(id) ?: continue
             out += parseFlowStep(id, step)
         }
-        // Orden del panel: por id (el orden de inserción de la BD no
-        // viene garantizado en el JSON de un objeto).
-        return out.sortedBy { it.id }
+        // Orden COMO EN LA COMPU (v2.2.1, pedido 2): el panel web NO
+        // lista los pasos por orden alfabético por defecto. Su vista
+        // normal es "Por Niveles" (public/js/flow.js, isFlowFlatView
+        // = false): sigue la secuencia lineal del flujo con
+        // getLinearFlowSequence(): empieza en BIENVENIDA, sigue por
+        // next_step (o por la primera opción si no hay next_step) y
+        // al final añade los pasos que no están en la cadena, por
+        // orden alfabético (igual que la vista plana "Ver Todos").
+        // La v2.2.0 ordenaba TODO alfabéticamente, así que en la
+        // captura de Hugo salían ACTUALIZAR_EXPEDIENTE, AFORE,
+        // AGENDA_CONFIRMADA, AHORRO, APROBAR... y no se parecían en
+        // nada al orden que él ve en la compu.
+        return linearFlowOrder(out)
+    }
+
+    /**
+     * Secuencia lineal del flujo, igual que getLinearFlowSequence()
+     * del panel web (public/js/flow.js): BIENVENIDA primero (o el
+     * primer id alfabético si no existe), luego next_step o la
+     * primera opción, con tope de 100 pasos y corte si hay un ciclo;
+     * los pasos fuera de la cadena van al final, por orden
+     * alfabético. Puro Kotlin, probado con el orden real de flow.json.
+     */
+    fun linearFlowOrder(steps: List<FlowStep>): List<FlowStep> {
+        val byId = steps.associateBy { it.id }
+        val ordered = mutableListOf<FlowStep>()
+        var curr: String? = if (byId.containsKey("BIENVENIDA")) {
+            "BIENVENIDA"
+        } else {
+            steps.sortedBy { it.id }.firstOrNull()?.id
+        }
+        var safety = 0
+        while (curr != null && safety < 100) {
+            val step = byId[curr] ?: break
+            if (ordered.any { it.id == step.id }) break
+            ordered += step
+            val next = step.nextStep.ifBlank { step.options.firstOrNull()?.nextStep ?: "" }
+            curr = if (next.isBlank() || ordered.any { it.id == next }) null else next
+            safety++
+        }
+        ordered += steps.filter { s -> ordered.none { it.id == s.id } }.sortedBy { it.id }
+        return ordered
     }
 
     fun parseFlowStep(id: String, step: JSONObject): FlowStep {

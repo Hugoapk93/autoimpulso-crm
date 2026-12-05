@@ -39,6 +39,19 @@ data class CrmPalette(
     val divider: Color,
     val placeholderBg: Color,
     val surface: Color,
+    /**
+     * Tarjeta de sección (v2.2.1): color PROPIO, distinto del fondo de
+     * la pantalla. Antes la tarjeta usaba `surface`, que es EXACTAMENTE
+     * el color de fondo del Scaffold (oscuro #111B21, claro blanco),
+     * así que en las capturas de Hugo (Flujo, Preguntas, Agenda) las
+     * tarjetas eran invisibles: todo se veía como una lista continua.
+     * Oscuro: #1F2C34 (el gris verdoso de las burbujas entrantes de
+     * WhatsApp); claro: #F0F2F5 sobre fondo blanco.
+     */
+    val cardBackground: Color,
+    /** Borde de 1 dp de la tarjeta, para separarla aunque el color
+     * se parezca al fondo en algún teléfono. */
+    val cardBorder: Color,
     val searchBackground: Color,
     val inputBackground: Color,
     val inputBarBackground: Color,
@@ -62,6 +75,8 @@ val LightPalette = CrmPalette(
     divider = Color(0xFFE9EDEF),
     placeholderBg = Color(0xFFF0F2F5),
     surface = Color(0xFFFFFFFF),
+    cardBackground = Color(0xFFF0F2F5),
+    cardBorder = Color(0xFFD9DEE3),
     searchBackground = Color(0xFFF0F2F5),
     inputBackground = Color(0xFFFFFFFF),
     inputBarBackground = Color(0xFFF0F2F5),
@@ -85,6 +100,8 @@ val DarkPalette = CrmPalette(
     divider = Color(0xFF222D34),
     placeholderBg = Color(0xFF111B21),
     surface = Color(0xFF111B21),
+    cardBackground = Color(0xFF1F2C34),
+    cardBorder = Color(0xFF2A3942),
     searchBackground = Color(0xFF2A3942),
     inputBackground = Color(0xFF1F2C34),
     inputBarBackground = Color(0xFF111B21),
@@ -149,6 +166,8 @@ object CrmColors {
     val Divider: Color @Composable get() = LocalCrmPalette.current.divider
     val PlaceholderBg: Color @Composable get() = LocalCrmPalette.current.placeholderBg
     val Surface: Color @Composable get() = LocalCrmPalette.current.surface
+    val CardBackground: Color @Composable get() = LocalCrmPalette.current.cardBackground
+    val CardBorder: Color @Composable get() = LocalCrmPalette.current.cardBorder
     val SearchBackground: Color @Composable get() = LocalCrmPalette.current.searchBackground
     val InputBackground: Color @Composable get() = LocalCrmPalette.current.inputBackground
     val InputBarBackground: Color @Composable get() = LocalCrmPalette.current.inputBarBackground

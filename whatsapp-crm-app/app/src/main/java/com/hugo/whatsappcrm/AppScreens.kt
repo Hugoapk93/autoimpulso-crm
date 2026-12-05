@@ -38,6 +38,7 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -515,30 +516,31 @@ fun ChatScreen(
                         modifier = Modifier.padding(start = 12.dp, end = 4.dp).clickable { onBack() }
                     )
                 },
-                // Botón táctil de pausa en la cabecera: en la captura de
-                // Hugo (chat con César 528146943453) solo se veía "Bot
-                // activado", sin forma de pausarlo desde el teléfono.
+                // Switch de pausa en la cabecera (v2.2.1, pedido 1):
+                // Hugo pidió quitar el botón de texto de la v2.2.0 —
+                // ocupaba mucho junto a "Bot activado" — y dejar SOLO
+                // un interruptor estético. Hace exactamente lo mismo
+                // que el botón (mismo onToggleBot, mismo endpoint
+                // POST /api/contacts/update, solo cambia si el
+                // servidor confirma; mientras cambia se desactiva).
+                // Sin texto junto al switch: el estado se lee en el
+                // subtítulo "Bot activado / Bot pausado" de la cabecera.
                 actions = {
                     if (onToggleBot != null) {
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 12.dp)
-                                .background(
-                                    if (botEnabled) Color.White.copy(alpha = 0.22f) else Color(0xFFFFC107).copy(alpha = 0.35f),
-                                    RoundedCornerShape(16.dp)
-                                )
-                                .clickable(enabled = !botToggling) { onToggleBot(!botEnabled) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (botToggling) "…" else if (botEnabled) "⏸ Pausar" else "▶ Reanudar",
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
+                        Switch(
+                            checked = botEnabled,
+                            onCheckedChange = { if (!botToggling) onToggleBot(it) },
+                            enabled = !botToggling,
+                            modifier = Modifier.padding(end = 12.dp),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = CrmColors.BrandGreen,
+                                uncheckedThumbColor = Color.White,
+                                uncheckedTrackColor = Color(0xFF8696A0),
+                                disabledCheckedTrackColor = CrmColors.BrandGreen.copy(alpha = 0.5f),
+                                disabledUncheckedTrackColor = Color(0xFF8696A0).copy(alpha = 0.5f)
                             )
-                        }
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.smallTopAppBarColors(containerColor = CrmColors.HeaderGreen)
@@ -910,6 +912,41 @@ fun MediaImage(
 // el mensaje de error y la lista queda como estaba (nunca se vacía con
 // un error ni se muestran datos falsos).
 
+/**
+ * Tarjeta de sección (v2.2.1, pedidos 2-4): LA tarjeta que usan Flujo,
+ * Preguntas y Agenda, para que una se distinga de la otra. Antes cada
+ * pantalla ponía su propio `Card` con `containerColor = Surface` y
+ * `padding(vertical = 4.dp)`: en oscuro Surface (#111B21) ES el fondo
+ * del Scaffold y en claro Surface (blanco) ES el fondo, así que las
+ * tarjetas eran invisibles y todo se veía como una lista continua
+ * (las 3 capturas de Hugo). Esta tarjeta usa SIEMPRE fondo propio
+ * (CrmColors.CardBackground, distinto del fondo en los dos temas),
+ * borde de 1 dp, esquinas de 16 dp y 8 dp de separación vertical
+ * (16 dp entre tarjetas). Los editores desplegables usan el mismo
+ * componente con containerColor = SearchBackground, para que también
+ * se vean como tarjeta pero distintos de la fila.
+ */
+@Composable
+private fun SectionCard(
+    modifier: Modifier = Modifier,
+    containerColor: Color = CrmColors.CardBackground,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = androidx.compose.foundation.BorderStroke(1.dp, CrmColors.CardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        content()
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SectionTopBar(title: String, onRefresh: () -> Unit) {
@@ -1012,10 +1049,8 @@ fun FlowScreen(
                 )
             }
             items(steps, key = { it.id }) { step ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                        .clickable { selectedId = if (selectedId == step.id) null else step.id },
-                    colors = CardDefaults.cardColors(containerColor = CrmColors.Surface)
+                SectionCard(
+                    onClick = { selectedId = if (selectedId == step.id) null else step.id }
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1092,10 +1127,7 @@ private fun FlowStepEditor(
     var message by remember(step) { mutableStateOf(step.message) }
     var nextStep by remember(step) { mutableStateOf(step.nextStep) }
     var options by remember(step) { mutableStateOf(step.options) }
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = CrmColors.SearchBackground)
-    ) {
+    SectionCard(containerColor = CrmColors.SearchBackground) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             Text(text = "Editar ${step.id} (${step.type})", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = CrmColors.TextPrimary)
             Spacer(modifier = Modifier.height(8.dp))
@@ -1208,10 +1240,8 @@ fun FaqScreen(
                 )
             }
             items(rules, key = { it.id }) { rule ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                        .clickable { selectedId = if (selectedId == rule.id) null else rule.id },
-                    colors = CardDefaults.cardColors(containerColor = CrmColors.Surface)
+                SectionCard(
+                    onClick = { selectedId = if (selectedId == rule.id) null else rule.id }
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                         Text(text = rule.keywords, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
@@ -1266,10 +1296,7 @@ private fun FaqRuleEditor(
 ) {
     var keywords by remember(rule) { mutableStateOf(rule.keywords) }
     var answer by remember(rule) { mutableStateOf(rule.answer) }
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = CrmColors.SearchBackground)
-    ) {
+    SectionCard(containerColor = CrmColors.SearchBackground) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             SectionTextField(value = keywords, onValueChange = { keywords = it }, label = "Palabras clave (separadas por coma)")
             Spacer(modifier = Modifier.height(8.dp))
@@ -1338,10 +1365,7 @@ fun AgendaScreen(
                 )
             }
             items(upcoming, key = { it.date + "|" + it.time }) { appt ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    colors = CardDefaults.cardColors(containerColor = CrmColors.Surface)
-                ) {
+                SectionCard() {
                     Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
