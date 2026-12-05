@@ -203,6 +203,97 @@ object BotSections {
         return ordered
     }
 
+    // ------------------------------------------- vista Por niveles / Todas
+    // (v2.3.0). CORRECCIÓN IMPORTANTE (ver NOTAS.md): la vista "Por
+    // Niveles" de la pantalla de Flujo del panel NO es la secuencia
+    // lineal de arriba (esa es del cajón del chat, y la app la sigue
+    // usando para la lista de "Mover al cliente"). En la pantalla de
+    // Flujo, "Por Niveles" es navegación por migas de pan
+    // (public/js/flow.js): primero las RAÍCES (findFlowRoots), al
+    // tocar una tarjeta se entra a ese paso (se ve solo él) y sus
+    // chips (opciones / "Siguiente: X") llevan a los hijos; hay botón
+    // atrás y "Inicio". "Ver Todos" (isFlowFlatView=true) lista TODOS
+    // los pasos en orden alfabético (Object.keys(flow).sort()).
+    // El botón dice "Ver Todos" en niveles y "Por Niveles" en todos.
+
+    /** Vista de la pantalla de Flujo (se guarda en SecureStore). */
+    const val FLOW_VIEW_NIVELES = "niveles"
+    const val FLOW_VIEW_TODAS = "todas"
+
+    /**
+     * Raíces del flujo (flow.js findFlowRoots): pasos a los que NADIE
+     * apunta, ni con next_step ni con una opción. Se devuelven en el
+     * orden en que vienen los pasos (en el panel, el orden de las
+     * claves de flow.json). Un paso que se apunta a sí mismo no es
+     * raíz; un paso apuntado solo por un paso que no existe en la
+     * lista sí cuenta como apuntado (como en el panel: el Set se
+     * llena con todos los next_step, existan o no).
+     */
+    fun findFlowRoots(steps: List<FlowStep>): List<FlowStep> {
+        if (steps.isEmpty()) return emptyList()
+        val targeted = mutableSetOf<String>()
+        for (s in steps) {
+            if (s.nextStep.isNotBlank()) targeted += s.nextStep
+            for (o in s.options) {
+                if (o.nextStep.isNotBlank()) targeted += o.nextStep
+            }
+        }
+        return steps.filter { it.id !in targeted }
+    }
+
+    /** "Ver Todos": todos los pasos en orden alfabético por id. */
+    fun alphabeticalFlowOrder(steps: List<FlowStep>): List<FlowStep> =
+        steps.sortedBy { it.id }
+
+    /**
+     * Hijos de un paso para los chips (flow.js renderFlowList): si
+     * tiene opciones, una chip por opción (etiqueta -> destino); si
+     * no tiene opciones pero sí next_step, una sola chip "Siguiente:
+     * X". Sin opciones ni next_step no hay chips (fin del flujo).
+     * Se devuelve como FlowOption con el destino en nextStep; la
+     * etiqueta de "Siguiente" la pone la vista.
+     */
+    fun flowChildren(step: FlowStep): List<FlowOption> {
+        if (step.options.isNotEmpty()) return step.options
+        if (step.nextStep.isNotBlank()) {
+            return listOf(FlowOption("Siguiente: ${step.nextStep}", step.nextStep))
+        }
+        return emptyList()
+    }
+
+    /** Entrar a un paso: añade su id al camino (flow.js enterStep). */
+    fun enterFlowStep(path: List<String>, stepId: String): List<String> =
+        path + stepId
+
+    /** Volver a un paso del camino (flow.js jumpToStep): recorta hasta él. */
+    fun jumpFlowTo(path: List<String>, index: Int): List<String> {
+        if (index < 0) return emptyList()
+        return path.subList(0, minOf(index + 1, path.size))
+    }
+
+    /**
+     * Pasos a mostrar en la pantalla de Flujo (flow.js renderFlowList):
+     *  - "Todas" (flat=true): TODOS, en orden alfabético.
+     *  - "Por niveles" con camino vacío: las raíces; si no hay
+     *    raíces (ciclo que cubre todo el flujo) y hay pasos, el
+     *    primer paso alfabético (como el panel).
+     *  - "Por niveles" dentro de un paso: SOLO ese paso.
+     * Si el paso del camino ya no existe (se borró), se vuelve a las
+     * raíces en vez de dejar la lista vacía.
+     */
+    fun visibleFlowSteps(steps: List<FlowStep>, path: List<String>, flat: Boolean): List<FlowStep> {
+        if (flat) return alphabeticalFlowOrder(steps)
+        if (path.isEmpty()) {
+            val roots = findFlowRoots(steps)
+            if (roots.isNotEmpty()) return roots
+            if (steps.isNotEmpty()) return listOf(alphabeticalFlowOrder(steps).first())
+            return emptyList()
+        }
+        val current = steps.find { it.id == path.last() }
+        if (current != null) return listOf(current)
+        return findFlowRoots(steps)
+    }
+
     fun parseFlowStep(id: String, step: JSONObject): FlowStep {
         val options = mutableListOf<FlowOption>()
         val arr = step.optJSONArray("options")

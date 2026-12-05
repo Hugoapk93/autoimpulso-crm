@@ -3,12 +3,16 @@ package com.hugo.whatsappcrm
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.media.MediaPlayer
 import android.view.SurfaceView
+import android.widget.Toast
+import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FloatingActionButton
@@ -74,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 // --------------------------------------------------------------- navegación
@@ -477,8 +482,29 @@ fun ChatScreen(
     // y el botón lo cambia con POST /api/contacts/update (el mismo del
     // panel). Mientras cambia, el botón se desactiva.
     botToggling: Boolean = false,
-    onToggleBot: ((Boolean) -> Unit)? = null
+    onToggleBot: ((Boolean) -> Unit)? = null,
+    // Poderes del panel de escritorio (v2.3.0): clip, micrófono, mover
+    // al cliente y botones del filtro. Todos opcionales: MainActivity
+    // los pasa; sin ellos el chat queda como en la v2.2.2.
+    // flowSteps viene en orden LINEAL (BotSections.linearFlowOrder),
+    // el mismo que usa el cajón de flujo del panel para "Mover".
+    flowSteps: List<FlowStep> = emptyList(),
+    // (stepId, reactivarBotSiEstabaPausado) -> POST /api/crm/execute.
+    // Mover: true (como executeJump del panel); filtro: false (como
+    // executeCrmAction, que no toca el switch).
+    onExecuteStep: ((String, Boolean) -> Unit)? = null,
+    // (archivo, pie) -> subir a /api/upload + /api/send-message.
+    onSendMedia: ((PickedFile, String) -> Unit)? = null,
+    // bytes webp del sticker (ya convertido, máx. 512 px).
+    onSendSticker: ((ByteArray) -> Unit)? = null,
+    // (archivo .m4a, segundos) -> audio normal (no PTT).
+    onSendAudio: ((java.io.File, Int) -> Unit)? = null,
+    onSendContact: ((SavedContact) -> Unit)? = null,
+    onSendPoll: ((String, List<String>) -> Unit)? = null,
+    savedContacts: List<SavedContact> = emptyList(),
+    onRequestContacts: (() -> Unit)? = null
 ) {
+    val context = LocalContext.current
     val chat = store.chats.find { Models.roomKey(it.phone) == Models.roomKey(phone) }
     val name = chat?.displayName ?: phone
     val botEnabled = chat?.botEnabled ?: true
@@ -488,8 +514,194 @@ fun ChatScreen(
     // la app, nunca en el navegador externo.
     var viewerMsg by remember { mutableStateOf<ChatMessage?>(null) }
 
+    // Botones del filtro (v2.3.0, chatWindow.js renderQuickReplies):
+    // si el paso actual del cliente es un 'filtro' con opciones, se
+    // pintan sus botones encima de la caja de texto. chat viene del
+    // store, así que al cambiar el paso por socket (user_update con
+    // current_step) los botones se actualizan solos al recomponer.
+    val currentStep = chat?.currentStep?.let { id -> flowSteps.find { it.id == id } }
+    val filterOpts = ChatMedia.filterOptions(currentStep)
+
+    // --- clip y diálogos (v2.3.0) ---
+    var showClipMenu by remember { mutableStateOf(false) }
+    var mediaPreview by remember { mutableStateOf<PickedFile?>(null) }
+    var mediaCaption by remember { mutableStateOf("") }
+    var mediaPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var showContactPicker by remember { mutableStateOf(false) }
+    var contactQuery by remember { mutableStateOf("") }
+    var showPollDialog by remember { mutableStateOf(false) }
+    var showMoveDialog by remember { mutableStateOf(false) }
+    var confirmMoveStep by remember { mutableStateOf<String?>(null) }
+    var confirmFilter by remember { mutableStateOf<FlowOption?>(null) }
+
+    // --- grabación de audio (v2.3.0) ---
+    val voiceRecorder = remember { VoiceRecorder(context.cacheDir) }
+    var recording by remember { mutableStateOf(false) }
+    var recSeconds by remember { mutableStateOf(0) }
+    var audioPreview by remember { mutableStateOf<java.io.File?>(null) }
+    var audioPreviewSeconds by remember { mutableStateOf(0) }
+    var audioPlaying by remember { mutableStateOf(false) }
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            try {
+                mediaPlayer?.release()
+            } catch (e: Exception) {
+            }
+        }
+    }
+    // Temporizador de grabación (500 ms, como updateRecTimer del panel).
+    LaunchedEffect(recording) {
+        while (recording) {
+            recSeconds = voiceRecorder.elapsedSeconds()
+            delay(500)
+        }
+    }
+    val micLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            if (voiceRecorder.start()) {
+                recording = true
+                recSeconds = 0
+            } else {
+                Toast.makeText(context, "No se pudo acceder al micrófono", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            Toast.makeText(context, "Sin permiso de micrófono no se puede grabar audio", Toast.LENGTH_SHORT).show()
+        }
+    }
+    // El permiso RECORD_AUDIO se pide al tocar el micrófono, no al
+    // arrancar (como la cámara del escáner).
+    val startRecording: () -> Unit = {
+        if (ContextCompat.checkSelfPermission(context, AppPermissions.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            if (voiceRecorder.start()) {
+                recording = true
+                recSeconds = 0
+            } else {
+                Toast.makeText(context, "No se pudo acceder al micrófono", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            micLauncher.launch(AppPermissions.RECORD_AUDIO)
+        }
+    }
+    val toggleAudioPreview: () -> Unit = {
+        val f = audioPreview
+        if (f != null) {
+            val mp = mediaPlayer
+            if (mp != null && audioPlaying) {
+                try {
+                    mp.pause()
+                } catch (e: Exception) {
+                }
+                audioPlaying = false
+            } else {
+                try {
+                    val player = mp ?: MediaPlayer().apply {
+                        setDataSource(f.absolutePath)
+                        prepare()
+                        setOnCompletionListener { audioPlaying = false }
+                    }
+                    mediaPlayer = player
+                    player.start()
+                    audioPlaying = true
+                } catch (e: Exception) {
+                    Toast.makeText(context, "No se pudo reproducir el audio", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    // --- selectores de archivo (v2.3.0, OpenDocument, sin librerías) ---
+    // Foto/Video: image/* y video/* (panel: chatImgUpload, validateMediaFile).
+    val mediaPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val picked = MediaPicker.readPickedFile(context, uri)
+        if (picked == null) {
+            Toast.makeText(context, "No se pudo leer ese archivo", Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        val err = ChatMedia.validateMediaFile(picked.mimeType, picked.sizeBytes)
+        if (err != null) {
+            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+            return@rememberLauncherForActivityResult
+        }
+        // El pie inicial es lo escrito en la caja (panel: captionEl
+        // = inputEl.value en showMediaPreviewModal).
+        mediaCaption = draft
+        mediaPreviewBitmap = if (ChatMedia.mediaTypeFor(picked.mimeType) == "image") {
+            MediaPicker.decodeBitmap(picked.bytes)
+        } else {
+            null
+        }
+        mediaPreview = picked
+    }
+    // Documento: cualquier tipo ≤ 50 MB (panel: chatDocUpload). Se
+    // envía directo, sin vista previa ni pie (el panel manda text '').
+    val docPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val picked = MediaPicker.readPickedFile(context, uri)
+        if (picked == null) {
+            Toast.makeText(context, "No se pudo leer ese archivo", Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        val err = ChatMedia.validateDocumentFile(picked.sizeBytes)
+        if (err != null) {
+            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+            return@rememberLauncherForActivityResult
+        }
+        onSendMedia?.invoke(picked, "")
+    }
+    // Sticker: foto -> webp máx. 512 px (panel: chatStickerUpload).
+    val stickerPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val picked = MediaPicker.readPickedFile(context, uri)
+        if (picked == null) {
+            Toast.makeText(context, "No se pudo leer esa imagen", Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        val err = ChatMedia.validateImageFile(picked.mimeType, picked.sizeBytes)
+        if (err != null) {
+            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+            return@rememberLauncherForActivityResult
+        }
+        val webp = MediaPicker.stickerBytes(picked.bytes)
+        if (webp == null) {
+            Toast.makeText(context, "No se pudo crear el sticker de esa imagen", Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        onSendSticker?.invoke(webp)
+    }
+
     BackHandler {
-        if (viewerMsg != null) viewerMsg = null else onBack()
+        when {
+            viewerMsg != null -> viewerMsg = null
+            mediaPreview != null -> {
+                mediaPreview = null
+                mediaPreviewBitmap = null
+            }
+            showClipMenu -> showClipMenu = false
+            showContactPicker -> showContactPicker = false
+            showPollDialog -> showPollDialog = false
+            showMoveDialog -> showMoveDialog = false
+            recording -> {
+                voiceRecorder.cancel()
+                recording = false
+            }
+            audioPreview != null -> {
+                audioPreview?.delete()
+                audioPreview = null
+            }
+            else -> onBack()
+        }
     }
 
     Scaffold(
@@ -528,7 +740,19 @@ fun ChatScreen(
                 // servidor confirma; mientras cambia se desactiva).
                 // Sin texto junto al switch: el estado se lee en el
                 // subtítulo "Bot activado / Bot pausado" de la cabecera.
+                // "Mover" (v2.3.0): abre la lista de pasos en orden
+                // lineal para mover al cliente (el cajón de flujo del
+                // panel). Va ANTES del switch para no taparlo.
                 actions = {
+                    if (onExecuteStep != null) {
+                        Text(
+                            text = "Mover",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(end = 4.dp).clickable { showMoveDialog = true }
+                        )
+                    }
                     if (onToggleBot != null) {
                         Switch(
                             checked = botEnabled,
@@ -550,41 +774,154 @@ fun ChatScreen(
             )
         },
         bottomBar = {
-            // Píldora de texto con el botón de enviar AFUERA (como en el panel móvil).
-            Row(
+            // Barra inferior (v2.3.0): encima de la píldora van los
+            // botones del filtro (si el paso actual es filtro); la
+            // fila es [clip] [texto] [micrófono/enviar]. Con texto el
+            // botón es Enviar (como en WhatsApp y como en el panel,
+            // donde el micrófono se convierte en enviar); sin texto
+            // es el micrófono. Grabando o previsualizando, la barra
+            // entera se sustituye por la de grabación (como el panel,
+            // que esconde la píldora y el botón principal).
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(CrmColors.InputBarBackground)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
             ) {
-                TextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    placeholder = { Text("Escribe un mensaje", color = CrmColors.TextSecondary) },
-                    shape = RoundedCornerShape(24.dp),
-                    colors = TextFieldDefaults.textFieldColors(
-                        containerColor = CrmColors.InputBackground,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent
-                    ),
-                    maxLines = 4,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = {
-                        val text = draft.trim()
-                        if (text.isEmpty()) return@Button
-                        draft = ""
-                        onSend(text)
-                    },
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen),
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Text(text = "➤", color = Color.White, fontSize = 20.sp)
+                if (filterOpts.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        filterOpts.forEach { opt ->
+                            Button(
+                                onClick = { confirmFilter = opt },
+                                colors = ButtonDefaults.buttonColors(containerColor = CrmColors.SearchBackground),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.border(1.dp, CrmColors.BrandGreen, RoundedCornerShape(16.dp))
+                            ) {
+                                Text(text = opt.label, color = CrmColors.BrandGreen, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                if (recording) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = "●", color = Color(0xFFE53935), fontSize = 18.sp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Grabando ${ChatMedia.formatRecDuration(recSeconds)}",
+                            fontSize = 16.sp,
+                            color = CrmColors.TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            val f = voiceRecorder.stop()
+                            recording = false
+                            if (f != null) {
+                                audioPreview = f
+                                audioPreviewSeconds = recSeconds
+                            } else {
+                                Toast.makeText(context, "La grabación quedó vacía", Toast.LENGTH_SHORT).show()
+                            }
+                        }) {
+                            Text(text = "Parar", color = CrmColors.BrandGreen, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(onClick = {
+                            voiceRecorder.cancel()
+                            recording = false
+                        }) {
+                            Text(text = "Cancelar", color = CrmColors.ErrorRed, fontSize = 15.sp)
+                        }
+                    }
+                } else if (audioPreview != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "🎵 Audio · ${ChatMedia.formatRecDuration(audioPreviewSeconds)}",
+                            fontSize = 16.sp,
+                            color = CrmColors.TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = toggleAudioPreview) {
+                            Text(text = if (audioPlaying) "Pausar" else "Reproducir", color = CrmColors.BrandGreen, fontSize = 15.sp)
+                        }
+                        TextButton(onClick = {
+                            val f = audioPreview
+                            audioPreview = null
+                            audioPlaying = false
+                            if (f != null) onSendAudio?.invoke(f, audioPreviewSeconds)
+                        }) {
+                            Text(text = "Enviar", color = CrmColors.BrandGreen, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(onClick = {
+                            try {
+                                audioPreview?.delete()
+                            } catch (e: Exception) {
+                            }
+                            audioPreview = null
+                            audioPlaying = false
+                        }) {
+                            Text(text = "Descartar", color = CrmColors.ErrorRed, fontSize = 15.sp)
+                        }
+                    }
+                } else {
+                    // Píldora de texto con el botón de enviar AFUERA (como en el panel móvil).
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Clip (v2.3.0): abre el menú de adjuntos.
+                        Text(
+                            text = "📎",
+                            fontSize = 22.sp,
+                            modifier = Modifier.padding(end = 4.dp).clickable { showClipMenu = true }
+                        )
+                        TextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            placeholder = { Text("Escribe un mensaje", color = CrmColors.TextSecondary) },
+                            shape = RoundedCornerShape(24.dp),
+                            colors = TextFieldDefaults.textFieldColors(
+                                containerColor = CrmColors.InputBackground,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent
+                            ),
+                            maxLines = 4,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                if (draft.isBlank()) {
+                                    startRecording()
+                                } else {
+                                    val text = draft.trim()
+                                    draft = ""
+                                    onSend(text)
+                                }
+                            },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(0.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen),
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Text(text = if (draft.isBlank()) "🎤" else "➤", color = Color.White, fontSize = 20.sp)
+                        }
+                    }
                 }
             }
         }
@@ -646,6 +983,381 @@ fun ChatScreen(
                 )
             }
         }
+    }
+
+    // ------------------------------------------------- diálogos v2.3.0
+    // Menú del clip (chatInput.js toggleClipMenu/clipChoose: las 11
+    // opciones de WhatsApp). Evento / Catálogo / Pedido solo muestran
+    // el aviso del panel (necesitan la API oficial de WhatsApp
+    // Business; este bot se conecta por WhatsApp Web y no los puede
+    // crear): se muestran en el menú con su aviso, sin fingir que
+    // funcionan.
+    if (showClipMenu) {
+        AlertDialog(
+            onDismissRequest = { showClipMenu = false },
+            title = { Text(text = "Adjuntar", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ClipMenuRow("📷", "Foto o video") {
+                        showClipMenu = false
+                        mediaPickerLauncher.launch(arrayOf("image/*", "video/*"))
+                    }
+                    ClipMenuRow("📄", "Documento") {
+                        showClipMenu = false
+                        docPickerLauncher.launch(arrayOf("*/*"))
+                    }
+                    ClipMenuRow("🎤", "Audio") {
+                        showClipMenu = false
+                        startRecording()
+                    }
+                    ClipMenuRow("👤", "Contacto") {
+                        showClipMenu = false
+                        contactQuery = ""
+                        onRequestContacts?.invoke()
+                        showContactPicker = true
+                    }
+                    ClipMenuRow("📊", "Encuesta") {
+                        showClipMenu = false
+                        showPollDialog = true
+                    }
+                    ClipMenuRow("👾", "Sticker") {
+                        showClipMenu = false
+                        stickerPickerLauncher.launch(arrayOf("image/*"))
+                    }
+                    ClipMenuRow("⚡", "Respuestas rápidas") {
+                        showClipMenu = false
+                        showMoveDialog = true
+                    }
+                    ClipMenuRow("📅", "Evento") {
+                        showClipMenu = false
+                        Toast.makeText(context, "📅 Los eventos necesitan la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no los puede crear", Toast.LENGTH_LONG).show()
+                    }
+                    ClipMenuRow("🏪", "Catálogo") {
+                        showClipMenu = false
+                        Toast.makeText(context, "🏪 El catálogo necesita la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no lo puede mostrar", Toast.LENGTH_LONG).show()
+                    }
+                    ClipMenuRow("🧾", "Pedido") {
+                        showClipMenu = false
+                        Toast.makeText(context, "🧾 Los pedidos necesitan la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no los puede crear", Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showClipMenu = false }) {
+                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    // Vista previa de foto/video con pie (mediaUi.js
+    // showMediaPreviewModal/sendPendingMedia). El vídeo se
+    // previsualiza con VideoView; la foto con su bitmap.
+    val preview = mediaPreview
+    if (preview != null) {
+        val isVideo = ChatMedia.mediaTypeFor(preview.mimeType) == "video"
+        AlertDialog(
+            onDismissRequest = {
+                mediaPreview = null
+                mediaPreviewBitmap = null
+            },
+            title = { Text(text = if (isVideo) "Enviar video" else "Enviar foto", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
+            text = {
+                Column {
+                    if (isVideo) {
+                        val uri = preview.uri
+                        if (uri != null) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    VideoView(ctx).apply {
+                                        setVideoURI(uri)
+                                        start()
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(220.dp)
+                            )
+                        } else {
+                            Text(text = "🎥 Vídeo · ${preview.fileName}", fontSize = 15.sp, color = CrmColors.TextPrimary)
+                        }
+                    } else {
+                        val bmp = mediaPreviewBitmap
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "Foto a enviar",
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)),
+                                contentScale = ContentScale.FillWidth
+                            )
+                        } else {
+                            Text(text = "📷 ${preview.fileName}", fontSize = 15.sp, color = CrmColors.TextPrimary)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextField(
+                        value = mediaCaption,
+                        onValueChange = { mediaCaption = it },
+                        placeholder = { Text("Añade un pie de foto…", color = CrmColors.TextSecondary) },
+                        shape = RoundedCornerShape(8.dp),
+                        colors = TextFieldDefaults.textFieldColors(
+                            containerColor = CrmColors.SearchBackground,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent
+                        ),
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSendMedia?.invoke(preview, mediaCaption.trim())
+                        draft = ""
+                        mediaPreview = null
+                        mediaPreviewBitmap = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                ) {
+                    Text(text = "Enviar", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    mediaPreview = null
+                    mediaPreviewBitmap = null
+                }) {
+                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    // Selector de contacto (mediaUi.js openContactPicker): contactos
+    // guardados del bot, con buscador, como mucho 50.
+    if (showContactPicker) {
+        AlertDialog(
+            onDismissRequest = { showContactPicker = false },
+            title = { Text(text = "Enviar contacto", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
+            text = {
+                Column {
+                    TextField(
+                        value = contactQuery,
+                        onValueChange = { contactQuery = it },
+                        placeholder = { Text("Buscar contacto", color = CrmColors.TextSecondary) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = TextFieldDefaults.textFieldColors(
+                            containerColor = CrmColors.SearchBackground,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val filtered = ChatMedia.filterContacts(savedContacts, contactQuery)
+                    if (filtered.isEmpty()) {
+                        Text(text = "Sin contactos guardados.", fontSize = 15.sp, color = CrmColors.TextSecondary)
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().height(320.dp).verticalScroll(rememberScrollState())
+                        ) {
+                            filtered.forEach { c ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        showContactPicker = false
+                                        onSendContact?.invoke(c)
+                                    }.padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    InitialsAvatar(phone = c.phone, name = c.name.ifBlank { c.phone }, sizeDp = 36)
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(text = c.name.ifBlank { c.phone }, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(text = c.phone, fontSize = 13.sp, color = CrmColors.TextSecondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showContactPicker = false }) {
+                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    // Encuesta (mediaUi.js openPollModal/sendPoll): pregunta + 2 a 12
+    // opciones (el botón de añadir corta en 12).
+    if (showPollDialog) {
+        var pollQuestion by remember { mutableStateOf("") }
+        var pollOptions by remember { mutableStateOf(listOf("", "")) }
+        AlertDialog(
+            onDismissRequest = { showPollDialog = false },
+            title = { Text(text = "Nueva encuesta", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    SectionTextField(value = pollQuestion, onValueChange = { pollQuestion = it }, label = "Pregunta")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    pollOptions.forEachIndexed { index, value ->
+                        SectionTextField(
+                            value = value,
+                            onValueChange = { v ->
+                                pollOptions = pollOptions.toMutableList().also { it[index] = v }
+                            },
+                            label = "Opción ${index + 1}"
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    if (pollOptions.size < ChatMedia.MAX_POLL_OPTIONS) {
+                        TextButton(onClick = { pollOptions = pollOptions + "" }) {
+                            Text(text = "+ Opción", color = CrmColors.BrandGreen)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val q = pollQuestion.trim()
+                        val values = pollOptions.map { it.trim() }.filter { it.isNotEmpty() }
+                        showPollDialog = false
+                        onSendPoll?.invoke(q, values)
+                    },
+                    enabled = ChatMedia.validatePoll(pollQuestion, pollOptions) == null,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                ) {
+                    Text(text = "Enviar encuesta", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPollDialog = false }) {
+                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    // Mover al cliente (chatWindow.js askJump + el cajón de flujo):
+    // lista de pasos en orden LINEAL, con el paso actual marcado.
+    // Es la misma lista que "Respuestas rápidas" del clip.
+    if (showMoveDialog) {
+        AlertDialog(
+            onDismissRequest = { showMoveDialog = false },
+            title = { Text(text = "Mover al cliente", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
+            text = {
+                if (flowSteps.isEmpty()) {
+                    Text(text = "El flujo aún no cargó. Entra a Flujo y vuelve al chat.", fontSize = 15.sp, color = CrmColors.TextSecondary)
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().height(360.dp).verticalScroll(rememberScrollState())
+                    ) {
+                        flowSteps.forEach { step ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    showMoveDialog = false
+                                    confirmMoveStep = step.id
+                                }.padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(text = step.id, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(text = step.summary, fontSize = 13.sp, color = CrmColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                if (step.id == chat?.currentStep) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(text = "● actual", fontSize = 13.sp, color = CrmColors.BrandGreen, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showMoveDialog = false }) {
+                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
+                }
+            }
+        )
+    }
+    // Confirmación de mover (chatWindow.js executeJump): al confirmar,
+    // si el bot estaba pausado se vuelve a encender primero (lo hace
+    // MainActivity con onExecuteStep(..., reactivar=true)).
+    val moveStep = confirmMoveStep
+    if (moveStep != null) {
+        AlertDialog(
+            onDismissRequest = { confirmMoveStep = null },
+            title = { Text(text = "Mover a $moveStep", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
+            text = {
+                Text(text = "$name recibirá el mensaje de ese paso. Si el bot estaba pausado para este chat, se vuelve a activar.", fontSize = 15.sp, color = CrmColors.TextPrimary)
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmMoveStep = null
+                        onExecuteStep?.invoke(moveStep, true)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                ) {
+                    Text(text = "Mover", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmMoveStep = null }) {
+                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
+                }
+            }
+        )
+    }
+    // Confirmación del botón del filtro (chatWindow.js askCrmAction):
+    // muestra la etiqueta y el nombre del cliente. NO reactiva el
+    // bot (como executeCrmAction del panel).
+    val filterOpt = confirmFilter
+    if (filterOpt != null) {
+        AlertDialog(
+            onDismissRequest = { confirmFilter = null },
+            title = { Text(text = "Mover a \"${filterOpt.label}\"?", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
+            text = {
+                Text(text = "Se mueve a $name al paso ${filterOpt.nextStep} y recibe su mensaje.", fontSize = 15.sp, color = CrmColors.TextPrimary)
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmFilter = null
+                        onExecuteStep?.invoke(filterOpt.nextStep, false)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                ) {
+                    Text(text = "Mover", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmFilter = null }) {
+                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
+                }
+            }
+        )
+    }
+}
+
+/**
+ * Fila del menú del clip (v2.3.0): icono + etiqueta, toda la fila
+ * es el botón, como las opciones del menú del panel.
+ */
+@Composable
+private fun ClipMenuRow(icon: String, label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = icon, fontSize = 20.sp)
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(text = label, fontSize = 16.sp, color = CrmColors.TextPrimary)
     }
 }
 
@@ -974,6 +1686,30 @@ private fun SectionFab(onClick: () -> Unit) {
     }
 }
 
+/**
+ * Botón del selector Por niveles / Todas (v2.3.0): dos píldoras, la
+ * activa en verde con texto blanco (como el estado activo de la
+ * barra inferior). El panel lo hace con UN botón que alterna el
+ * texto ("Ver Todos" / "Por Niveles"); aquí son dos pestañas, que
+ * es lo mismo pero se ve en qué vista se está sin tocar nada.
+ */
+@Composable
+private fun FlowViewToggleButton(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        fontSize = 14.sp,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        color = if (selected) Color.White else CrmColors.TextPrimary,
+        modifier = Modifier
+            .background(
+                if (selected) CrmColors.BrandGreen else CrmColors.SearchBackground,
+                RoundedCornerShape(16.dp)
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SectionTopBar(title: String, onRefresh: () -> Unit) {
@@ -1053,7 +1789,13 @@ fun FlowScreen(
     onRefresh: () -> Unit,
     onSaveStep: (FlowStep, String, String, List<FlowOption>) -> Unit,
     onDeleteStep: (FlowStep) -> Unit,
-    onCreateStep: (String, String, String) -> Unit
+    onCreateStep: (String, String, String) -> Unit,
+    // Vista Por niveles / Todas (v2.3.0, flow.js btnToggleFlowView):
+    // "niveles" es la vista por defecto del panel. El modo lo guarda
+    // MainActivity en SecureStore; al cambiarlo el camino se vacía
+    // (el panel hace flowPath = [] en toggleFlowView).
+    flowViewMode: String = BotSections.FLOW_VIEW_NIVELES,
+    onFlowViewModeChange: ((String) -> Unit)? = null
 ) {
     var selectedId by remember { mutableStateOf<String?>(null) }
     // Crear paso (v2.2.2): el formulario en línea de la v2.2.0 estaba
@@ -1061,8 +1803,15 @@ fun FlowScreen(
     // un paso. Ahora se abre con el FAB "+" y sale en un diálogo con
     // los mismos campos (ID, tipo, mensaje) y la misma validación.
     var showCreate by remember { mutableStateOf(false) }
+    // Camino de migas de pan en "Por niveles" (flow.js flowPath):
+    // vacío = raíces; si no, solo el último paso del camino.
+    var flowPath by remember { mutableStateOf<List<String>>(emptyList()) }
     val steps = sections.flowSteps
     val selected = steps.find { it.id == selectedId }
+    val flatView = flowViewMode == BotSections.FLOW_VIEW_TODAS
+    val displaySteps = remember(steps, flowPath, flatView) {
+        BotSections.visibleFlowSteps(steps, flowPath, flatView)
+    }
 
     Scaffold(
         topBar = { SectionTopBar("Flujo", onRefresh) },
@@ -1084,8 +1833,76 @@ fun FlowScreen(
                     emptyText = "Sin pasos en el flujo todavía. Toca + para crear el primero.",
                     isEmpty = steps.isEmpty()
                 )
+                // Selector Por niveles / Todas (v2.3.0): cambia la
+                // lista al instante, igual que el botón del panel
+                // ("Ver Todos" en niveles, "Por Niveles" en todos).
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FlowViewToggleButton(
+                        label = "Por niveles",
+                        selected = !flatView,
+                        onClick = {
+                            flowPath = emptyList()
+                            onFlowViewModeChange?.invoke(BotSections.FLOW_VIEW_NIVELES)
+                        }
+                    )
+                    FlowViewToggleButton(
+                        label = "Todas",
+                        selected = flatView,
+                        onClick = {
+                            flowPath = emptyList()
+                            onFlowViewModeChange?.invoke(BotSections.FLOW_VIEW_TODAS)
+                        }
+                    )
+                }
+                // Migas de pan en "Por niveles" (flow.js renderFlowList):
+                // botón atrás + "Inicio" + pasos del camino (el último
+                // en negrita, los demás tocan para volver). Sin camino
+                // se lee "Menú Principal", como en el panel.
+                if (!flatView) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (flowPath.isEmpty()) {
+                            Text(text = "Menú Principal", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = CrmColors.TextPrimary)
+                        } else {
+                            Text(
+                                text = "‹",
+                                fontSize = 22.sp,
+                                color = CrmColors.BrandGreen,
+                                modifier = Modifier.padding(end = 8.dp).clickable {
+                                    flowPath = BotSections.jumpFlowTo(flowPath, flowPath.size - 2)
+                                }
+                            )
+                            Text(
+                                text = "Inicio",
+                                fontSize = 15.sp,
+                                color = CrmColors.TextSecondary,
+                                modifier = Modifier.clickable { flowPath = emptyList() }
+                            )
+                            flowPath.forEachIndexed { index, id ->
+                                Text(text = "  ›  ", fontSize = 14.sp, color = CrmColors.TextSecondary)
+                                val isLast = index == flowPath.lastIndex
+                                Text(
+                                    text = id,
+                                    fontSize = 15.sp,
+                                    fontWeight = if (isLast) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isLast) CrmColors.TextPrimary else CrmColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = if (isLast) Modifier else Modifier.clickable {
+                                        flowPath = BotSections.jumpFlowTo(flowPath, index)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             }
-            items(steps, key = { it.id }) { step ->
+            items(displaySteps, key = { it.id }) { step ->
                 SectionCard(
                     onClick = { selectedId = if (selectedId == step.id) null else step.id }
                 ) {
@@ -1110,6 +1927,39 @@ fun FlowScreen(
                                 color = CrmColors.TextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        // Chips de hijos (v2.3.0, flow.js renderFlowList):
+                        // una chip por opción ("etiqueta →") o "Siguiente:
+                        // X →" si solo hay next_step; sin hijos se lee
+                        // "🏁 FIN DEL FLUJO", como en el panel. Tocar una
+                        // chip entra a ese paso (en "Todas" el camino se
+                        // guarda pero la lista sigue alfabética, como en
+                        // el panel: en vista plana el camino no filtra).
+                        val children = BotSections.flowChildren(step)
+                        if (children.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            children.forEach { child ->
+                                Text(
+                                    text = child.label + " →",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CrmColors.BrandGreen,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        flowPath = BotSections.enterFlowStep(flowPath, child.nextStep)
+                                    }.padding(vertical = 4.dp)
+                                )
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "🏁 FIN DEL FLUJO",
+                                fontSize = 13.sp,
+                                color = CrmColors.TextSecondary,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center
                             )
                         }
                     }

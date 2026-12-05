@@ -1,4 +1,4 @@
-# WhatsApp CRM — App Android NATIVA v2.2.2 (Jetpack Compose, sin WebView)
+# WhatsApp CRM — App Android NATIVA v2.3.0 (Jetpack Compose, sin WebView)
 
 App del bot de WhatsApp de Hugo, ahora **toda nativa como WhatsApp real**:
 el bot sigue corriendo en la PC (bot NUEVO ESM, Baileys 7.0.0); la app
@@ -6,8 +6,14 @@ es el cliente nativo: escanea el QR de **Configuración > Móvil**, se
 vincula y muestra la lista de chats y el chat con burbujas, palomitas y
 envío — sin WebView en ninguna pantalla.
 
-- `applicationId`: **com.hugo.whatsappcrm** · `versionCode` 9 · `versionName` **2.2.2**
+- `applicationId`: **com.hugo.whatsappcrm** · `versionCode` 10 · `versionName` **2.3.0**
 - Kotlin 1.7.20 · compileSdk 33 · minSdk 24 · targetSdk 30 · AGP 7.4.2 · Gradle 7.6.4
+- **v2.3.0 (poderes del panel en el chat):** clip con foto/vídeo,
+  documento, audio AAC, contacto, encuesta, sticker y respuestas
+  rápidas; micrófono con grabación, vista previa y envío; "Mover al
+  cliente" con la lista lineal y confirmación; botones del filtro
+  encima de la caja de texto; Flujo con selector "Por niveles /
+  Todas" (migas de pan con raíces) que recuerda la elección.
 - **v2.2.2 (FAB "+"):** botón flotante "+" en Flujo, Preguntas y
   Agenda que abre el diálogo de crear (mismos campos y endpoints
   que el formulario en línea de la v2.2.0); la tarjeta final de
@@ -37,6 +43,10 @@ envío — sin WebView en ninguna pantalla.
   la sala + `message_ack`). Al entrar va directo al final
   (`LazyColumn(reverseLayout = true)`), sin repaso de arriba a abajo.
   Historial máx. 30 mensajes por chat (límite del bot, ver NOTAS.md).
+  En v2.3.0 el chat tiene los poderes del panel: clip (foto/vídeo,
+  documento, audio AAC, contacto, encuesta, sticker), micrófono,
+  "Mover al cliente" en la cabecera y botones del filtro encima de
+  la caja (ver NOTAS.md).
 - **QR de WhatsApp (Baileys)**: cuando el bot está desconectado, la
   lista muestra su QR (generado con ZXing `QRCodeWriter`) para
   conectarlo. Sin WebView, es la única forma de verlo desde el teléfono.

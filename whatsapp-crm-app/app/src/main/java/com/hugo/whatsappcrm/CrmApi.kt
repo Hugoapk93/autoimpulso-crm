@@ -317,6 +317,110 @@ class CrmApi(private val http: HttpTransport = HttpUrlConnectionTransport()) {
         return ApiResult.Ok(Unit)
     }
 
+    // -------------------------------------------- multimedia y CRM (v2.3.0)
+    // Clip del chat, audio, contacto, encuesta y mover al cliente, contra
+    // la API real del bot nuevo ESM (ver ChatMedia.kt para el contrato
+    // verificado). Mismo trato de errores que el resto de la clase.
+
+    /**
+     * Sube UN archivo a POST /api/upload (multipart, campo `images`)
+     * y devuelve la URL que da el servidor ('/uploads/...'). La
+     * validación de tamaño/tipo la hace ChatMedia ANTES de llamar
+     * aquí (igual que el panel valida antes de subir).
+     */
+    fun uploadMedia(serverUrl: String, deviceToken: String, fileName: String, mimeType: String, bytes: ByteArray): ApiResult<String> {
+        val resp = try {
+            http.postMultipart(serverUrl.trimEnd('/') + "/api/upload", "images", fileName, mimeType, bytes, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo subir el archivo (HTTP ${resp.status})"))
+        }
+        val url = ChatMedia.parseUploadResponse(resp.body)
+            ?: return ApiResult.HttpError(resp.status, "El servidor no devolvió la URL del archivo")
+        return ApiResult.Ok(url)
+    }
+
+    /**
+     * Envía un mensaje con multimedia (o contacto / encuesta) con
+     * POST /api/send-message. bodyJson lo arma
+     * ChatMedia.buildSendMediaBody. 503 si el bot está offline, como
+     * en sendMessage.
+     */
+    fun sendMediaMessage(serverUrl: String, deviceToken: String, bodyJson: String): ApiResult<Unit> {
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/send-message", bodyJson, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status == 503) {
+            return ApiResult.HttpError(503, "Bot offline: el mensaje no se envió. Inténtalo cuando el bot esté conectado.")
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo enviar (HTTP ${resp.status})"))
+        }
+        return try {
+            if (JSONObject(resp.body).optBoolean("success", false)) ApiResult.Ok(Unit)
+            else ApiResult.HttpError(resp.status, "El servidor no confirmó el envío")
+        } catch (e: Exception) {
+            ApiResult.HttpError(resp.status, "Respuesta inválida del servidor (HTTP ${resp.status})")
+        }
+    }
+
+    /**
+     * Mueve al cliente a un paso (v2.3.0): POST /api/crm/execute
+     * {phone, stepId}. El servidor pone current_step Y ADEMÁS manda
+     * el mensaje de ese paso al cliente (sendStepMessage,
+     * routes.js:432). Es el MISMO endpoint que usan el cajón de flujo
+     * del panel (askJump/executeJump), los botones del filtro
+     * (askCrmAction/executeCrmAction) y las notificaciones FCM de
+     * filtro (FilterActionExecutor). 503 si el bot está offline: el
+     * paso NO se mueve (routes.js comprueba el estado ANTES de
+     * mandar el mensaje del paso).
+     */
+    fun executeCrm(serverUrl: String, deviceToken: String, phone: String, stepId: String): ApiResult<Unit> {
+        val body = JSONObject().apply {
+            put("phone", phone)
+            put("stepId", stepId)
+        }.toString()
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/crm/execute", body, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status == 503) {
+            return ApiResult.HttpError(503, "Bot offline: el cliente no se movió. Inténtalo cuando el bot esté conectado.")
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo mover al cliente (HTTP ${resp.status})"))
+        }
+        return try {
+            if (JSONObject(resp.body).optBoolean("success", false)) ApiResult.Ok(Unit)
+            else ApiResult.HttpError(resp.status, "El servidor no confirmó el movimiento")
+        } catch (e: Exception) {
+            ApiResult.HttpError(resp.status, "Respuesta inválida del servidor (HTTP ${resp.status})")
+        }
+    }
+
+    /**
+     * Contactos guardados del bot (v2.3.0, selector del clip):
+     * GET /api/contacts -> [{phone, name, ...}] (routes.js:915).
+     * Son los mismos que usa el selector del panel
+     * (allContactsCache, mediaUi.js renderContactPickerList).
+     */
+    fun getContacts(serverUrl: String, deviceToken: String): ApiResult<List<SavedContact>> {
+        val resp = try {
+            http.get(serverUrl.trimEnd('/') + "/api/contacts", authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudieron cargar los contactos (HTTP ${resp.status})"))
+        }
+        return ApiResult.Ok(ChatMedia.parseContacts(resp.body))
+    }
+
     fun getMobileStatus(serverUrl: String, deviceToken: String): ApiResult<MobileStatus> {
         val resp = try {
             http.get(serverUrl.trimEnd('/') + "/api/mobile/status", authHeaders(deviceToken))

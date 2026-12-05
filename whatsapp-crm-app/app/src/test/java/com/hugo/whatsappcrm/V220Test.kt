@@ -149,8 +149,13 @@ class V220Test {
         assertTrue(chat.contains("botToggling"))
         assertTrue(chat.contains("Bot activado"))
         assertTrue(chat.contains("Bot pausado"))
-        assertFalse("ya no hay botón Pausar", chat.contains("Pausar"))
-        assertFalse("ya no hay botón Reanudar", chat.contains("Reanudar"))
+        // v2.3.0: el "Pausar" que aparece ahora en ChatScreen es el
+        // de PAUSAR LA REPRODUCCIÓN del audio grabado (barra inferior),
+        // no un botón de pausa del bot. La cabecera sigue sin botón
+        // Pausar/Reanudar: se comprueba solo hasta la barra inferior.
+        val header = chat.substringBefore("bottomBar = {")
+        assertFalse("ya no hay botón Pausar", header.contains("Pausar"))
+        assertFalse("ya no hay botón Reanudar", header.contains("Reanudar"))
     }
 
     @Test

@@ -46,9 +46,13 @@ class V221Test {
         assertTrue("el switch llama al mismo onToggleBot", chat.contains("onToggleBot"))
         assertTrue("se desactiva mientras cambia", chat.contains("enabled = !botToggling"))
         assertTrue("pista verde cuando está activado", chat.contains("checkedTrackColor"))
-        assertFalse(chat.contains("Pausar"))
-        assertFalse(chat.contains("Reanudar"))
-        assertFalse(chat.contains("⏸"))
+        // v2.3.0: el "Pausar" que aparece ahora es el de pausar la
+        // reproducción del audio grabado (barra inferior), no un botón
+        // de pausa del bot. Se comprueba solo la cabecera.
+        val header = chat.substringBefore("bottomBar = {")
+        assertFalse(header.contains("Pausar"))
+        assertFalse(header.contains("Reanudar"))
+        assertFalse(header.contains("⏸"))
     }
 
     @Test

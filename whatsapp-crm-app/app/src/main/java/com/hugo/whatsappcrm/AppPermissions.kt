@@ -35,6 +35,12 @@ object AppPermissions {
      */
     const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
 
+    /** Micrófono (v2.3.0): para grabar audios en el chat. Se pide al
+     * tocar el micrófono, no en el primer arranque (como la cámara
+     * del escáner, que también se vuelve a pedir cuando toca usarla).
+     * Manifest.permission.RECORD_AUDIO sí existe en API 30. */
+    val RECORD_AUDIO = Manifest.permission.RECORD_AUDIO
+
     /** Permisos a pedir según la versión de Android del teléfono. */
     fun requiredPermissions(sdkInt: Int = Build.VERSION.SDK_INT): List<String> {
         val out = mutableListOf(Manifest.permission.CAMERA)
@@ -54,4 +60,5 @@ object AppPermissions {
             "funcionando, pero no podrás escanear el QR ni recibir avisos."
     const val CAMERA_LINE = "Cámara: para leer el QR de Configuración > Móvil."
     const val NOTIFICATIONS_LINE = "Notificaciones: para avisarte de clientes nuevos y filtros."
+    const val MIC_LINE = "Micrófono: para grabar audios en el chat (se pide al tocar el micrófono)."
 }

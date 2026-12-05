@@ -143,6 +143,35 @@ class ChatStore {
         }
     }
 
+    /**
+     * Burbuja optimista (v2.3.0, como el panel: addBubble con id
+     * `tmp-...` en mediaUi.js/chatInput.js). Se pinta al instante
+     * mientras sube el archivo; el refresco tras el envío
+     * (applyMessages) la reemplaza por el mensaje real del servidor,
+     * y si el envío falla se quita con removeOptimisticMessage.
+     * El id temporal nunca choca con un id real (empieza por tmp-).
+     */
+    fun addOptimisticMessage(phone: String, msg: ChatMessage) {
+        val list = (messagesCache[phone] ?: emptyList()).toMutableList()
+        list += msg
+        messagesCache[phone] = list
+        if (sameChat(openPhone, phone)) {
+            openMessages = list
+            notifyChange()
+        }
+    }
+
+    fun removeOptimisticMessage(phone: String, tmpId: String) {
+        val list = messagesCache[phone] ?: return
+        val updated = list.filterNot { it.id == tmpId }
+        if (updated.size == list.size) return
+        messagesCache[phone] = updated
+        if (sameChat(openPhone, phone)) {
+            openMessages = updated
+            notifyChange()
+        }
+    }
+
     /** Abre un chat: pone su contador local a 0 y muestra su historial. */
     fun openChat(phone: String) {
         openPhone = phone
@@ -257,7 +286,13 @@ class ChatStore {
                 changed = updateRow(event.phone) {
                     it.copy(
                         name = event.name ?: it.name,
-                        botEnabled = event.botEnabled ?: it.botEnabled
+                        botEnabled = event.botEnabled ?: it.botEnabled,
+                        // v2.3.0: el paso actual SÍ cambia por socket
+                        // (el bot mueve al cliente y emite user_update
+                        // con current_step). Sin esto, los botones del
+                        // filtro no se actualizaban hasta reabrir el
+                        // chat (panelSocket.js:263, renderQuickReplies).
+                        currentStep = event.currentStep ?: it.currentStep
                     )
                 } || changed
             }

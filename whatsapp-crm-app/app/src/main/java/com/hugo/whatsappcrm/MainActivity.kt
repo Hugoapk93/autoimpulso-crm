@@ -68,6 +68,12 @@ class MainActivity : ComponentActivity() {
     private var botToggling by mutableStateOf(false)
     private var lastConnError by mutableStateOf<String?>(null)
 
+    /** Vista de Flujo (v2.3.0): "niveles" o "todas", guardada en SecureStore. */
+    private var flowViewMode by mutableStateOf(BotSections.FLOW_VIEW_NIVELES)
+
+    /** Contactos guardados del bot (v2.3.0, selector del clip). */
+    private var savedContacts by mutableStateOf<List<SavedContact>>(emptyList())
+
     /** Deep link del chat que pidió una notificación FCM (teléfono). */
     private var fcmPhone: String? = null
 
@@ -79,6 +85,7 @@ class MainActivity : ComponentActivity() {
         fcmPhone = intent?.getStringExtra(MyFirebaseMessagingService.EXTRA_FCM_PHONE)
             ?.takeIf { it.isNotBlank() }
         lastConnError = store.loadLastConnectionError()
+        flowViewMode = store.flowViewMode
 
         // Puerta de permisos solo en el primer arranque: después se
         // entra directo (el escáner y la vinculación vuelven a pedir
@@ -185,7 +192,12 @@ class MainActivity : ComponentActivity() {
                             onRefresh = { loadSection(Section.FLUJO) },
                             onSaveStep = { step, msg, next, opts -> saveFlowStep(step, msg, next, opts) },
                             onDeleteStep = { step -> deleteFlowStep(step) },
-                            onCreateStep = { id, type, msg -> createFlowStep(id, type, msg) }
+                            onCreateStep = { id, type, msg -> createFlowStep(id, type, msg) },
+                            flowViewMode = flowViewMode,
+                            onFlowViewModeChange = { mode ->
+                                store.saveFlowViewMode(mode)
+                                flowViewMode = mode
+                            }
                         )
                         Section.PREGUNTAS -> FaqScreen(
                             sections = sectionsStore,
@@ -223,7 +235,17 @@ class MainActivity : ComponentActivity() {
                     onBack = { closeChat() },
                     onSend = { text -> sendMessage(s.phone, text) },
                     botToggling = botToggling,
-                    onToggleBot = { enabled -> toggleBotInChat(s.phone, enabled) }
+                    onToggleBot = { enabled -> toggleBotInChat(s.phone, enabled) },
+                    // Poderes del panel de escritorio (v2.3.0).
+                    flowSteps = sectionsStore.flowSteps,
+                    onExecuteStep = { stepId, reactivate -> executeStepInChat(s.phone, stepId, reactivate) },
+                    onSendMedia = { file, caption -> sendMediaFile(s.phone, file, caption) },
+                    onSendSticker = { webp -> sendSticker(s.phone, webp) },
+                    onSendAudio = { file, seconds -> sendAudio(s.phone, file, seconds) },
+                    onSendContact = { contact -> sendContact(s.phone, contact) },
+                    onSendPoll = { question, values -> sendPoll(s.phone, question, values) },
+                    savedContacts = savedContacts,
+                    onRequestContacts = { loadContacts() }
                 )
             }
         }
@@ -393,6 +415,15 @@ class MainActivity : ComponentActivity() {
         chatStore.openChat(phone)
         screen = AppScreen.Chat(phone)
         socketClient?.emitJoinChat(phone)
+        // v2.3.0: el chat necesita el flujo para "Mover" y para los
+        // botones del filtro. Si aún no cargó (no se ha entrado a
+        // Flujo), se carga aquí en segundo plano.
+        if (sectionsStore.flowSteps.isEmpty()) loadSection(Section.FLUJO)
+        refreshMessages(phone)
+    }
+
+    /** Recarga el historial de un chat (GET /api/users/:phone/messages). */
+    private fun refreshMessages(phone: String) {
         val link = store.loadLink() ?: return
         thread {
             when (val msgs = api.getMessages(link.serverUrl, link.deviceToken, phone)) {
@@ -410,6 +441,30 @@ class MainActivity : ComponentActivity() {
                         )
                     } else {
                         recordConnectionFailure(msgs.kind, msgs.message)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Recarga solo la lista de chats (tras mover a un cliente). */
+    private fun refreshUsers() {
+        val link = store.loadLink() ?: return
+        thread {
+            when (val users = api.getUsers(link.serverUrl, link.deviceToken)) {
+                is ApiResult.Ok -> chatStore.applyUsers(users.value)
+                is ApiResult.HttpError -> {
+                    if (users.status == 401) checkLinkAsync()
+                }
+                is ApiResult.NetworkError -> {
+                    if (ConnectionFailure.shouldOpenScanner(users.kind)) {
+                        goToScannerKeepLink(
+                            "No se pudo conectar con el servidor guardado (el túnel ya no existe). Escanea el QR nuevo en Configuración > Móvil.",
+                            users.kind,
+                            users.message
+                        )
+                    } else {
+                        recordConnectionFailure(users.kind, users.message)
                     }
                 }
             }
@@ -495,6 +550,268 @@ class MainActivity : ComponentActivity() {
                         Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
                     }
                     recordConnectionFailure(r.kind, r.message)
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------ poderes del panel (v2.3.0)
+    // Clip, audio, contacto, encuesta y mover al cliente, contra la API
+    // real del bot (ver ChatMedia.kt). Las burbujas optimistas se
+    // pintan al instante (como el panel) y el refresco tras el envío
+    // las reemplaza por el mensaje real; si algo falla, se quitan y
+    // se avisa con un toast.
+
+    /**
+     * Mueve al cliente a un paso: POST /api/crm/execute (el mismo
+     * del cajón de flujo, de los botones del filtro y de las
+     * notificaciones FCM). Si `reactivateBot` es true (Mover, como
+     * executeJump del panel) y el bot estaba pausado para este chat,
+     * se vuelve a encender PRIMERO con POST /api/contacts/update.
+     * El filtro (executeCrmAction del panel) NO reactiva el bot.
+     */
+    private fun executeStepInChat(phone: String, stepId: String, reactivateBot: Boolean) {
+        val link = store.loadLink() ?: return
+        val chat = chatStore.chats.find { it.phone == phone }
+        thread {
+            if (reactivateBot && chat != null && !chat.botEnabled) {
+                when (api.toggleBot(link.serverUrl, link.deviceToken, phone, chat.name, true)) {
+                    is ApiResult.Ok -> chatStore.setBotEnabled(phone, true)
+                    else -> Unit // si no se pudo reactivar, el execute dirá si el bot está offline
+                }
+            }
+            when (val r = api.executeCrm(link.serverUrl, link.deviceToken, phone, stepId)) {
+                is ApiResult.Ok -> {
+                    runOnUiThread {
+                        Toast.makeText(this, "Cliente movido a $stepId", Toast.LENGTH_SHORT).show()
+                    }
+                    refreshUsers()
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    recordConnectionFailure(r.kind, r.message)
+                    runOnUiThread {
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Envía un cuerpo /api/send-message ya armado (contacto,
+     * encuesta, o tras subir un archivo). Espera 500 ms y refresca
+     * el historial, como el panel (setTimeout(reloadActivity, 500)).
+     * Si falla, quita la burbuja optimista y avisa.
+     */
+    private fun sendMediaBody(phone: String, tmpId: String, body: String) {
+        val link = store.loadLink() ?: return
+        thread {
+            when (val sent = api.sendMediaMessage(link.serverUrl, link.deviceToken, body)) {
+                is ApiResult.Ok -> {
+                    Thread.sleep(500)
+                    refreshMessages(phone)
+                }
+                is ApiResult.HttpError -> {
+                    if (sent.status == 401) checkLinkAsync()
+                    chatStore.removeOptimisticMessage(phone, tmpId)
+                    runOnUiThread {
+                        Toast.makeText(this, sent.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    chatStore.removeOptimisticMessage(phone, tmpId)
+                    recordConnectionFailure(sent.kind, sent.message)
+                    runOnUiThread {
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Burbuja optimista de un envío multimedia (id `tmp-...`). */
+    private fun optimisticMediaMessage(phone: String, label: String, mediaType: String): String {
+        val tmpId = "tmp-media-" + System.currentTimeMillis()
+        chatStore.addOptimisticMessage(
+            phone,
+            ChatMessage(
+                id = tmpId,
+                text = label,
+                mediaUrl = null,
+                fromMe = true,
+                stepId = null,
+                timestamp = ChatMedia.isoNowUtc(),
+                type = mediaType,
+                reaction = null,
+                deleted = false,
+                status = 1
+            )
+        )
+        return tmpId
+    }
+
+    /**
+     * Foto, vídeo o documento (panel: sendPendingMedia /
+     * uploadChatDocument): sube a /api/upload y manda con
+     * /api/send-message. La foto y el vídeo llevan el pie; el
+     * documento no (el panel manda text '') y sí lleva fileName.
+     */
+    private fun sendMediaFile(phone: String, file: PickedFile, caption: String) {
+        val link = store.loadLink() ?: return
+        val mediaType = when {
+            file.mimeType.startsWith("video/") -> "video"
+            file.mimeType.startsWith("image/") -> "image"
+            else -> "document"
+        }
+        val label = when (mediaType) {
+            "video" -> caption.ifEmpty { "🎥 Vídeo" }
+            "document" -> "📄 ${file.fileName}"
+            else -> caption.ifEmpty { "📷 Imagen" }
+        }
+        val tmpId = optimisticMediaMessage(phone, label, mediaType)
+        thread {
+            when (val up = api.uploadMedia(link.serverUrl, link.deviceToken, file.fileName, file.mimeType, file.bytes)) {
+                is ApiResult.Ok -> {
+                    val body = ChatMedia.buildSendMediaBody(
+                        phone = phone,
+                        text = if (mediaType == "document") "" else caption,
+                        mediaUrl = up.value,
+                        mediaType = mediaType,
+                        mimetype = file.mimeType,
+                        fileName = if (mediaType == "document") file.fileName else null
+                    )
+                    sendMediaBody(phone, tmpId, body)
+                }
+                is ApiResult.HttpError -> {
+                    if (up.status == 401) checkLinkAsync()
+                    chatStore.removeOptimisticMessage(phone, tmpId)
+                    runOnUiThread {
+                        Toast.makeText(this, up.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    chatStore.removeOptimisticMessage(phone, tmpId)
+                    recordConnectionFailure(up.kind, up.message)
+                    runOnUiThread {
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Sticker (panel: uploadChatSticker): webp ya convertido, sin pie. */
+    private fun sendSticker(phone: String, webpBytes: ByteArray) {
+        val link = store.loadLink() ?: return
+        val fileName = ChatMedia.stickerFileName(System.currentTimeMillis())
+        val tmpId = optimisticMediaMessage(phone, "👾 Sticker", "sticker")
+        thread {
+            when (val up = api.uploadMedia(link.serverUrl, link.deviceToken, fileName, "image/webp", webpBytes)) {
+                is ApiResult.Ok -> {
+                    val body = ChatMedia.buildSendMediaBody(phone, "", up.value, "sticker", "image/webp", null)
+                    sendMediaBody(phone, tmpId, body)
+                }
+                is ApiResult.HttpError -> {
+                    if (up.status == 401) checkLinkAsync()
+                    chatStore.removeOptimisticMessage(phone, tmpId)
+                    runOnUiThread {
+                        Toast.makeText(this, up.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    chatStore.removeOptimisticMessage(phone, tmpId)
+                    recordConnectionFailure(up.kind, up.message)
+                    runOnUiThread {
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Audio grabado (panel: stopVoiceRecording): AAC .m4a, audio
+     * NORMAL (no PTT). El archivo se borra del caché tras enviarlo
+     * (o si la subida falla).
+     */
+    private fun sendAudio(phone: String, file: java.io.File, seconds: Int) {
+        val link = store.loadLink() ?: return
+        val bytes = try {
+            file.readBytes()
+        } catch (e: Exception) {
+            null
+        }
+        if (bytes == null) {
+            Toast.makeText(this, "No se pudo leer el audio grabado", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val tmpId = optimisticMediaMessage(phone, "🎵 Audio", "audio")
+        thread {
+            when (val up = api.uploadMedia(link.serverUrl, link.deviceToken, file.name, ChatMedia.AUDIO_MIMETYPE, bytes)) {
+                is ApiResult.Ok -> {
+                    val body = ChatMedia.buildSendMediaBody(phone, "", up.value, "audio", ChatMedia.AUDIO_MIMETYPE, file.name)
+                    sendMediaBody(phone, tmpId, body)
+                }
+                is ApiResult.HttpError -> {
+                    if (up.status == 401) checkLinkAsync()
+                    chatStore.removeOptimisticMessage(phone, tmpId)
+                    runOnUiThread {
+                        Toast.makeText(this, up.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    chatStore.removeOptimisticMessage(phone, tmpId)
+                    recordConnectionFailure(up.kind, up.message)
+                    runOnUiThread {
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            try {
+                file.delete()
+            } catch (ignored: Exception) {
+            }
+        }
+    }
+
+    /** Contacto (panel: sendContact): vCard 3.0, sin subida de archivo. */
+    private fun sendContact(phone: String, contact: SavedContact) {
+        val name = contact.name.ifBlank { contact.phone }
+        val tmpId = optimisticMediaMessage(phone, "👤 $name", "contact")
+        val body = ChatMedia.buildSendMediaBody(phone, "", null, "contact", null, null, contact = contact)
+        sendMediaBody(phone, tmpId, body)
+    }
+
+    /** Encuesta (panel: sendPoll): pregunta + opciones, sin subida. */
+    private fun sendPoll(phone: String, question: String, values: List<String>) {
+        val tmpId = optimisticMediaMessage(phone, "📊 $question", "poll")
+        val body = ChatMedia.buildSendMediaBody(phone, "", null, "poll", null, null, poll = question to values)
+        sendMediaBody(phone, tmpId, body)
+    }
+
+    /** Contactos guardados del bot (GET /api/contacts, selector del clip). */
+    private fun loadContacts() {
+        val link = store.loadLink() ?: return
+        thread {
+            when (val r = api.getContacts(link.serverUrl, link.deviceToken)) {
+                is ApiResult.Ok -> runOnUiThread { savedContacts = r.value }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    recordConnectionFailure(r.kind, r.message)
+                    runOnUiThread {
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }

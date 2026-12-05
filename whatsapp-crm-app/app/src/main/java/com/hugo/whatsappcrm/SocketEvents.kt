@@ -39,7 +39,14 @@ sealed class SocketEvent {
     data class MessageDeleted(val messageId: String, val phone: String) : SocketEvent()
     data class Reaction(val messageId: String, val reaction: String?, val phone: String) : SocketEvent()
     data class ChatCleared(val phone: String) : SocketEvent()
-    data class UserUpdate(val phone: String, val name: String?, val botEnabled: Boolean?) : SocketEvent()
+    /**
+     * user_update: {phone, name?, bot_enabled?, current_step?}
+     * (panelSocket.js:263). El current_step SÍ viene en el evento
+     * (el panel lo usa para redibujar los botones del filtro en vivo
+     * sin salir del chat); la v2.2.2 lo perdía al parsear, así que
+     * los botones no se actualizaban hasta reabrir el chat.
+     */
+    data class UserUpdate(val phone: String, val name: String?, val botEnabled: Boolean?, val currentStep: String? = null) : SocketEvent()
     data class Status(val status: String) : SocketEvent()
     data class Qr(val qr: String) : SocketEvent()
     data class ChatDeleted(val phone: String) : SocketEvent()
@@ -87,7 +94,8 @@ object SocketEvents {
             "user_update" -> SocketEvent.UserUpdate(
                 phone = Models.optStrOrEmpty(d, "phone"),
                 name = Models.optStr(d, "name"),
-                botEnabled = if (d.has("bot_enabled") && !d.isNull("bot_enabled")) d.optBoolean("bot_enabled") else null
+                botEnabled = if (d.has("bot_enabled") && !d.isNull("bot_enabled")) d.optBoolean("bot_enabled") else null,
+                currentStep = Models.optStr(d, "current_step")
             )
             "status" -> SocketEvent.Status(Models.optStrOrEmpty(d, "status"))
             "qr" -> SocketEvent.Qr(Models.optStrOrEmpty(d, "qr"))

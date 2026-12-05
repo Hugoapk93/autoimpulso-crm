@@ -35,6 +35,24 @@ interface HttpTransport {
     fun delete(url: String, headers: Map<String, String> = emptyMap()): HttpResponse {
         throw IOException("DELETE no soportado por este transporte")
     }
+
+    /**
+     * POST multipart con UN archivo (v2.3.0, POST /api/upload, campo
+     * `images`). Por defecto no soportado, como delete: los fakes
+     * que no lo necesitan siguen compilando; el transporte real lo
+     * implementa con el cuerpo de ChatMedia.buildMultipartBody.
+     */
+    @Throws(IOException::class)
+    fun postMultipart(
+        url: String,
+        fieldName: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+        headers: Map<String, String> = emptyMap()
+    ): HttpResponse {
+        throw IOException("multipart no soportado por este transporte")
+    }
 }
 
 class HttpUrlConnectionTransport(
@@ -77,6 +95,30 @@ class HttpUrlConnectionTransport(
             readTimeout = readTimeoutMs
             headers.forEach { (k, v) -> setRequestProperty(k, v) }
         }
+        return readResponse(conn)
+    }
+
+    override fun postMultipart(
+        url: String,
+        fieldName: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+        headers: Map<String, String>
+    ): HttpResponse {
+        val boundary = "----WACrmBoundary" + System.currentTimeMillis()
+        val body = ChatMedia.buildMultipartBody(boundary, fieldName, fileName, mimeType, bytes)
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            setFixedLengthStreamingMode(body.size)
+            setRequestProperty("Content-Type", ChatMedia.multipartContentType(boundary))
+            setRequestProperty("Accept", "application/json")
+            headers.forEach { (k, v) -> setRequestProperty(k, v) }
+        }
+        conn.outputStream.use { it.write(body) }
         return readResponse(conn)
     }
 

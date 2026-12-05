@@ -103,6 +103,25 @@ class SecureStore(
         return crypto.decrypt(blob)?.takeIf { it.isNotBlank() }
     }
 
+    /**
+     * Vista de la pantalla de Flujo (v2.3.0): "niveles" o "todas".
+     * Se guarda cifrada como el resto, en clave aparte; no es un
+     * secreto, pero así no se añade otra superficie de prefs.
+     * clear() NO la borra: es una preferencia de vista, como
+     * permissionsAsked. Por defecto "niveles" (el panel arranca en
+     * Por Niveles: isFlowFlatView = false en public/js/flow.js).
+     */
+    fun saveFlowViewMode(mode: String) {
+        val safe = if (mode == BotSections.FLOW_VIEW_TODAS) BotSections.FLOW_VIEW_TODAS else BotSections.FLOW_VIEW_NIVELES
+        prefs.edit().putString(KEY_FLOW_VIEW_MODE, crypto.encrypt(safe)).apply()
+    }
+
+    val flowViewMode: String get() {
+        val blob = prefs.getString(KEY_FLOW_VIEW_MODE, null) ?: return BotSections.FLOW_VIEW_NIVELES
+        val plain = crypto.decrypt(blob) ?: return BotSections.FLOW_VIEW_NIVELES
+        return if (plain == BotSections.FLOW_VIEW_TODAS) BotSections.FLOW_VIEW_TODAS else BotSections.FLOW_VIEW_NIVELES
+    }
+
     fun clear() {
         // No se borra KEY_FCM_TOKEN: al revincular se reenvía el mismo
         // token; el servidor lo olvida al desvincular (vive junto al vínculo).
@@ -118,5 +137,6 @@ class SecureStore(
         const val KEY_FCM_TOKEN = "fcm_token_v1"
         const val KEY_PERMISSIONS_ASKED = "permissions_asked_v1"
         const val KEY_LAST_CONN_ERROR = "last_conn_error_v1"
+        const val KEY_FLOW_VIEW_MODE = "flow_view_mode_v1"
     }
 }
