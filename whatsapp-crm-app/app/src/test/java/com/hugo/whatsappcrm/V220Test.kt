@@ -323,6 +323,32 @@ class V220Test {
     }
 
     @Test
+    fun `el orden de peticion es notificaciones primero y camara despues en Android 13, solo camara antes`() {
+        // v2.4.3: se piden DE UNO EN UNO, primero NOTIFICACIONES y
+        // después CÁMARA (antes se pedían las dos juntas y al
+        // permitir la cámara el escáner arrancaba solo). En SDK
+        // menor no existe el permiso de notificaciones.
+        assertEquals(
+            listOf("android.permission.POST_NOTIFICATIONS", "android.permission.CAMERA"),
+            AppPermissions.permissionRequestOrder(33)
+        )
+        assertEquals(
+            listOf("android.permission.CAMERA"),
+            AppPermissions.permissionRequestOrder(30)
+        )
+        assertEquals(
+            listOf("android.permission.CAMERA"),
+            AppPermissions.permissionRequestOrder(24)
+        )
+        // requiredPermissions() sigue siendo el CONJUNTO (lo usa
+        // anyMissing); el orden de petición lo manda la función nueva.
+        assertEquals(
+            setOf("android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS"),
+            AppPermissions.requiredPermissions(33).toSet()
+        )
+    }
+
+    @Test
     fun `anyMissing detecta el permiso que falta`() {
         assertFalse(AppPermissions.anyMissing(setOf("android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS"), 33))
         assertTrue(AppPermissions.anyMissing(setOf("android.permission.CAMERA"), 33))
@@ -337,7 +363,12 @@ class V220Test {
         assertTrue(activity.contains("PermissionsGateScreen"))
         val gate = mainSrc("AppScreens.kt").substringAfter("fun PermissionsGateScreen").substringBefore("// ------------------------------------------------------------ lista de chats")
         assertTrue(gate.contains("Continuar sin permisos"))
-        assertTrue(gate.contains("RequestMultiplePermissions"))
+        // v2.4.3: se piden DE UNO EN UNO (RequestPermission, no
+        // RequestMultiplePermissions), primero notificaciones y
+        // después cámara, según permissionRequestOrder().
+        assertTrue(gate.contains("RequestPermission()"))
+        assertFalse("ya no se piden los dos juntos", gate.contains("RequestMultiplePermissions"))
+        assertTrue(gate.contains("AppPermissions.permissionRequestOrder()"))
         assertTrue(gate.contains("Permitir"))
     }
 

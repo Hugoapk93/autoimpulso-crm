@@ -481,7 +481,8 @@ fun estimatedLabelWidthDp(label: String, fontSp: Float = 11f): Float =
 fun bottomBarLabelFits(label: String, screenWidthDp: Float = 360f, sections: Int = 5): Boolean =
     estimatedLabelWidthDp(label) <= screenWidthDp / sections
 
-// ------------------------------------------- píldora flotante (v2.4.2)
+// ------------------------------------------- píldora flotante (v2.4.2,
+// overlay de verdad en v2.4.3)
 //
 // La barra inferior ya NO es una barra pegada al borde: es una píldora
 // flotante estilo Instagram (la captura que mandó Hugo): redondeada,
@@ -493,14 +494,16 @@ fun bottomBarLabelFits(label: String, screenWidthDp: Float = 360f, sections: Int
 //
 //   alto 64 dp, esquina 32 dp (= alto / 2, píldora perfecta),
 //   márgenes laterales 16 dp, margen inferior 16 dp.
-//   El hueco que el Scaffold reserva abajo es 64 + 16 = 80 dp: la
-//   parte superior de la píldora queda a 80 dp del borde inferior.
-//   El contenido debe poder subir 16 dp POR ENCIMA de la píldora
-//   (96 dp del borde): por eso las listas llevan 16 dp de espacio
-//   al final (Flujo/Preguntas/Agenda ya llevan 88 dp por el FAB).
-//   El FAB "+" queda a 80 + 16 = 96 dp del borde (el Scaffold de la
-//   sección le deja su inset de 16 dp): 16 dp POR ENCIMA de la
-//   píldora, sin chocar con ella.
+//   La píldora es un OVERLAY (v2.4.3): MainActivity la pone con
+//   align(BottomCenter) por encima del contenido a pantalla completa
+//   y el Scaffold principal ya NO reserva hueco abajo. Por eso las
+//   listas deben reservar ELLAS los 96 dp enteros al final (antes
+//   bastaban 16 dp porque el Scaffold reservaba los 80 dp de la
+//   huella): el último elemento puede subir 16 dp POR ENCIMA de la
+//   píldora y leerse entero.
+//   El FAB "+" queda con su base a 96 dp del borde (16 dp por
+//   encima de la píldora): el Scaffold de la sección le deja su
+//   inset de 16 dp y SectionFab se eleva otros 80 dp (la huella).
 const val FLOATING_BAR_HEIGHT_DP = 64f
 const val FLOATING_BAR_CORNER_DP = 32f
 const val FLOATING_BAR_SIDE_MARGIN_DP = 16f
@@ -510,8 +513,29 @@ const val FLOATING_BAR_ICON_SIZE_DP = 28f
 const val FLOATING_BAR_FOOTPRINT_DP = 80f // 64 alto + 16 margen inferior
 /** Hasta dónde debe poder subir el último elemento (16 dp por encima de la píldora). */
 const val FLOATING_BAR_CONTENT_CLEARANCE_DP = 96f
-/** Espacio extra al final de las listas sin FAB (Chats, Configuración). */
-const val FLOATING_BAR_LIST_BOTTOM_PADDING_DP = 16f
+/** Espacio al final de las listas sin FAB (Chats, Configuración):
+ * los 96 dp enteros del despeje, porque la píldora ya es un
+ * overlay y ningún Scaffold reserva hueco abajo (v2.4.3). */
+const val FLOATING_BAR_LIST_BOTTOM_PADDING_DP = FLOATING_BAR_CONTENT_CLEARANCE_DP
+/** Inset por defecto del FAB dentro del Scaffold de su sección (16 dp del borde inferior). */
+const val SECTION_FAB_SCAFFOLD_INSET_DP = 16f
+/** Elevación del FAB "+" sobre su posición normal: la huella de la
+ * píldora (80 dp), para que su base quede 16 dp por encima de
+ * ella (v2.4.3). */
+const val FLOATING_BAR_FAB_LIFT_DP = FLOATING_BAR_FOOTPRINT_DP
+
+// --------------------------------- cabecera compacta lista de chats (v2.4.3)
+// Defecto 3: la cabecera + buscador de la lista de chats medían
+// ~136 dp (TopAppBar 64 dp + buscador ~56 dp con 8 dp arriba y
+// abajo). Ahora miden 96 dp: cabecera propia de 48 dp + buscador
+// de 40 dp con 4 dp arriba y abajo. Solo la lista de chats:
+// SectionTopBar y la cabecera del chat no se tocan.
+/** Alto de la cabecera compacta de la lista de chats (antes 64 dp del TopAppBar). */
+const val CHAT_LIST_HEADER_HEIGHT_DP = 48f
+/** Alto del buscador compacto de la lista de chats (antes ~56 dp). */
+const val CHAT_LIST_SEARCH_HEIGHT_DP = 40f
+/** Padding vertical del buscador (antes 8 dp). */
+const val CHAT_LIST_SEARCH_VERTICAL_PADDING_DP = 4f
 
 /** ¿Es una píldora perfecta (esquina = alto / 2)? */
 fun floatingBarIsPill(): Boolean = FLOATING_BAR_CORNER_DP * 2f == FLOATING_BAR_HEIGHT_DP
@@ -520,14 +544,25 @@ fun floatingBarIsPill(): Boolean = FLOATING_BAR_CORNER_DP * 2f == FLOATING_BAR_H
 fun floatingBarTopFromBottomDp(): Float =
     FLOATING_BAR_BOTTOM_MARGIN_DP + FLOATING_BAR_HEIGHT_DP
 
-/** Borde inferior del FAB "+" desde el borde de la pantalla (inset de 16 dp del Scaffold de la sección sobre el hueco de 80 dp). */
+/** Borde inferior del FAB "+" desde el borde de la pantalla (inset
+ * de 16 dp del Scaffold de la sección + elevación de 80 dp sobre la
+ * huella de la píldora). */
 fun floatingBarFabBottomFromBottomDp(): Float =
-    floatingBarTopFromBottomDp() + 16f
+    SECTION_FAB_SCAFFOLD_INSET_DP + FLOATING_BAR_FAB_LIFT_DP
 
 /** ¿El FAB queda por encima de la píldora, sin chocar con ella? */
 fun floatingBarFabClearsPill(): Boolean =
     floatingBarFabBottomFromBottomDp() > floatingBarTopFromBottomDp()
 
-/** ¿El espacio al final de una lista deja subir el último elemento por encima de la píldora? */
+/** ¿El espacio al final de una lista deja subir el último elemento
+ * por encima de la píldora? La píldora es un overlay (v2.4.3), así
+ * que la lista debe reservar los 96 dp enteros: ya no vale sumar
+ * la huella del Scaffold, porque el Scaffold ya no reserva nada. */
 fun floatingBarListClearsPill(listBottomPaddingDp: Float): Boolean =
-    FLOATING_BAR_FOOTPRINT_DP + listBottomPaddingDp >= FLOATING_BAR_CONTENT_CLEARANCE_DP
+    listBottomPaddingDp >= FLOATING_BAR_CONTENT_CLEARANCE_DP
+
+/** Alto total de cabecera + buscador en la lista de chats, con sus
+ * paddings: 48 + (4 + 40 + 4) = 96 dp, antes ~136 dp (v2.4.3). */
+fun chatListHeaderTotalDp(): Float =
+    CHAT_LIST_HEADER_HEIGHT_DP + CHAT_LIST_SEARCH_HEIGHT_DP +
+        CHAT_LIST_SEARCH_VERTICAL_PADDING_DP * 2f

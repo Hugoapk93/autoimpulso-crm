@@ -8,13 +8,20 @@ import android.os.Build
  * primer arranque, con explicación breve en español, ANTES de llegar
  * al escáner o a la lista.
  *
- *  - CAMERA: para leer el QR de vinculación (sin ella no se puede
- *    escanear; el escáner lo vuelve a pedir cuando toque usarlo).
  *  - POST_NOTIFICATIONS (Android 13+, SDK 33): para que se vean los
  *    avisos FCM de cliente nuevo y de filtro. Con targetSdk 30 el
  *    sistema lo concede solo al instalar en Android 13, pero se pide
  *    igual por si el teléfono lo revocó; en Android 12 o menos no
  *    existe este permiso y no se pide.
+ *  - CAMERA: para leer el QR de vinculación (sin ella no se puede
+ *    escanear; el escáner lo vuelve a pedir cuando toque usarlo).
+ *
+ * Orden de petición (v2.4.3, defecto 2): DE UNO EN UNO, primero
+ * NOTIFICACIONES y después CÁMARA (ver permissionRequestOrder).
+ * Antes se pedían los dos juntos y al permitir la cámara el
+ * escáner arrancaba solo sin dar chance a las notificaciones. Si
+ * el usuario niega uno, se sigue con el siguiente sin crashear y
+ * sin abrir la cámara; al final se entra a la app igual.
  *
  * Si el usuario los niega, la app sigue funcionando en lo que pueda
  * (lista y chat sin notificaciones; escáner con su propio aviso de
@@ -48,16 +55,28 @@ object AppPermissions {
         return out
     }
 
+    /**
+     * Orden en que se piden los permisos (v2.4.3, defecto 2): DE UNO
+     * EN UNO, primero NOTIFICACIONES (solo en SDK 33+, donde existe)
+     * y después CÁMARA. En SDK menor no existe el permiso de
+     * notificaciones y solo se pide la cámara. Este orden es el que
+     * manda la puerta de permisos; requiredPermissions() sigue
+     * existiendo como el CONJUNTO de permisos que tocan (lo usa
+     * anyMissing), sin orden de petición.
+     */
+    fun permissionRequestOrder(sdkInt: Int = Build.VERSION.SDK_INT): List<String> =
+        if (sdkInt >= 33) listOf(POST_NOTIFICATIONS, Manifest.permission.CAMERA)
+        else listOf(Manifest.permission.CAMERA)
+
     /** ¿Falta alguno de los que tocan en esta versión? */
     fun anyMissing(granted: Set<String>, sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
         requiredPermissions(sdkInt).any { it !in granted }
 
     const val EXPLANATION_TITLE = "Permisos para que la app funcione"
     const val EXPLANATION_BODY =
-        "La app necesita la cámara para leer el QR de vinculación y " +
-            "las notificaciones para avisarte cuando llegue un cliente nuevo " +
-            "o un cliente entre en un filtro. Sin ellos, la app sigue " +
-            "funcionando, pero no podrás escanear el QR ni recibir avisos."
+        "La app necesita las notificaciones para avisarte cuando llegue un cliente nuevo " +
+            "o un cliente entre en un filtro, y la cámara para leer el QR de vinculación. Sin ellos, la app sigue " +
+            "funcionando, pero no podrás recibir avisos ni escanear el QR."
     const val CAMERA_LINE = "Cámara: para leer el QR de Configuración > Móvil."
     const val NOTIFICATIONS_LINE = "Notificaciones: para avisarte de clientes nuevos y filtros."
     const val MIC_LINE = "Micrófono: para grabar audios en el chat (se pide al tocar el micrófono)."

@@ -137,12 +137,23 @@ fun InitialsAvatar(phone: String, name: String, sizeDp: Int = 48) {
 }
 
 // -------------------------------------------------------------- escáner QR
+/**
+ * Escáner QR (v2.4.3, defecto 2): la cámara ya NO arranca sola al
+ * componer. Antes el LaunchedEffect la arrancaba en automático al
+ * tener permiso (y onResume también), sin dar chance a las
+ * notificaciones. Ahora se abre solo cuando el usuario toca el
+ * botón "Abrir cámara para escanear" o el marco del escáner; si
+ * falta el permiso de cámara, se pide ahí mismo. onCameraOpened
+ * avisa a MainActivity para que onResume solo la reanude si el
+ * usuario ya la abrió en esta sesión.
+ */
 @Composable
 fun ScannerScreen(
     controller: QrScannerController,
     message: String?,
     linking: Boolean,
-    onQrRead: (String) -> Unit
+    onQrRead: (String) -> Unit,
+    onCameraOpened: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var error by remember { mutableStateOf<String?>(null) }
@@ -154,30 +165,47 @@ fun ScannerScreen(
     }
     // El controlador lo crea MainActivity (necesita reanudarlo tras un QR
     // malo); aquí solo se monta su SurfaceView y se arranca/para.
+    // La cámara solo se abre por acción del usuario (botón o marco):
+    // al conceder el permiso aquí, también se marca como abierta.
+    var cameraOpened by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasCameraPermission = granted
-        if (!granted) error = "Sin permiso de cámara no se puede leer el QR."
+        if (granted) {
+            cameraOpened = true
+            onCameraOpened()
+        } else {
+            error = "Sin permiso de cámara no se puede leer el QR."
+        }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { controller.release() }
-    }
-    LaunchedEffect(hasCameraPermission) {
+    fun openCamera() {
         if (hasCameraPermission) {
-            if (!controller.hasBackCamera()) {
-                error = "Este teléfono no tiene cámara trasera."
-            } else {
-                controller.start()
-            }
+            cameraOpened = true
+            onCameraOpened()
         } else {
             permissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
 
+    DisposableEffect(Unit) {
+        onDispose { controller.release() }
+    }
+    // Arranca el controlador solo cuando el usuario ya abrió la
+    // cámara, nunca al componer: sin cameraOpened no hay start().
+    LaunchedEffect(cameraOpened, hasCameraPermission) {
+        if (cameraOpened && hasCameraPermission) {
+            if (!controller.hasBackCamera()) {
+                error = "Este teléfono no tiene cámara trasera."
+            } else {
+                controller.start()
+            }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        if (hasCameraPermission) {
+        if (cameraOpened && hasCameraPermission) {
             AndroidView(
                 factory = { ctx ->
                     SurfaceView(ctx).also { controller.attach(it) }
@@ -185,7 +213,7 @@ fun ScannerScreen(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        // Marco del escáner.
+        // Marco del escáner: tocarlo también abre la cámara.
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
@@ -194,6 +222,7 @@ fun ScannerScreen(
                 modifier = Modifier
                     .size(260.dp)
                     .border(3.dp, Color.White, RoundedCornerShape(16.dp))
+                    .clickable { if (!cameraOpened) openCamera() }
             )
         }
         Column(
@@ -217,6 +246,15 @@ fun ScannerScreen(
                 Text(text = error!!, color = Color(0xFFFFCDD2), fontSize = 15.sp, textAlign = TextAlign.Center)
             }
         }
+        if (!cameraOpened) {
+            Button(
+                onClick = { openCamera() },
+                colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp)
+            ) {
+                Text(text = "Abrir cámara para escanear", color = Color.White, fontSize = 16.sp)
+            }
+        }
         if (linking) {
             Column(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp),
@@ -237,23 +275,46 @@ fun ScannerScreen(
  * escáner o a la lista. Si el usuario niega, la app sigue (onDone se
  * llama igual) y se le vuelve a pedir el permiso cuando toque usarlo
  * (cámara en el escáner, notificaciones al vincular).
+ *
+ * Orden (v2.4.3, defecto 2): DE UNO EN UNO, primero NOTIFICACIONES
+ * (Android 13+) y después CÁMARA, según AppPermissions
+ * .permissionRequestOrder(). Antes se pedían los dos juntos de una
+ * vez y al permitir la cámara el escáner arrancaba solo sin dar
+ * chance a las notificaciones. Si se niega uno, se sigue con el
+ * siguiente sin crashear y sin abrir la cámara; al final se entra
+ * a la app igual que antes.
  */
 @Composable
 fun PermissionsGateScreen(onDone: (Set<String>) -> Unit) {
-    val required = remember { AppPermissions.requiredPermissions() }
-    var asked by remember { mutableStateOf(false) }
+    val order = remember { AppPermissions.permissionRequestOrder() }
+    // -1 = aún no empezado; 0..size-1 = permiso que toca pedir;
+    // size = secuencia terminada (entrar a la app).
+    var index by remember { mutableStateOf(-1) }
+    var started by remember { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
+    var granted by remember { mutableStateOf(emptySet<String>()) }
     val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        val granted = result.filterValues { it }.keys
-        if (granted.size < required.size) denied = true
-        onDone(granted)
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        val permission = order.getOrNull(index)
+        if (permission != null) {
+            if (isGranted) granted = granted + permission else denied = true
+        }
+        index = index + 1
+    }
+    // Pide el siguiente permiso cuando toca; al acabarse la lista,
+    // entra a la app con los concedidos.
+    LaunchedEffect(index) {
+        if (index in order.indices) {
+            launcher.launch(order[index])
+        } else if (index == order.size && started) {
+            onDone(granted)
+        }
     }
     LaunchedEffect(Unit) {
-        if (!asked) {
-            asked = true
-            launcher.launch(required.toTypedArray())
+        if (!started) {
+            started = true
+            index = 0
         }
     }
     Column(
@@ -279,21 +340,23 @@ fun PermissionsGateScreen(onDone: (Set<String>) -> Unit) {
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            WaCameraIcon(CrmColors.TextPrimary, iconSize = 20.dp)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(text = AppPermissions.CAMERA_LINE, fontSize = 15.sp, color = CrmColors.TextPrimary)
-        }
-        Spacer(modifier = Modifier.height(8.dp))
+        // Notificaciones primero, cámara después: mismo orden en
+        // que se piden (v2.4.3).
         Row(verticalAlignment = Alignment.CenterVertically) {
             WaBellIcon(CrmColors.TextPrimary, iconSize = 20.dp)
             Spacer(modifier = Modifier.width(8.dp))
             Text(text = AppPermissions.NOTIFICATIONS_LINE, fontSize = 15.sp, color = CrmColors.TextPrimary)
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            WaCameraIcon(CrmColors.TextPrimary, iconSize = 20.dp)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = AppPermissions.CAMERA_LINE, fontSize = 15.sp, color = CrmColors.TextPrimary)
+        }
         if (denied) {
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Algún permiso quedó negado: la app sigue funcionando, pero sin cámara no podrás escanear el QR y sin notificaciones no te avisará de clientes nuevos.",
+                text = "Algún permiso quedó negado: la app sigue funcionando, pero sin notificaciones no te avisará de clientes nuevos y sin cámara no podrás escanear el QR.",
                 fontSize = 14.sp,
                 color = CrmColors.ErrorRed,
                 textAlign = TextAlign.Center
@@ -301,13 +364,24 @@ fun PermissionsGateScreen(onDone: (Set<String>) -> Unit) {
         }
         Spacer(modifier = Modifier.height(24.dp))
         Button(
-            onClick = { launcher.launch(required.toTypedArray()) },
+            onClick = {
+                // Vuelve a pedir el permiso que toque (el actual de
+                // la secuencia); si aún no empezó, arranca la
+                // secuencia. Si ya terminó, la app ya entró y esta
+                // puerta ya no está.
+                if (!started) {
+                    started = true
+                    index = 0
+                } else if (index in order.indices) {
+                    launcher.launch(order[index])
+                }
+            },
             colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
         ) {
             Text(text = "Permitir", color = Color.White, fontSize = 16.sp)
         }
         Spacer(modifier = Modifier.height(12.dp))
-        TextButton(onClick = { onDone(emptySet()) }) {
+        TextButton(onClick = { onDone(granted) }) {
             Text(text = "Continuar sin permisos", color = CrmColors.BrandGreen, fontSize = 15.sp)
         }
     }
@@ -337,17 +411,38 @@ fun ChatListScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(text = "WhatsApp CRM", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                },
-                colors = TopAppBarDefaults.smallTopAppBarColors(containerColor = CrmColors.HeaderGreen)
-            )
+            // Cabecera compacta propia (v2.4.3, defecto 3): 48 dp
+            // de alto en vez de los 64 dp del TopAppBar. Mismo
+            // color (HeaderGreen) y mismo título "WhatsApp CRM" en
+            // blanco, sin cortar el texto (una sola línea). Solo la
+            // lista de chats: SectionTopBar y la cabecera del chat
+            // siguen con su TopAppBar de siempre.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(CHAT_LIST_HEADER_HEIGHT_DP.dp)
+                    .background(CrmColors.HeaderGreen),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = "WhatsApp CRM",
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 16.dp)
+                )
+            }
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             // Buscador nativo (v2.1.0): filtra por nombre, teléfono o
             // último mensaje, en vivo al escribir, como en WhatsApp real.
+            // Compacto (v2.4.3, defecto 3): 40 dp de alto (como en
+            // WhatsApp real, 36-40 dp) con 4 dp arriba y abajo, en
+            // vez de ~56 dp con 8 dp. Texto e iconos sin cortar, en
+            // una sola línea. Cabecera + buscador: 48 + 48 = 96 dp,
+            // antes ~136 dp.
             TextField(
                 value = query,
                 onValueChange = { query = it },
@@ -372,7 +467,8 @@ fun ChatListScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .height(CHAT_LIST_SEARCH_HEIGHT_DP.dp)
+                    .padding(horizontal = 12.dp, vertical = CHAT_LIST_SEARCH_VERTICAL_PADDING_DP.dp)
             )
             // v2.2.0: la lista YA NO pinta el error de conexión en rojo
             // (captura de Hugo: "Sin conexión con el servidor: Unable to
@@ -424,8 +520,10 @@ fun ChatListScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    // Espacio al final (v2.4.2): el último chat puede
-                    // subirse por encima de la píldora flotante y no
+                    // Espacio al final (v2.4.3): 96 dp enteros, porque
+                    // la píldora ya es un overlay y ningún Scaffold
+                    // reserva hueco abajo. El último chat puede
+                    // subirse 16 dp por encima de la píldora y no
                     // queda tapado por ella.
                     contentPadding = PaddingValues(bottom = FLOATING_BAR_LIST_BOTTOM_PADDING_DP.dp)
                 ) {
@@ -2092,22 +2190,27 @@ private fun SectionCard(
  * FAB clásico estilo WhatsApp: círculo verde (#00A884, BrandGreen),
  * "+" vectorial blanco (WaPlusIcon, v2.4.0), fijo en la esquina
  * inferior derecha del Scaffold de la sección. El Scaffold de cada
- * sección vive dentro del Box del Scaffold principal (que ya reserva
- * el hueco de la barra inferior con su padding), así que el FAB queda
- * POR ENCIMA de la lista y NUNCA tapa la barra inferior. Las listas
- * llevan BotSections.FAB_BOTTOM_PADDING_DP de espacio al final para
- * que el último ítem pueda subirse por encima del FAB y no quede
- * detrás. Chats y Configuración NO lo tienen: ahí no se crea nada.
+ * sección vive a pantalla completa (la píldora ya es un overlay en
+ * v2.4.3 y el Scaffold principal ya no reserva hueco abajo), así
+ * que el FAB se ELEVA 80 dp (FLOATING_BAR_FAB_LIFT_DP, la huella de
+ * la píldora) sobre el inset de 16 dp del Scaffold: su base queda a
+ * 96 dp del borde inferior, 16 dp POR ENCIMA de la parte superior
+ * de la píldora, sin chocar con ella. Las listas llevan
+ * BotSections.FAB_BOTTOM_PADDING_DP (96 dp) de espacio al final
+ * para que el último ítem pueda subirse por encima del FAB y no
+ * quede detrás. Chats y Configuración NO lo tienen: ahí no se crea nada.
  */
 @Composable
 private fun SectionFab(onClick: () -> Unit) {
-    FloatingActionButton(
-        onClick = onClick,
-        shape = CircleShape,
-        containerColor = CrmColors.BrandGreen,
-        contentColor = Color.White
-    ) {
-        WaPlusIcon(Color.White, iconSize = 28.dp)
+    Box(modifier = Modifier.padding(bottom = FLOATING_BAR_FAB_LIFT_DP.dp)) {
+        FloatingActionButton(
+            onClick = onClick,
+            shape = CircleShape,
+            containerColor = CrmColors.BrandGreen,
+            contentColor = Color.White
+        ) {
+            WaPlusIcon(Color.White, iconSize = 28.dp)
+        }
     }
 }
 
@@ -2929,9 +3032,11 @@ fun ConfigScreen(
     Scaffold(topBar = { SectionTopBar("Configuración", onRefresh) }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
-            // Espacio al final (v2.4.2): el último elemento puede
-            // subirse por encima de la píldora flotante y no queda
-            // tapado por ella (Configuración no tiene FAB).
+            // Espacio al final (v2.4.3): 96 dp enteros, porque la
+            // píldora ya es un overlay y ningún Scaffold reserva
+            // hueco abajo. El último elemento puede subirse 16 dp
+            // por encima de la píldora y no queda tapado por ella
+            // (Configuración no tiene FAB).
             contentPadding = PaddingValues(top = 8.dp, bottom = FLOATING_BAR_LIST_BOTTOM_PADDING_DP.dp)
         ) {
             item {
@@ -3101,9 +3206,16 @@ fun PlaceholderScreen(section: Section) {
  * separada de los lados (16 dp) y del borde inferior (16 dp), con
  * sombra de 8 dp: alto 64 dp, esquina 32 dp (= alto / 2, píldora
  * perfecta), fondo oscuro (FloatingBarBackground) en los dos temas,
- * borde de 1 dp. El Scaffold reserva abajo 64 + 16 = 80 dp, así que
- * el contenido no queda detrás de ella (las listas además llevan su
- * espacio al final, ver FLOATING_BAR_LIST_BOTTOM_PADDING_DP).
+ * borde de 1 dp.
+ *
+ * OVERLAY DE VERDAD (v2.4.3, defecto 1): MainActivity ya NO la pone
+ * en el bottomBar del Scaffold principal (eso le reservaba un hueco
+ * y el contenido se cortaba contra la píldora). La pone en un Box a
+ * pantalla completa con `Modifier.align(Alignment.BottomCenter)`
+ * (parámetro `modifier`), POR ENCIMA del contenido. Las listas
+ * reservan 96 dp al final (FLOATING_BAR_CONTENT_CLEARANCE_DP: 80 dp
+ * de huella + 16 dp de aire) para que el último elemento suba por
+ * encima de ella y se lea entero.
  *
  * SIN TEXTO (aclaración de Hugo: "QUÍTALE EL TEXTO, que queden solo
  * los iconos", como en Instagram, que no trae etiquetas): solo los
@@ -3122,9 +3234,13 @@ fun PlaceholderScreen(section: Section) {
  * (ver MainActivity: AppScreen.Chat no usa CrmBottomBar).
  */
 @Composable
-fun CrmBottomBar(current: Section, onSelect: (Section) -> Unit) {
+fun CrmBottomBar(
+    current: Section,
+    onSelect: (Section) -> Unit,
+    modifier: Modifier = Modifier
+) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(Color.Transparent)
             .padding(

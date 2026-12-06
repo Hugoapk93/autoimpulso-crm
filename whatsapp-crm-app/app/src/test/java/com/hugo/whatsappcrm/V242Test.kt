@@ -24,12 +24,20 @@ import org.junit.Test
  *     descripción de accesibilidad (contentDescription), no visible.
  *  3. El contenido no queda tapado: la píldora ocupa 80 dp desde el
  *     borde inferior y el último elemento puede subir hasta 96 dp;
- *     las listas llevan su espacio al final (16 dp en Chats y
- *     Configuración, 88 dp en Flujo/Preguntas/Agenda por el FAB).
+ *     las listas llevan su espacio al final (96 dp en las 5
+ *     pantallas: Chats y Configuración con
+ *     FLOATING_BAR_LIST_BOTTOM_PADDING_DP, Flujo/Preguntas/Agenda
+ *     con FAB_BOTTOM_PADDING_DP, subido de 88 a 96 en v2.4.3).
  *  4. El FAB "+" no choca con la píldora: queda 16 dp por encima
  *     de ella (96 dp del borde inferior).
  *  5. Dentro del chat abierto NO hay píldora: el chat es su propio
  *     Scaffold con la barra de texto abajo, como en WhatsApp.
+ *
+ * Actualizado en v2.4.3: la píldora ya es un OVERLAY de verdad
+ * (MainActivity ya no usa bottomBar) y el Scaffold principal ya no
+ * reserva los 80 dp de la huella, así que las listas deben reservar
+ * los 96 dp enteros: 16 dp ya NO bastan en Chats/Configuración ni
+ * 88 dp en Flujo/Preguntas/Agenda.
  *
  * Lo que NO se comprueba aquí (queda en vivo, con la APK de
  * Actions): que la píldora se vea flotando al ojo como la de
@@ -116,15 +124,23 @@ class V242Test {
     // ------------------------------------------- 3. contenido sin tapar
     @Test
     fun `el contenido puede subir por encima de la pildora`() {
-        assertTrue("16 dp bastan en Chats y Configuración", floatingBarListClearsPill(FLOATING_BAR_LIST_BOTTOM_PADDING_DP))
-        assertTrue("88 dp bastan en Flujo/Preguntas/Agenda", floatingBarListClearsPill(BotSections.FAB_BOTTOM_PADDING_DP.toFloat()))
+        // v2.4.3: la píldora es un overlay y el Scaffold ya no
+        // reserva nada, así que cada lista debe reservar los 96 dp
+        // enteros. 16 dp (lo que bastaba en v2.4.2) y 88 dp ya NO
+        // bastan; 0 dp tampoco.
+        assertEquals(96f, FLOATING_BAR_LIST_BOTTOM_PADDING_DP, 0.01f)
+        assertEquals(96, BotSections.FAB_BOTTOM_PADDING_DP)
+        assertTrue("96 dp bastan en Chats y Configuración", floatingBarListClearsPill(FLOATING_BAR_LIST_BOTTOM_PADDING_DP))
+        assertTrue("96 dp bastan en Flujo/Preguntas/Agenda", floatingBarListClearsPill(BotSections.FAB_BOTTOM_PADDING_DP.toFloat()))
+        assertFalse("16 dp ya no bastan (v2.4.2)", floatingBarListClearsPill(16f))
+        assertFalse("88 dp ya no bastan (v2.4.2)", floatingBarListClearsPill(88f))
         assertFalse("0 dp no bastaría", floatingBarListClearsPill(0f))
         val src = mainSrc("AppScreens.kt")
         val chats = src.substringAfter("fun ChatListScreen").substringBefore("fun ChatRow")
         assertTrue("Chats reserva espacio al final", chats.contains("contentPadding = PaddingValues(bottom = FLOATING_BAR_LIST_BOTTOM_PADDING_DP.dp)"))
         val config = src.substringAfter("fun ConfigScreen")
         assertTrue("Configuración reserva espacio al final", config.contains("bottom = FLOATING_BAR_LIST_BOTTOM_PADDING_DP.dp"))
-        assertTrue("Flujo reserva 88 dp por el FAB", src.contains("bottom = BotSections.FAB_BOTTOM_PADDING_DP.dp"))
+        assertTrue("Flujo reserva 96 dp por el FAB", src.contains("bottom = BotSections.FAB_BOTTOM_PADDING_DP.dp"))
     }
 
     // ------------------------------------------------- 4. el FAB no choca
@@ -136,6 +152,13 @@ class V242Test {
             "el FAB queda por encima de la parte superior de la píldora",
             floatingBarFabBottomFromBottomDp() > floatingBarTopFromBottomDp()
         )
+        // v2.4.3: la elevación es la huella de la píldora (80 dp)
+        // sobre el inset de 16 dp del Scaffold de la sección.
+        assertEquals(80f, FLOATING_BAR_FAB_LIFT_DP, 0.01f)
+        assertEquals(FLOATING_BAR_FOOTPRINT_DP, FLOATING_BAR_FAB_LIFT_DP, 0.01f)
+        assertEquals(16f, SECTION_FAB_SCAFFOLD_INSET_DP, 0.01f)
+        val fab = mainSrc("AppScreens.kt").substringAfter("private fun SectionFab").substringBefore("private fun SectionTopBar")
+        assertTrue("SectionFab se eleva sobre la píldora", fab.contains("Modifier.padding(bottom = FLOATING_BAR_FAB_LIFT_DP.dp)"))
     }
 
     // -------------------------------------------------- 5. sin píldora en el chat

@@ -8,13 +8,13 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import kotlin.concurrent.thread
 
@@ -77,6 +77,12 @@ class MainActivity : ComponentActivity() {
     /** Deep link del chat que pidió una notificación FCM (teléfono). */
     private var fcmPhone: String? = null
 
+    /** La cámara del escáner solo se abre si el usuario la abrió
+     * (botón o marco) en esta sesión (v2.4.3, defecto 2): onResume
+     * solo la reanuda si esta bandera está puesta, nunca sola al
+     * arrancar. Se apaga cada vez que se entra al escáner. */
+    private var scannerOpenedByUser = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = SecureStore(this)
@@ -117,6 +123,7 @@ class MainActivity : ComponentActivity() {
             requestNotificationPermissionIfNeeded()
             registerFcmTokenIfLinked()
         } else {
+            scannerOpenedByUser = false
             screen = AppScreen.Scanner(null)
         }
     }
@@ -141,7 +148,10 @@ class MainActivity : ComponentActivity() {
             val open = chatStore.openPhone
             if (open != null) socketClient?.emitJoinChat(open)
         } else if (screen is AppScreen.Scanner) {
-            scannerController.start()
+            // v2.4.3 (defecto 2): la cámara solo se reanuda si el
+            // usuario ya la abrió en esta sesión; nunca sola al
+            // arrancar o al volver a primer plano.
+            if (scannerOpenedByUser) scannerController.start()
         }
     }
 
@@ -169,61 +179,74 @@ class MainActivity : ComponentActivity() {
                 controller = scannerController,
                 message = s.message,
                 linking = linking,
-                onQrRead = { text -> onQrRead(text) }
+                onQrRead = { text -> onQrRead(text) },
+                // v2.4.3 (defecto 2): avisa cuando el usuario abre
+                // la cámara, para que onResume solo la reanude si
+                // ya se abrió en esta sesión.
+                onCameraOpened = { scannerOpenedByUser = true }
             )
-            is AppScreen.Main -> Scaffold(
-                bottomBar = {
-                    CrmBottomBar(current = s.section) { section ->
+            is AppScreen.Main -> androidx.compose.foundation.layout.Box(
+                modifier = Modifier.fillMaxSize()
+            ) {
+                // v2.4.3 (defecto 1): la píldora ya NO va en el
+                // bottomBar del Scaffold (eso le reservaba un hueco
+                // y el contenido se cortaba contra ella). El
+                // contenido va a pantalla completa y la píldora es
+                // un OVERLAY de verdad: alineada abajo al centro,
+                // POR ENCIMA del contenido. Cada lista reserva 96 dp
+                // al final (FLOATING_BAR_CONTENT_CLEARANCE_DP) para
+                // que el último elemento suba por encima de ella y
+                // se lea entero. Dentro del chat no hay píldora
+                // (sigue así: AppScreen.Chat no usa CrmBottomBar).
+                when (s.section) {
+                    Section.CHATS -> ChatListScreen(
+                        store = chatStore,
+                        onOpenChat = { chat -> openChat(chat.phone) }
+                    )
+                    Section.FLUJO -> FlowScreen(
+                        sections = sectionsStore,
+                        onRefresh = { loadSection(Section.FLUJO) },
+                        onSaveStep = { step, msg, next, opts -> saveFlowStep(step, msg, next, opts) },
+                        onDeleteStep = { step -> deleteFlowStep(step) },
+                        onCreateStep = { id, type, msg -> createFlowStep(id, type, msg) },
+                        flowViewMode = flowViewMode,
+                        onFlowViewModeChange = { mode ->
+                            store.saveFlowViewMode(mode)
+                            flowViewMode = mode
+                        }
+                    )
+                    Section.PREGUNTAS -> FaqScreen(
+                        sections = sectionsStore,
+                        onRefresh = { loadSection(Section.PREGUNTAS) },
+                        onSaveRule = { id, kw, ans -> saveKeyword(id, kw, ans) },
+                        onDeleteRule = { rule -> deleteKeyword(rule) }
+                    )
+                    Section.AGENDA -> AgendaScreen(
+                        sections = sectionsStore,
+                        onRefresh = { loadSection(Section.AGENDA) },
+                        onBook = { date, time, phone, name, note -> bookAppointment(date, time, phone, name, note) },
+                        onDelete = { appt -> deleteAppointment(appt) },
+                        onReschedule = { appt, date, time -> rescheduleAppointment(appt, date, time) }
+                    )
+                    Section.CONFIG -> ConfigScreen(
+                        sections = sectionsStore,
+                        botConnected = chatStore.botConnected,
+                        lastConnError = lastConnError,
+                        onRefresh = { loadSection(Section.CONFIG) },
+                        onSaveSettings = { tz, biz, adv, addr, active -> saveSettings(tz, biz, adv, addr, active) },
+                        onRestartTunnel = { restartTunnel() },
+                        onUnlink = { unlinkMobile() }
+                    )
+                    Section.CONTACTOS -> PlaceholderScreen(section = s.section)
+                }
+                CrmBottomBar(
+                    current = s.section,
+                    onSelect = { section ->
                         screen = AppScreen.Main(section)
                         loadSection(section)
-                    }
-                }
-            ) { padding ->
-                androidx.compose.foundation.layout.Box(
-                    modifier = Modifier.padding(padding)
-                ) {
-                    when (s.section) {
-                        Section.CHATS -> ChatListScreen(
-                            store = chatStore,
-                            onOpenChat = { chat -> openChat(chat.phone) }
-                        )
-                        Section.FLUJO -> FlowScreen(
-                            sections = sectionsStore,
-                            onRefresh = { loadSection(Section.FLUJO) },
-                            onSaveStep = { step, msg, next, opts -> saveFlowStep(step, msg, next, opts) },
-                            onDeleteStep = { step -> deleteFlowStep(step) },
-                            onCreateStep = { id, type, msg -> createFlowStep(id, type, msg) },
-                            flowViewMode = flowViewMode,
-                            onFlowViewModeChange = { mode ->
-                                store.saveFlowViewMode(mode)
-                                flowViewMode = mode
-                            }
-                        )
-                        Section.PREGUNTAS -> FaqScreen(
-                            sections = sectionsStore,
-                            onRefresh = { loadSection(Section.PREGUNTAS) },
-                            onSaveRule = { id, kw, ans -> saveKeyword(id, kw, ans) },
-                            onDeleteRule = { rule -> deleteKeyword(rule) }
-                        )
-                        Section.AGENDA -> AgendaScreen(
-                            sections = sectionsStore,
-                            onRefresh = { loadSection(Section.AGENDA) },
-                            onBook = { date, time, phone, name, note -> bookAppointment(date, time, phone, name, note) },
-                            onDelete = { appt -> deleteAppointment(appt) },
-                            onReschedule = { appt, date, time -> rescheduleAppointment(appt, date, time) }
-                        )
-                        Section.CONFIG -> ConfigScreen(
-                            sections = sectionsStore,
-                            botConnected = chatStore.botConnected,
-                            lastConnError = lastConnError,
-                            onRefresh = { loadSection(Section.CONFIG) },
-                            onSaveSettings = { tz, biz, adv, addr, active -> saveSettings(tz, biz, adv, addr, active) },
-                            onRestartTunnel = { restartTunnel() },
-                            onUnlink = { unlinkMobile() }
-                        )
-                        Section.CONTACTOS -> PlaceholderScreen(section = s.section)
-                    }
-                }
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
             is AppScreen.Chat -> {
                 val link = store.loadLink()
@@ -308,6 +331,7 @@ class MainActivity : ComponentActivity() {
         socketClient = null
         chatStore.closeChat()
         runOnUiThread {
+            scannerOpenedByUser = false
             screen = AppScreen.Scanner(reason)
         }
     }
@@ -319,6 +343,7 @@ class MainActivity : ComponentActivity() {
         store.clear()
         chatStore.closeChat()
         runOnUiThread {
+            scannerOpenedByUser = false
             screen = AppScreen.Scanner(getString(R.string.relink_needed))
         }
     }

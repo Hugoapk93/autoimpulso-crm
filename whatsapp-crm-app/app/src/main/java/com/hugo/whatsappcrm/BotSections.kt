@@ -116,11 +116,17 @@ data class MobileStatus(
 object BotSections {
 
     /**
-     * FAB "+" (v2.2.2): espacio libre al final de las listas de Flujo,
-     * Preguntas y Agenda para que el botón flotante no tape el último
-     * ítem. FAB de 56 dp + 16 dp de margen + 16 dp de respiro = 88 dp.
+     * FAB "+" (v2.2.2, subido a 96 dp en v2.4.3): espacio libre al
+     * final de las listas de Flujo, Preguntas y Agenda para que el
+     * botón flotante no tape el último ítem. 96 dp = despeje de la
+     * píldora (FLOATING_BAR_CONTENT_CLEARANCE_DP): el último ítem
+     * sube 16 dp por encima de la píldora y su borde inferior queda
+     * a la altura de la base del FAB (96 dp del borde), sin quedar
+     * detrás de él. Antes eran 88 dp (FAB 56 + margen 16 + respiro
+     * 16), que bastaban cuando el Scaffold principal reservaba los
+     * 80 dp de la huella; con la píldora como overlay ya no.
      */
-    const val FAB_BOTTOM_PADDING_DP = 88
+    const val FAB_BOTTOM_PADDING_DP = 96
 
     /**
      * Validación del formulario de crear paso (v2.2.2): el servidor

@@ -617,12 +617,12 @@ class V230Test {
     }
 
     @Test
-    fun `la version es 2_4_2 versionCode 13 y el artefacto es whatsapp-crm-2_4_2`() {
+    fun `la version es 2_4_3 versionCode 14 y el artefacto es whatsapp-crm-2_4_3`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 13"))
-        assertTrue(gradle.contains("versionName '2.4.2'"))
+        assertTrue(gradle.contains("versionCode 14"))
+        assertTrue(gradle.contains("versionName '2.4.3'"))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.2"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.2)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.3"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.3)"))
     }
 }

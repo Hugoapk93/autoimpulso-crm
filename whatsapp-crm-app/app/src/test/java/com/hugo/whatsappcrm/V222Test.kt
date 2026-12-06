@@ -75,8 +75,11 @@ class V222Test {
 
     @Test
     fun `las listas dejan espacio al final para que el FAB no tape el ultimo item`() {
-        // FAB de 56 dp + 16 dp de margen + 16 dp de respiro = 88 dp.
-        assertEquals(88, BotSections.FAB_BOTTOM_PADDING_DP)
+        // v2.4.3: 96 dp = despeje de la píldora (antes 88 dp: FAB 56
+        // + margen 16 + respiro 16, que bastaban cuando el Scaffold
+        // principal reservaba los 80 dp de la huella; con la píldora
+        // como overlay, la lista debe reservar los 96 dp enteros).
+        assertEquals(96, BotSections.FAB_BOTTOM_PADDING_DP)
         val src = mainSrc("AppScreens.kt")
         val flow = screenBlock(src, "fun FlowScreen", "fun FlowStepEditor")
         val faq = screenBlock(src, "fun FaqScreen", "fun FaqRuleEditor")
