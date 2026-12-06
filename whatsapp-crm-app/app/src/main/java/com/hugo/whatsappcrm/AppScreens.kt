@@ -26,15 +26,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,10 +67,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -74,8 +81,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -410,7 +422,13 @@ fun ChatListScreen(
                     )
                 }
             } else {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    // Espacio al final (v2.4.2): el último chat puede
+                    // subirse por encima de la píldora flotante y no
+                    // queda tapado por ella.
+                    contentPadding = PaddingValues(bottom = FLOATING_BAR_LIST_BOTTOM_PADDING_DP.dp)
+                ) {
                     items(chats, key = { it.phone }) { chat ->
                         ChatRow(chat = chat, unread = store.displayUnread(chat), onClick = { onOpenChat(chat) })
                         Divider(color = CrmColors.Divider)
@@ -452,14 +470,33 @@ fun ChatRow(chat: ChatUser, unread: Int, onClick: () -> Unit) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val prefix = if (!chat.botEnabled) "Pausado · " else ""
-                Text(
-                    text = prefix + chat.lastMessage,
-                    fontSize = 15.sp,
-                    color = CrmColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                // Vista previa de un sticker (v2.4.1): el último
+                // mensaje de un sticker es solo la etiqueta
+                // sintética del bot (U+1F47E + " Sticker" o
+                // "Sticker", ver Models.isStickerPreview): NO se
+                // pinta como texto. Se pinta el icono de sticker,
+                // sin ninguna palabra, como en WhatsApp real.
+                if (Models.isStickerPreview(chat.lastMessage)) {
+                    if (prefix.isNotEmpty()) {
+                        Text(
+                            text = prefix,
+                            fontSize = 15.sp,
+                            color = CrmColors.TextSecondary,
+                            maxLines = 1
+                        )
+                    }
+                    WaStickerIcon(CrmColors.TextSecondary, iconSize = 20.dp)
+                    Spacer(modifier = Modifier.weight(1f))
+                } else {
+                    Text(
+                        text = prefix + chat.lastMessage,
+                        fontSize = 15.sp,
+                        color = CrmColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 if (unread > 0) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(
@@ -482,7 +519,9 @@ fun ChatRow(chat: ChatUser, unread: Int, onClick: () -> Unit) {
 }
 
 // ------------------------------------------------------------------- chat
-@OptIn(ExperimentalMaterial3Api::class)
+// ExperimentalComposeUiApi (v2.4.1): LocalSoftwareKeyboardController
+// para esconder el teclado al abrir el selector de emojis.
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun ChatScreen(
     store: ChatStore,
@@ -522,10 +561,16 @@ fun ChatScreen(
     val name = chat?.displayName ?: phone
     val botEnabled = chat?.botEnabled ?: true
     val messages = store.openMessages
-    var draft by remember { mutableStateOf("") }
-    // Enfoque de la caja de texto (v2.4.0): el botón de emoji de la
-    // píldora enfoca la caja y abre el teclado del sistema, que trae
-    // su propio botón de emojis; la app no tiene selector propio.
+    // El borrador es TextFieldValue (v2.4.1) y no String: el selector
+    // de emojis inserta el emoji donde esté el cursor, y para eso
+    // hace falta la selección, no solo el texto.
+    var draft by remember { mutableStateOf(TextFieldValue("")) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    // Selector de emojis (v2.4.1): panel propio dentro de la app;
+    // la carita lo abre/cierra (ver la barra de texto).
+    var showEmojiPicker by remember { mutableStateOf(false) }
+    // Enfoque de la caja de texto: al cerrar el selector con la
+    // carita se vuelve a enfocar la caja y sale el teclado.
     val inputFocus = remember { FocusRequester() }
     // Visor interno de imágenes (v2.1.0): la foto se abre dentro de
     // la app, nunca en el navegador externo.
@@ -649,7 +694,7 @@ fun ChatScreen(
         }
         // El pie inicial es lo escrito en la caja (panel: captionEl
         // = inputEl.value en showMediaPreviewModal).
-        mediaCaption = draft
+        mediaCaption = draft.text
         mediaPreviewBitmap = if (ChatMedia.mediaTypeFor(picked.mimeType) == "image") {
             MediaPicker.decodeBitmap(picked.bytes)
         } else {
@@ -700,6 +745,7 @@ fun ChatScreen(
 
     BackHandler {
         when {
+            showEmojiPicker -> showEmojiPicker = false
             viewerMsg != null -> viewerMsg = null
             mediaPreview != null -> {
                 mediaPreview = null
@@ -756,19 +802,12 @@ fun ChatScreen(
                 // servidor confirma; mientras cambia se desactiva).
                 // Sin texto junto al switch: el estado se lee en el
                 // subtítulo "Bot activado / Bot pausado" de la cabecera.
-                // "Mover" (v2.3.0): abre la lista de pasos en orden
-                // lineal para mover al cliente (el cajón de flujo del
-                // panel). Va ANTES del switch para no taparlo.
+                // "Mover" (v2.3.0) ya NO va aquí: en la v2.4.1 es el
+                // rayo DENTRO de la píldora de texto (ver la barra),
+                // que abre el mismo diálogo de siempre. En la
+                // captura de Hugo el "Mover" de la cabecera ocupaba
+                // mucho junto al switch.
                 actions = {
-                    if (onExecuteStep != null) {
-                        Text(
-                            text = "Mover",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(end = 4.dp).clickable { showMoveDialog = true }
-                        )
-                    }
                     if (onToggleBot != null) {
                         Switch(
                             checked = botEnabled,
@@ -911,14 +950,24 @@ fun ChatScreen(
                         }
                     }
                 } else {
-                    // Barra de texto estilo WhatsApp real (v2.4.0): la
-                    // píldora lleva DENTRO los iconos (cara, clip,
-                    // cámara) y el botón redondo de micrófono/enviar
-                    // va FUERA, como en la captura que mandó Hugo.
-                    // La cara enfoca la caja y abre el teclado del
-                    // sistema (que trae su propio botón de emojis).
-                    // La cámara abre el mismo selector de foto/video
-                    // que "Foto o video" del menú del clip.
+                    // Barra de texto estilo WhatsApp real (v2.4.1):
+                    // la píldora lleva DENTRO los iconos (cara, clip,
+                    // cámara y rayo) y el botón redondo de
+                    // micrófono/enviar va FUERA, como en la captura
+                    // de referencia que mandó Hugo.
+                    // La cara abre/cierra el selector de emojis de
+                    // la app (ya no solo enfoca la caja: en la
+                    // v2.4.0 al tocarla no pasaba nada útil). La
+                    // cámara abre el mismo selector de foto/video
+                    // que "Foto o video" del menú del clip. El rayo
+                    // ES "Mover": abre el mismo diálogo de mover al
+                    // cliente que abría el botón de la cabecera
+                    // (lista de pasos, confirmación, mismo endpoint
+                    // POST /api/crm/execute).
+                    // El placeholder es "Mensaje", como en WhatsApp
+                    // real: el anterior no cabía en la píldora a
+                    // 360 dp y se partía en dos líneas (ver
+                    // Models.messagePlaceholderFits).
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -934,19 +983,31 @@ fun ChatScreen(
                         ) {
                             WaSmileIcon(
                                 color = CrmColors.TextSecondary,
-                                modifier = Modifier.padding(8.dp).clickable { inputFocus.requestFocus() }
+                                modifier = Modifier.padding(8.dp).clickable {
+                                    if (showEmojiPicker) {
+                                        showEmojiPicker = false
+                                        inputFocus.requestFocus()
+                                        keyboardController?.show()
+                                    } else {
+                                        showEmojiPicker = true
+                                        keyboardController?.hide()
+                                    }
+                                }
                             )
                             TextField(
                                 value = draft,
                                 onValueChange = { draft = it },
-                                placeholder = { Text("Escribe un mensaje", color = CrmColors.TextSecondary) },
+                                placeholder = { Text("Mensaje", color = CrmColors.TextSecondary, maxLines = 1) },
                                 colors = TextFieldDefaults.textFieldColors(
                                     containerColor = Color.Transparent,
                                     focusedIndicatorColor = Color.Transparent,
                                     unfocusedIndicatorColor = Color.Transparent
                                 ),
                                 maxLines = 4,
-                                modifier = Modifier.weight(1f).focusRequester(inputFocus)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(inputFocus)
+                                    .onFocusChanged { if (it.isFocused) showEmojiPicker = false }
                             )
                             WaClipIcon(
                                 color = CrmColors.TextSecondary,
@@ -958,15 +1019,21 @@ fun ChatScreen(
                                     mediaPickerLauncher.launch(arrayOf("image/*", "video/*"))
                                 }
                             )
+                            if (onExecuteStep != null) {
+                                WaBoltIcon(
+                                    color = CrmColors.TextSecondary,
+                                    modifier = Modifier.padding(8.dp).clickable { showMoveDialog = true }
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = {
-                                if (draft.isBlank()) {
+                                if (draft.text.isBlank()) {
                                     startRecording()
                                 } else {
-                                    val text = draft.trim()
-                                    draft = ""
+                                    val text = draft.text.trim()
+                                    draft = TextFieldValue("")
                                     onSend(text)
                                 }
                             },
@@ -975,12 +1042,28 @@ fun ChatScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen),
                             modifier = Modifier.size(48.dp)
                         ) {
-                            if (draft.isBlank()) {
+                            if (draft.text.isBlank()) {
                                 WaMicIcon(Color.White)
                             } else {
                                 WaSendIcon(Color.White)
                             }
                         }
+                    }
+                    // Selector de emojis (v2.4.1): cuadrícula dentro
+                    // de la app, debajo de la píldora, en el lugar
+                    // del teclado. Al tocar un emoji se inserta en
+                    // el campo donde esté el cursor; no toca el
+                    // teclado normal ni el envío.
+                    if (showEmojiPicker) {
+                        EmojiPickerPanel(onEmoji = { emoji ->
+                            val ins = EmojiData.insert(
+                                draft.text,
+                                draft.selection.start,
+                                draft.selection.end,
+                                emoji
+                            )
+                            draft = TextFieldValue(ins.text, TextRange(ins.cursor))
+                        })
                     }
                 }
             }
@@ -1184,7 +1267,7 @@ fun ChatScreen(
                 Button(
                     onClick = {
                         onSendMedia?.invoke(preview, mediaCaption.trim())
-                        draft = ""
+                        draft = TextFieldValue("")
                         mediaPreview = null
                         mediaPreviewBitmap = null
                     },
@@ -1456,6 +1539,47 @@ private fun ClipMenuRow(
 }
 
 /**
+ * Selector de emojis (v2.4.1): cuadrícula de 8 columnas con los
+ * emojis de EmojiData, debajo de la píldora, en el lugar del
+ * teclado. Al tocar un emoji se inserta en el campo donde esté el
+ * cursor (lo hace ChatScreen con EmojiData.insert); el panel NO se
+ * cierra al insertar, para meter varios seguidos, y se cierra con
+ * la carita, con Atrás o al tocar el campo de texto. No usa el
+ * teclado de emojis del sistema: ese depende del teclado instalado
+ * y en la v2.4.0 la carita no abría nada útil. Sin librería nueva.
+ */
+@Composable
+fun EmojiPickerPanel(onEmoji: (String) -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(EmojiData.PANEL_HEIGHT_DP.dp)
+            .background(CrmColors.SearchBackground)
+    ) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(EmojiData.COLUMNS),
+            contentPadding = PaddingValues(8.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Por índice y no items(lista): el import de
+            // androidx.compose.foundation.lazy.items de este archivo
+            // hace que items(lista) resuelva a items(count: Int).
+            items(EmojiData.EMOJIS.size) { index ->
+                val emoji = EmojiData.EMOJIS[index]
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clickable { onEmoji(emoji) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = emoji, fontSize = 24.sp)
+                }
+            }
+        }
+    }
+}
+
+/**
  * Visor de imagen dentro de la app (v2.1.0): pantalla completa
  * negra, zoom con dos dedos (pellizco) y arrastre, botón de cierre
  * para cerrar y botón Atrás. Nunca abre el navegador externo.
@@ -1519,7 +1643,9 @@ fun MediaViewer(
                 .padding(top = 48.dp, end = 20.dp)
                 .clickable { onClose() }
         )
-        if (msg.safeText.isNotEmpty()) {
+        // Un sticker no lleva pie en el visor: su texto es solo la
+        // etiqueta sintética del bot, no un pie del cliente (v2.4.1).
+        if (msg.safeText.isNotEmpty() && !msg.isSticker) {
             Text(
                 text = msg.safeText,
                 color = Color.White,
@@ -1568,11 +1694,29 @@ fun MessageBubble(
     onViewImage: (ChatMessage) -> Unit
 ) {
     val fromMe = msg.fromMe
+    // Sticker (v2.4.1): NO va en burbuja (ver StickerBubble): la
+    // imagen sola, sin recorte, sin etiqueta y con la hora en una
+    // píldora oscura debajo.
+    if (msg.isSticker) {
+        StickerBubble(
+            msg = msg,
+            serverUrl = serverUrl,
+            deviceToken = deviceToken,
+            onViewImage = onViewImage
+        )
+        return
+    }
     // El color se lee aquí (contexto @Composable) porque dentro del
     // onDraw del Canvas de la cola ya no se puede leer CrmColors.
     val bubbleColor = if (fromMe) CrmColors.OutgoingBubble else CrmColors.IncomingBubble
+    // Reacción: solo si hay una de verdad y el mensaje no está
+    // borrado. Un campo nulo NO se pinta (el "null" de la captura
+    // era la reacción nula pintada como texto; ver Models.optStr).
+    // Se usa aquí arriba porque la píldora solapada necesita
+    // reservar hueco debajo de la fila.
+    val reaction = if (msg.deleted) null else msg.safeReaction
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = if (reaction != null) 12.dp else 2.dp),
         horizontalArrangement = if (fromMe) Arrangement.End else Arrangement.Start
     ) {
         Box {
@@ -1630,14 +1774,6 @@ fun MessageBubble(
                 if (msg.safeText.isNotEmpty()) {
                     Text(text = msg.safeText, color = CrmColors.TextPrimary, fontSize = 16.sp)
                 }
-                // Reacción: solo si hay una de verdad. Un campo nulo
-                // NO se pinta (el "null" de la captura era la reacción
-                // nula pintada como texto; ver Models.optStr).
-                val reaction = msg.safeReaction
-                if (reaction != null) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(text = reaction, fontSize = 13.sp, color = CrmColors.TextSecondary)
-                }
             }
             Row(
                 modifier = Modifier.align(Alignment.End),
@@ -1686,6 +1822,167 @@ fun MessageBubble(
                     bubbleColor
                 )
             }
+            // Reacción (v2.4.1): píldora pequeña con el emoji,
+            // pegada a la parte inferior de la burbuja (solapada,
+            // no como línea de texto aparte), con fondo propio y
+            // borde, como en WhatsApp real. En la captura de Hugo
+            // se veía como una línea de texto gris debajo del
+            // mensaje. Va en la esquina inferior del lado del
+            // remitente (derecha si es mía, izquierda si es ajena)
+            // y en los dos temas (fondo SearchBackground + borde
+            // Divider, distintos de la burbuja en claro y oscuro).
+            if (reaction != null) {
+                Box(
+                    modifier = Modifier
+                        .align(if (fromMe) Alignment.BottomEnd else Alignment.BottomStart)
+                        .offset(y = 10.dp)
+                        .background(CrmColors.SearchBackground, RoundedCornerShape(12.dp))
+                        .border(1.dp, CrmColors.Divider, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = reaction, fontSize = 14.sp)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Sticker (v2.4.1): como en WhatsApp real y en la captura de
+ * referencia que mandó Hugo — la imagen webp sola, SIN burbuja
+ * detrás (el fondo transparente del webp deja ver el fondo de
+ * garabatos del chat, no el color de una burbuja), SIN recorte
+ * (ContentScale.Fit, lado mayor 192 dp como en WhatsApp), SIN
+ * ninguna etiqueta de texto (el texto que guarda el bot, "Sticker",
+ * es solo su marca, no contenido) y con la hora en una píldora
+ * oscura pequeña DEBAJO de la imagen, con palomitas si es mío.
+ * Las fotos normales SÍ van dentro de burbuja (MessageBubble):
+ * solo el sticker va suelto. Si el sticker trae reacción, su
+ * píldora se solapa al pie de la imagen, como en la burbuja.
+ */
+@Composable
+fun StickerBubble(
+    msg: ChatMessage,
+    serverUrl: String,
+    deviceToken: String,
+    onViewImage: (ChatMessage) -> Unit
+) {
+    val fromMe = msg.fromMe
+    val reaction = if (msg.deleted) null else msg.safeReaction
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(
+            top = 2.dp,
+            bottom = if (reaction != null) 12.dp else 2.dp
+        ),
+        horizontalArrangement = if (fromMe) Arrangement.End else Arrangement.Start
+    ) {
+        Column(
+            horizontalAlignment = if (fromMe) Alignment.End else Alignment.Start
+        ) {
+            Box {
+                StickerImage(
+                    msg = msg,
+                    serverUrl = serverUrl,
+                    deviceToken = deviceToken,
+                    onViewImage = onViewImage
+                )
+                if (reaction != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(if (fromMe) Alignment.BottomEnd else Alignment.BottomStart)
+                            .offset(y = 10.dp)
+                            .background(CrmColors.SearchBackground, RoundedCornerShape(12.dp))
+                            .border(1.dp, CrmColors.Divider, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = reaction, fontSize = 14.sp)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(if (reaction != null) 14.dp else 4.dp))
+            // Hora en píldora oscura debajo del sticker (como en
+            // la captura de referencia: "12:08 p. m." debajo del
+            // gato, Bob Esponja y el perrito). El formato es el de
+            // la app (24 h, como la hora de las burbujas), no el de
+            // 12 h de la captura: toda la app usa 24 h.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = Models.formatBubbleTime(msg.timestamp),
+                    fontSize = 11.sp,
+                    color = Color.White
+                )
+                if (fromMe && !msg.deleted) {
+                    val ticks = Models.ticksFor(msg.status)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = ticks.icon,
+                        fontSize = 11.sp,
+                        color = if (ticks.blue) CrmColors.TicksBlue else Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Imagen de un sticker: se carga como MediaImage (mismo
+ * MediaLoader, misma caché) pero SIN burbuja ni recorte: como
+ * mucho 192 dp por lado (el tamaño del sticker en WhatsApp) y
+ * ContentScale.Fit, así el webp se ve entero, con su
+ * transparencia y su proporción. Al tocarla se abre el visor
+ * interno, como la foto. Mientras carga, un indicador sin fondo
+ * (un cuadro gris sería una burbuja); si falla, un texto gris
+ * con reintento al tocar.
+ */
+@Composable
+fun StickerImage(
+    msg: ChatMessage,
+    serverUrl: String,
+    deviceToken: String,
+    onViewImage: (ChatMessage) -> Unit
+) {
+    val absoluteUrl = remember(msg.safeMediaUrl, serverUrl) {
+        MediaLoader.resolveMediaUrl(serverUrl, msg.safeMediaUrl)
+    }
+    var bitmap by remember(absoluteUrl) { mutableStateOf(MediaLoader.cached(absoluteUrl ?: "")) }
+    var failed by remember(absoluteUrl) { mutableStateOf(false) }
+    var reloadTick by remember { mutableStateOf(0) }
+    LaunchedEffect(absoluteUrl, reloadTick) {
+        if (absoluteUrl == null || bitmap != null) return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) { MediaLoader.load(absoluteUrl, deviceToken) }
+        if (loaded != null) bitmap = loaded else failed = true
+    }
+    val loaded = bitmap
+    if (loaded != null) {
+        Image(
+            bitmap = loaded.asImageBitmap(),
+            contentDescription = "Sticker",
+            modifier = Modifier
+                .sizeIn(maxWidth = 192.dp, maxHeight = 192.dp)
+                .clickable { onViewImage(msg) },
+            contentScale = ContentScale.Fit
+        )
+    } else if (failed) {
+        Text(
+            text = "Sticker — no se pudo cargar, toca para reintentar",
+            color = CrmColors.TextSecondary,
+            fontSize = 14.sp,
+            modifier = Modifier.clickable { failed = false; reloadTick++ }
+        )
+    } else {
+        Box(
+            modifier = Modifier.size(120.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = CrmColors.TextSecondary)
         }
     }
 }
@@ -2632,7 +2929,10 @@ fun ConfigScreen(
     Scaffold(topBar = { SectionTopBar("Configuración", onRefresh) }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
-            contentPadding = PaddingValues(vertical = 8.dp)
+            // Espacio al final (v2.4.2): el último elemento puede
+            // subirse por encima de la píldora flotante y no queda
+            // tapado por ella (Configuración no tiene FAB).
+            contentPadding = PaddingValues(top = 8.dp, bottom = FLOATING_BAR_LIST_BOTTOM_PADDING_DP.dp)
         ) {
             item {
                 SectionStateLine(
@@ -2795,57 +3095,78 @@ fun PlaceholderScreen(section: Section) {
 
 // ------------------------------------------------------- barra de navegación
 /**
- * Barra inferior (v2.2.0): 5 botones, sin Contactos, con iconos
- * propios dibujados en Canvas (ver BottomBarIcons.kt): globo de
- * diálogo (Chats), tres nodos (Flujo), globo con ? (Preguntas),
- * calendario (Agenda) y engranaje (Configuración). En v2.1.0 eran
- * glifos genéricos de texto y Hugo reportó que se veían genéricos
- * y con la etiqueta "Configuraci..." cortada. En la v2.4.0 el resto
- * de la interfaz dejó también de usar emojis y glifos como iconos
- * (ver WaIcons.kt): toda la app usa vectores. Cada etiqueta va en
- * UNA sola línea (maxLines = 1, sin ajuste) a 11 sp: la más larga,
- * "Configuración" (13 letras, ~69 dp), cabe en los 72 dp que le
- * tocan a 360 dp de ancho; el estado activo se marca con la
- * píldora de fondo + icono verde + etiqueta en negrita.
+ * Barra inferior FLOTANTE (v2.4.2): una píldora redondeada estilo
+ * Instagram (la captura que mandó Hugo), NO una barra pegada al
+ * borde de abajo. La píldora flota por encima del contenido,
+ * separada de los lados (16 dp) y del borde inferior (16 dp), con
+ * sombra de 8 dp: alto 64 dp, esquina 32 dp (= alto / 2, píldora
+ * perfecta), fondo oscuro (FloatingBarBackground) en los dos temas,
+ * borde de 1 dp. El Scaffold reserva abajo 64 + 16 = 80 dp, así que
+ * el contenido no queda detrás de ella (las listas además llevan su
+ * espacio al final, ver FLOATING_BAR_LIST_BOTTOM_PADDING_DP).
+ *
+ * SIN TEXTO (aclaración de Hugo: "QUÍTALE EL TEXTO, que queden solo
+ * los iconos", como en Instagram, que no trae etiquetas): solo los
+ * 5 iconos vectoriales estilo WhatsApp/Instagram (ver
+ * BottomBarIcons.kt), a 28 dp, bien centrados en su hueco. El
+ * estado activo se marca de dos formas a la vez: icono RELLENO en
+ * verde de marca (#00A884) + píldora de fondo (SelectedIndicator)
+ * detrás; los inactivos van en contorno gris claro (TextSecondary).
+ * Cada botón lleva su nombre solo como descripción para el lector
+ * de pantalla (contentDescription), no visible.
+ *
+ * Las 5 secciones son las de siempre (Chats, Flujo, Preguntas,
+ * Agenda, Configuración; Contactos no está). La píldora va en las 5
+ * pantallas principales y NO dentro del chat abierto: el chat es su
+ * propio Scaffold con la barra de texto abajo, como en WhatsApp
+ * (ver MainActivity: AppScreen.Chat no usa CrmBottomBar).
  */
 @Composable
 fun CrmBottomBar(current: Section, onSelect: (Section) -> Unit) {
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(CrmColors.Surface)
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly
+            .background(Color.Transparent)
+            .padding(
+                start = FLOATING_BAR_SIDE_MARGIN_DP.dp,
+                end = FLOATING_BAR_SIDE_MARGIN_DP.dp,
+                bottom = FLOATING_BAR_BOTTOM_MARGIN_DP.dp
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        for (section in BOTTOM_SECTIONS) {
-            val selected = current == section
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { onSelect(section) }
-                    .padding(vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(FLOATING_BAR_HEIGHT_DP.dp)
+                .shadow(8.dp, RoundedCornerShape(FLOATING_BAR_CORNER_DP.dp))
+                .background(CrmColors.FloatingBarBackground, RoundedCornerShape(FLOATING_BAR_CORNER_DP.dp))
+                .border(1.dp, CrmColors.FloatingBarBorder, RoundedCornerShape(FLOATING_BAR_CORNER_DP.dp))
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for (section in BOTTOM_SECTIONS) {
+                val selected = current == section
                 Box(
                     modifier = Modifier
-                        .background(
-                            if (selected) CrmColors.SelectedIndicator else Color.Transparent,
-                            RoundedCornerShape(16.dp)
-                        )
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onSelect(section) }
+                        .semantics { contentDescription = section.title },
                     contentAlignment = Alignment.Center
                 ) {
-                    SectionIcon(section = section, selected = selected)
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                if (selected) CrmColors.SelectedIndicator else Color.Transparent,
+                                RoundedCornerShape(16.dp)
+                            )
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SectionIcon(section = section, selected = selected)
+                    }
                 }
-                Text(
-                    text = section.title,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (selected) CrmColors.BrandGreen else CrmColors.TextSecondary
-                )
             }
         }
     }

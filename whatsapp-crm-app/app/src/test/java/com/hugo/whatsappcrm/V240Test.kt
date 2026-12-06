@@ -157,7 +157,7 @@ class V240Test {
         assertTrue("clip dentro de la píldora", chat.contains("WaClipIcon"))
         assertTrue("cámara dentro de la píldora", chat.contains("WaCameraIcon"))
         assertTrue("la píldora es el fondo de entrada", chat.contains("CrmColors.InputBackground, RoundedCornerShape(24.dp)"))
-        assertTrue("la cara enfoca la caja", chat.contains("inputFocus.requestFocus()"))
+        assertTrue("la cara vuelve a enfocar la caja al cerrar el selector", chat.contains("inputFocus.requestFocus()"))
         assertTrue("la cámara abre foto/video", chat.contains("mediaPickerLauncher.launch(arrayOf(\"image/*\", \"video/*\"))"))
         assertTrue("micrófono si no hay texto", chat.contains("WaMicIcon(Color.White)"))
         assertTrue("enviar si hay texto", chat.contains("WaSendIcon(Color.White)"))
@@ -268,7 +268,15 @@ class V240Test {
     fun `Mover switch y filtros siguen intactos`() {
         val src = mainSrc("AppScreens.kt")
         val chat = src.substringAfter("fun ChatScreen").substringBefore("fun MediaViewer")
-        assertTrue("botón Mover", chat.contains("\"Mover\""))
+        // v2.4.1: "Mover" ya NO es botón de texto en la cabecera
+        // (ocupaba mucho junto al switch): es el rayo dentro de la
+        // píldora, que abre el mismo diálogo de siempre.
+        val header = chat.substringAfter("actions = {").substringBefore("colors = TopAppBarDefaults")
+        assertFalse("sin botón Mover en la cabecera", header.contains("\"Mover\""))
+        assertTrue("rayo dentro de la píldora", chat.contains("WaBoltIcon("))
+        assertTrue("el rayo abre el diálogo de mover", chat.contains("showMoveDialog = true"))
+        assertTrue("diálogo de mover", chat.contains("\"Mover al cliente\""))
+        assertTrue("confirmación de mover", chat.contains("confirmMoveStep"))
         assertTrue("switch de pausa", chat.contains("Switch("))
         assertTrue("subtítulo de estado", chat.contains("Bot activado"))
         assertTrue("chips del filtro", chat.contains("filterOpts"))
@@ -288,23 +296,29 @@ class V240Test {
     }
 
     @Test
-    fun `version 2_4_0 versionCode 11 y artefacto de Actions`() {
+    fun `version 2_4_2 versionCode 13 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 11"))
-        assertTrue(gradle.contains("versionName '2.4.0'"))
+        assertTrue(gradle.contains("versionCode 13"))
+        assertTrue(gradle.contains("versionName '2.4.2'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("whatsapp-crm-2.4.0"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.0)"))
+        assertTrue(workflow.contains("whatsapp-crm-2.4.2"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.2)"))
     }
 
     @Test
     fun `la barra inferior sigue con sus 5 secciones vectoriales`() {
+        // Actualizado en v2.4.2: la barra es una píldora flotante SIN
+        // texto (solo iconos). El verde del activo vive ahora en
+        // BottomBarIcons.kt (icono relleno en BrandGreen), no en la
+        // etiqueta, que ya no existe.
         val src = mainSrc("AppScreens.kt")
         val bar = src.substringAfter("fun CrmBottomBar")
         assertTrue("píldora del activo", bar.contains("CrmColors.SelectedIndicator"))
         assertTrue("icono vectorial", bar.contains("SectionIcon(section = section, selected = selected)"))
-        assertTrue("etiqueta verde si activo", bar.contains("if (selected) CrmColors.BrandGreen"))
+        assertFalse("sin etiquetas visibles en la píldora", bar.contains("text = section.title"))
+        assertTrue("el nombre solo va como descripción de accesibilidad", bar.contains("contentDescription = section.title"))
         val icons = mainSrc("BottomBarIcons.kt")
+        assertTrue("activo verde relleno", icons.contains("CrmColors.BrandGreen"))
         for (section in listOf("Section.CHATS", "Section.FLUJO", "Section.PREGUNTAS", "Section.AGENDA", "Section.CONFIG")) {
             assertTrue("falta $section", icons.contains(section))
         }

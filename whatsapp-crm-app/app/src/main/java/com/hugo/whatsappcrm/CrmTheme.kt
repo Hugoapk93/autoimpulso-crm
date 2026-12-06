@@ -57,7 +57,16 @@ data class CrmPalette(
     val inputBarBackground: Color,
     val dayChipBackground: Color,
     val selectedIndicator: Color,
-    val errorRed: Color
+    val errorRed: Color,
+    /**
+     * Fondo de la píldora flotante de navegación (v2.4.2, como la de
+     * Instagram: oscura en los dos temas, como la píldora negra de la
+     * captura). Oscuro: #1F2C34 (el gris verdoso de WhatsApp);
+     * claro: #111B21 (casi negro, como la píldora de Instagram).
+     */
+    val floatingBarBackground: Color,
+    /** Borde de 1 dp de la píldora (oscuro #2A3942; en claro no se ve). */
+    val floatingBarBorder: Color
 )
 
 val LightPalette = CrmPalette(
@@ -82,7 +91,9 @@ val LightPalette = CrmPalette(
     inputBarBackground = Color(0xFFF0F2F5),
     dayChipBackground = Color(0xFFFFFFFF),
     selectedIndicator = Color(0xFFE6F4F1),
-    errorRed = Color(0xFFB00020)
+    errorRed = Color(0xFFB00020),
+    floatingBarBackground = Color(0xFF111B21),
+    floatingBarBorder = Color.Transparent
 )
 
 val DarkPalette = CrmPalette(
@@ -107,7 +118,9 @@ val DarkPalette = CrmPalette(
     inputBarBackground = Color(0xFF111B21),
     dayChipBackground = Color(0xFF182229),
     selectedIndicator = Color(0xFF1F3D36),
-    errorRed = Color(0xFFF15C6D)
+    errorRed = Color(0xFFF15C6D),
+    floatingBarBackground = Color(0xFF1F2C34),
+    floatingBarBorder = Color(0xFF2A3942)
 )
 
 val LocalCrmPalette = staticCompositionLocalOf { LightPalette }
@@ -174,4 +187,6 @@ object CrmColors {
     val DayChipBackground: Color @Composable get() = LocalCrmPalette.current.dayChipBackground
     val SelectedIndicator: Color @Composable get() = LocalCrmPalette.current.selectedIndicator
     val ErrorRed: Color @Composable get() = LocalCrmPalette.current.errorRed
+    val FloatingBarBackground: Color @Composable get() = LocalCrmPalette.current.floatingBarBackground
+    val FloatingBarBorder: Color @Composable get() = LocalCrmPalette.current.floatingBarBorder
 }

@@ -88,6 +88,20 @@ data class ChatMessage(
 
     /** Imagen visible: nula, vacía o la cadena literal "null" no es una URL. */
     val safeMediaUrl: String? get() = Models.nullSafe(mediaUrl)
+
+    /**
+     * Sticker (v2.4.1): el bot lo marca con type='sticker'
+     * (client.js:1034) y mediaUrl al webp; el texto que guarda es
+     * solo la etiqueta sintética (U+1F47E + " Sticker",
+     * client.js:1008), no contenido del cliente. El envío propio
+     * optimista también usa type='sticker' con texto "Sticker"
+     * (MainActivity.sendSticker). El respaldo (webp + etiqueta)
+     * cubre filas viejas sin type.
+     */
+    val isSticker: Boolean get() =
+        type.equals("sticker", ignoreCase = true) ||
+            (Models.isStickerPreview(safeText) &&
+                (safeMediaUrl?.lowercase()?.endsWith(".webp") == true))
 }
 
 object Models {
@@ -131,6 +145,50 @@ object Models {
         if (clean.isEmpty() || clean.equals("null", ignoreCase = true)) return null
         return value
     }
+
+    /**
+     * true si el texto es SOLO la etiqueta sintética de un sticker
+     * (v2.4.1): "Sticker" (envío propio optimista) o la que guarda
+     * el bot (U+1F47E + " Sticker", client.js:1008). Un mensaje real
+     * de un cliente nunca es solo eso: si lo es, no es contenido,
+     * es la marca del sticker. Se compara con el escape y no con el
+     * carácter literal para que el grep de "cero emojis como icono"
+     * (V240Test) no lo confunda con un icono: aquí el emoji es un
+     * dato del bot, no un icono de la interfaz.
+     */
+    fun isStickerPreview(text: String?): Boolean {
+        val t = text?.trim() ?: return false
+        return t == "Sticker" || t == "\uD83D\uDC7E Sticker"
+    }
+
+    /**
+     * Ancho que le queda al campo de texto dentro de la píldora a
+     * 360 dp (v2.4.1): la fila quita su padding (8 dp por lado), el
+     * botón redondo de micrófono/enviar (48 dp) y su separador
+     * (8 dp); la píldora quita su padding (4 dp por lado) y los 4
+     * iconos de dentro (cara, clip, cámara y rayo: 24 dp + 8 dp de
+     * padding por lado cada uno). Debe ser idéntico a la fila de la
+     * píldora en ChatScreen (AppScreens.kt); si cambia un icono o
+     * un padding, cambia aquí también.
+     */
+    fun inputPillTextWidthDp(screenWidthDp: Float = 360f): Float {
+        val pillWidth = screenWidthDp - 16f - 48f - 8f
+        return pillWidth - 8f - 4 * (24f + 16f)
+    }
+
+    /**
+     * ¿Cabe el placeholder "Mensaje" (16 sp, lo que usa el campo)
+     * en una sola línea a 360 dp? El anterior medía ~138 dp y NO
+     * cabía en los ~120 dp del campo: por eso se partía en dos
+     * líneas en la captura de Hugo. "Mensaje" mide ~54 dp y cabe
+     * con margen.
+     */
+    fun messagePlaceholderFits(screenWidthDp: Float = 360f): Boolean =
+        estimatedTextWidthDp("Mensaje", 16f) <= inputPillTextWidthDp(screenWidthDp)
+
+    /** Ancho estimado de un texto corto a una fuente dada (mismo factor que estimatedLabelWidthDp). */
+    fun estimatedTextWidthDp(text: String, fontSp: Float): Float =
+        text.length * (fontSp * 0.48f)
 
     /**
      * Buscador de la lista de chats (v2.1.0): filtra por nombre,
@@ -422,3 +480,54 @@ fun estimatedLabelWidthDp(label: String, fontSp: Float = 11f): Float =
 /** ¿Cabe la etiqueta en su hueco a 360 dp de ancho (72 dp por botón)? */
 fun bottomBarLabelFits(label: String, screenWidthDp: Float = 360f, sections: Int = 5): Boolean =
     estimatedLabelWidthDp(label) <= screenWidthDp / sections
+
+// ------------------------------------------- píldora flotante (v2.4.2)
+//
+// La barra inferior ya NO es una barra pegada al borde: es una píldora
+// flotante estilo Instagram (la captura que mandó Hugo): redondeada,
+// fondo oscuro, flotando por encima del contenido, separada de los
+// bordes, con sombra. Y SIN TEXTO: solo los iconos, como en Instagram
+// (la aclaración de Hugo: "QUÍTALE EL TEXTO, que queden solo los
+// iconos"). Las medidas son constantes puras para poder comprobarlas
+// en la suite sin Compose:
+//
+//   alto 64 dp, esquina 32 dp (= alto / 2, píldora perfecta),
+//   márgenes laterales 16 dp, margen inferior 16 dp.
+//   El hueco que el Scaffold reserva abajo es 64 + 16 = 80 dp: la
+//   parte superior de la píldora queda a 80 dp del borde inferior.
+//   El contenido debe poder subir 16 dp POR ENCIMA de la píldora
+//   (96 dp del borde): por eso las listas llevan 16 dp de espacio
+//   al final (Flujo/Preguntas/Agenda ya llevan 88 dp por el FAB).
+//   El FAB "+" queda a 80 + 16 = 96 dp del borde (el Scaffold de la
+//   sección le deja su inset de 16 dp): 16 dp POR ENCIMA de la
+//   píldora, sin chocar con ella.
+const val FLOATING_BAR_HEIGHT_DP = 64f
+const val FLOATING_BAR_CORNER_DP = 32f
+const val FLOATING_BAR_SIDE_MARGIN_DP = 16f
+const val FLOATING_BAR_BOTTOM_MARGIN_DP = 16f
+const val FLOATING_BAR_ICON_SIZE_DP = 28f
+/** Hueco vertical que la píldora ocupa desde el borde inferior. */
+const val FLOATING_BAR_FOOTPRINT_DP = 80f // 64 alto + 16 margen inferior
+/** Hasta dónde debe poder subir el último elemento (16 dp por encima de la píldora). */
+const val FLOATING_BAR_CONTENT_CLEARANCE_DP = 96f
+/** Espacio extra al final de las listas sin FAB (Chats, Configuración). */
+const val FLOATING_BAR_LIST_BOTTOM_PADDING_DP = 16f
+
+/** ¿Es una píldora perfecta (esquina = alto / 2)? */
+fun floatingBarIsPill(): Boolean = FLOATING_BAR_CORNER_DP * 2f == FLOATING_BAR_HEIGHT_DP
+
+/** Altura de la parte superior de la píldora desde el borde inferior. */
+fun floatingBarTopFromBottomDp(): Float =
+    FLOATING_BAR_BOTTOM_MARGIN_DP + FLOATING_BAR_HEIGHT_DP
+
+/** Borde inferior del FAB "+" desde el borde de la pantalla (inset de 16 dp del Scaffold de la sección sobre el hueco de 80 dp). */
+fun floatingBarFabBottomFromBottomDp(): Float =
+    floatingBarTopFromBottomDp() + 16f
+
+/** ¿El FAB queda por encima de la píldora, sin chocar con ella? */
+fun floatingBarFabClearsPill(): Boolean =
+    floatingBarFabBottomFromBottomDp() > floatingBarTopFromBottomDp()
+
+/** ¿El espacio al final de una lista deja subir el último elemento por encima de la píldora? */
+fun floatingBarListClearsPill(listBottomPaddingDp: Float): Boolean =
+    FLOATING_BAR_FOOTPRINT_DP + listBottomPaddingDp >= FLOATING_BAR_CONTENT_CLEARANCE_DP

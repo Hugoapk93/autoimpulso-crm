@@ -292,8 +292,11 @@ class MediaNullBarTest {
         assertFalse("la lista ya no llama a onRefresh", list.contains("onRefresh"))
         assertFalse("la lista ya no pinta el estado del bot", list.contains("statusText"))
         assertTrue("la barra usa las 5 secciones", src.contains("for (section in BOTTOM_SECTIONS)"))
-        assertTrue("las etiquetas van en una sola línea", src.contains("maxLines = 1"))
-        assertTrue(src.contains("softWrap = false"))
+        // Actualizado en v2.4.2: la barra ya no lleva etiquetas (solo
+        // iconos en la píldora flotante), así que ya no hay maxLines
+        // ni softWrap en ella; lo que se comprueba es la píldora.
+        assertTrue("la barra es la píldora flotante", src.contains("fun CrmBottomBar"))
+        assertTrue(src.contains("FLOATING_BAR_HEIGHT_DP"))
         assertFalse("nada abre el navegador", src.contains("ACTION_VIEW"))
     }
 }

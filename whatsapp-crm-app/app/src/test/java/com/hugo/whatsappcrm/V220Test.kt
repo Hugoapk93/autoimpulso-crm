@@ -289,15 +289,20 @@ class V220Test {
 
     @Test
     fun `la barra usa iconos propios de Canvas y marca el activo en negrita`() {
+        // Actualizado en v2.4.2: la barra ya NO lleva etiquetas (Hugo
+        // pidió quitar el texto, solo iconos, como en Instagram) y el
+        // activo ya no se marca con negrita sino con icono RELLENO
+        // verde + píldora de fondo. Lo que sigue valiendo: iconos
+        // propios de Canvas, sin glifos de texto, 5 secciones.
         val screens = mainSrc("AppScreens.kt")
         val bar = screens.substringAfter("fun CrmBottomBar")
         assertTrue(bar.contains("SectionIcon(section = section"))
         assertFalse("ya no hay glifos genéricos de texto", bar.contains("\"✉\""))
         assertFalse(bar.contains("\"↗\""))
         assertFalse(bar.contains("\"▦\""))
-        assertTrue(bar.contains("FontWeight.Bold"))
-        assertTrue(bar.contains("SelectedIndicator"))
-        assertTrue(bar.contains("maxLines = 1"))
+        assertTrue("píldora del activo", bar.contains("SelectedIndicator"))
+        assertFalse("sin etiquetas visibles en la píldora", bar.contains("text = section.title"))
+        assertTrue("el nombre solo va como descripción de accesibilidad", bar.contains("contentDescription = section.title"))
         val icons = mainSrc("BottomBarIcons.kt")
         for (name in listOf("ChatBubbleIcon", "FlowIcon", "FaqIcon", "AgendaIcon", "GearIcon")) {
             assertTrue("falta el icono $name", icons.contains(name))
