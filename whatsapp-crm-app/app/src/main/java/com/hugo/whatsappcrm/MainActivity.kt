@@ -670,9 +670,9 @@ class MainActivity : ComponentActivity() {
             else -> "document"
         }
         val label = when (mediaType) {
-            "video" -> caption.ifEmpty { "🎥 Vídeo" }
-            "document" -> "📄 ${file.fileName}"
-            else -> caption.ifEmpty { "📷 Imagen" }
+            "video" -> caption.ifEmpty { "Vídeo" }
+            "document" -> file.fileName
+            else -> caption.ifEmpty { "Imagen" }
         }
         val tmpId = optimisticMediaMessage(phone, label, mediaType)
         thread {
@@ -710,7 +710,7 @@ class MainActivity : ComponentActivity() {
     private fun sendSticker(phone: String, webpBytes: ByteArray) {
         val link = store.loadLink() ?: return
         val fileName = ChatMedia.stickerFileName(System.currentTimeMillis())
-        val tmpId = optimisticMediaMessage(phone, "👾 Sticker", "sticker")
+        val tmpId = optimisticMediaMessage(phone, "Sticker", "sticker")
         thread {
             when (val up = api.uploadMedia(link.serverUrl, link.deviceToken, fileName, "image/webp", webpBytes)) {
                 is ApiResult.Ok -> {
@@ -751,7 +751,7 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "No se pudo leer el audio grabado", Toast.LENGTH_SHORT).show()
             return
         }
-        val tmpId = optimisticMediaMessage(phone, "🎵 Audio", "audio")
+        val tmpId = optimisticMediaMessage(phone, "Audio", "audio")
         thread {
             when (val up = api.uploadMedia(link.serverUrl, link.deviceToken, file.name, ChatMedia.AUDIO_MIMETYPE, bytes)) {
                 is ApiResult.Ok -> {
@@ -783,14 +783,14 @@ class MainActivity : ComponentActivity() {
     /** Contacto (panel: sendContact): vCard 3.0, sin subida de archivo. */
     private fun sendContact(phone: String, contact: SavedContact) {
         val name = contact.name.ifBlank { contact.phone }
-        val tmpId = optimisticMediaMessage(phone, "👤 $name", "contact")
+        val tmpId = optimisticMediaMessage(phone, name, "contact")
         val body = ChatMedia.buildSendMediaBody(phone, "", null, "contact", null, null, contact = contact)
         sendMediaBody(phone, tmpId, body)
     }
 
     /** Encuesta (panel: sendPoll): pregunta + opciones, sin subida. */
     private fun sendPoll(phone: String, question: String, values: List<String>) {
-        val tmpId = optimisticMediaMessage(phone, "📊 $question", "poll")
+        val tmpId = optimisticMediaMessage(phone, question, "poll")
         val body = ChatMedia.buildSendMediaBody(phone, "", null, "poll", null, null, poll = question to values)
         sendMediaBody(phone, tmpId, body)
     }

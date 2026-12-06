@@ -69,8 +69,8 @@ class V222Test {
         assertTrue(fab.contains("FloatingActionButton("))
         assertTrue("círculo", fab.contains("shape = CircleShape"))
         assertTrue("verde de marca", fab.contains("containerColor = CrmColors.BrandGreen"))
-        assertTrue("'+' blanco", fab.contains("Text(text = \"+\""))
-        assertTrue(fab.contains("color = Color.White"))
+        assertTrue("'+' blanco vectorial", fab.contains("WaPlusIcon(Color.White"))
+        assertTrue(fab.contains("contentColor = Color.White"))
     }
 
     @Test

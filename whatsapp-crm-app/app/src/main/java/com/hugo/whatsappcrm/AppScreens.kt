@@ -10,6 +10,7 @@ import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
@@ -28,9 +29,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -62,6 +65,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -262,9 +267,17 @@ fun PermissionsGateScreen(onDone: (Set<String>) -> Unit) {
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(16.dp))
-        Text(text = "📷 ${AppPermissions.CAMERA_LINE}", fontSize = 15.sp, color = CrmColors.TextPrimary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            WaCameraIcon(CrmColors.TextPrimary, iconSize = 20.dp)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = AppPermissions.CAMERA_LINE, fontSize = 15.sp, color = CrmColors.TextPrimary)
+        }
         Spacer(modifier = Modifier.height(8.dp))
-        Text(text = "🔔 ${AppPermissions.NOTIFICATIONS_LINE}", fontSize = 15.sp, color = CrmColors.TextPrimary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            WaBellIcon(CrmColors.TextPrimary, iconSize = 20.dp)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = AppPermissions.NOTIFICATIONS_LINE, fontSize = 15.sp, color = CrmColors.TextPrimary)
+        }
         if (denied) {
             Spacer(modifier = Modifier.height(16.dp))
             Text(
@@ -327,15 +340,15 @@ fun ChatListScreen(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = { Text("Buscar chats", color = CrmColors.TextSecondary) },
-                leadingIcon = { Text("⌕", color = CrmColors.TextSecondary, fontSize = 20.sp) },
+                leadingIcon = { WaSearchIcon(CrmColors.TextSecondary, iconSize = 20.dp) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        Text(
-                            text = "✕",
-                            color = CrmColors.TextSecondary,
-                            fontSize = 16.sp,
-                            modifier = Modifier.clickable { query = "" }
-                        )
+                        Box(
+                            modifier = Modifier.clickable { query = "" },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            WaCloseIcon(CrmColors.TextSecondary, iconSize = 16.dp)
+                        }
                     }
                 },
                 singleLine = true,
@@ -510,6 +523,10 @@ fun ChatScreen(
     val botEnabled = chat?.botEnabled ?: true
     val messages = store.openMessages
     var draft by remember { mutableStateOf("") }
+    // Enfoque de la caja de texto (v2.4.0): el botón de emoji de la
+    // píldora enfoca la caja y abre el teclado del sistema, que trae
+    // su propio botón de emojis; la app no tiene selector propio.
+    val inputFocus = remember { FocusRequester() }
     // Visor interno de imágenes (v2.1.0): la foto se abre dentro de
     // la app, nunca en el navegador externo.
     var viewerMsg by remember { mutableStateOf<ChatMessage?>(null) }
@@ -724,10 +741,9 @@ fun ChatScreen(
                     }
                 },
                 navigationIcon = {
-                    Text(
-                        text = "‹",
+                    WaBackIcon(
                         color = Color.White,
-                        fontSize = 32.sp,
+                        iconSize = 28.dp,
                         modifier = Modifier.padding(start = 12.dp, end = 4.dp).clickable { onBack() }
                     )
                 },
@@ -814,7 +830,11 @@ fun ChatScreen(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(text = "●", color = Color(0xFFE53935), fontSize = 18.sp)
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .background(Color(0xFFE53935), CircleShape)
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Grabando ${ChatMedia.formatRecDuration(recSeconds)}",
@@ -848,14 +868,28 @@ fun ChatScreen(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "🎵 Audio · ${ChatMedia.formatRecDuration(audioPreviewSeconds)}",
-                            fontSize = 16.sp,
-                            color = CrmColors.TextPrimary,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.weight(1f)
-                        )
+                        ) {
+                            WaAudioIcon(CrmColors.TextPrimary, iconSize = 20.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Audio · ${ChatMedia.formatRecDuration(audioPreviewSeconds)}",
+                                fontSize = 16.sp,
+                                color = CrmColors.TextPrimary
+                            )
+                        }
                         TextButton(onClick = toggleAudioPreview) {
-                            Text(text = if (audioPlaying) "Pausar" else "Reproducir", color = CrmColors.BrandGreen, fontSize = 15.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (audioPlaying) {
+                                    WaPauseIcon(CrmColors.BrandGreen, iconSize = 18.dp)
+                                } else {
+                                    WaPlayIcon(CrmColors.BrandGreen, iconSize = 18.dp)
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(text = if (audioPlaying) "Pausar" else "Reproducir", color = CrmColors.BrandGreen, fontSize = 15.sp)
+                            }
                         }
                         TextButton(onClick = {
                             val f = audioPreview
@@ -877,32 +911,54 @@ fun ChatScreen(
                         }
                     }
                 } else {
-                    // Píldora de texto con el botón de enviar AFUERA (como en el panel móvil).
+                    // Barra de texto estilo WhatsApp real (v2.4.0): la
+                    // píldora lleva DENTRO los iconos (cara, clip,
+                    // cámara) y el botón redondo de micrófono/enviar
+                    // va FUERA, como en la captura que mandó Hugo.
+                    // La cara enfoca la caja y abre el teclado del
+                    // sistema (que trae su propio botón de emojis).
+                    // La cámara abre el mismo selector de foto/video
+                    // que "Foto o video" del menú del clip.
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Clip (v2.3.0): abre el menú de adjuntos.
-                        Text(
-                            text = "📎",
-                            fontSize = 22.sp,
-                            modifier = Modifier.padding(end = 4.dp).clickable { showClipMenu = true }
-                        )
-                        TextField(
-                            value = draft,
-                            onValueChange = { draft = it },
-                            placeholder = { Text("Escribe un mensaje", color = CrmColors.TextSecondary) },
-                            shape = RoundedCornerShape(24.dp),
-                            colors = TextFieldDefaults.textFieldColors(
-                                containerColor = CrmColors.InputBackground,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent
-                            ),
-                            maxLines = 4,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(CrmColors.InputBackground, RoundedCornerShape(24.dp))
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            WaSmileIcon(
+                                color = CrmColors.TextSecondary,
+                                modifier = Modifier.padding(8.dp).clickable { inputFocus.requestFocus() }
+                            )
+                            TextField(
+                                value = draft,
+                                onValueChange = { draft = it },
+                                placeholder = { Text("Escribe un mensaje", color = CrmColors.TextSecondary) },
+                                colors = TextFieldDefaults.textFieldColors(
+                                    containerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent
+                                ),
+                                maxLines = 4,
+                                modifier = Modifier.weight(1f).focusRequester(inputFocus)
+                            )
+                            WaClipIcon(
+                                color = CrmColors.TextSecondary,
+                                modifier = Modifier.padding(8.dp).clickable { showClipMenu = true }
+                            )
+                            WaCameraIcon(
+                                color = CrmColors.TextSecondary,
+                                modifier = Modifier.padding(8.dp).clickable {
+                                    mediaPickerLauncher.launch(arrayOf("image/*", "video/*"))
+                                }
+                            )
+                        }
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = {
@@ -919,7 +975,11 @@ fun ChatScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen),
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Text(text = if (draft.isBlank()) "🎤" else "➤", color = Color.White, fontSize = 20.sp)
+                            if (draft.isBlank()) {
+                                WaMicIcon(Color.White)
+                            } else {
+                                WaSendIcon(Color.White)
+                            }
                         }
                     }
                 }
@@ -932,6 +992,9 @@ fun ChatScreen(
                 .padding(padding)
                 .background(CrmColors.ChatBackground)
         ) {
+            // Fondo con el patrón tenue de garabatos de WhatsApp
+            // (v2.4.0, vectores, sin imagen externa).
+            WaDoodleBackground(Modifier.fillMaxSize())
             if (messages.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(text = "Sin historial reciente", color = CrmColors.TextSecondary, fontSize = 15.sp)
@@ -998,47 +1061,47 @@ fun ChatScreen(
             title = { Text(text = "Adjuntar", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    ClipMenuRow("📷", "Foto o video") {
+                    ClipMenuRow(Color(0xFFBF59CF), { c -> WaCameraIcon(c) }, "Foto o video") {
                         showClipMenu = false
                         mediaPickerLauncher.launch(arrayOf("image/*", "video/*"))
                     }
-                    ClipMenuRow("📄", "Documento") {
+                    ClipMenuRow(Color(0xFF5157AE), { c -> WaDocIcon(c) }, "Documento") {
                         showClipMenu = false
                         docPickerLauncher.launch(arrayOf("*/*"))
                     }
-                    ClipMenuRow("🎤", "Audio") {
+                    ClipMenuRow(Color(0xFFF29900), { c -> WaMicIcon(c) }, "Audio") {
                         showClipMenu = false
                         startRecording()
                     }
-                    ClipMenuRow("👤", "Contacto") {
+                    ClipMenuRow(Color(0xFF00A884), { c -> WaContactIcon(c) }, "Contacto") {
                         showClipMenu = false
                         contactQuery = ""
                         onRequestContacts?.invoke()
                         showContactPicker = true
                     }
-                    ClipMenuRow("📊", "Encuesta") {
+                    ClipMenuRow(Color(0xFFF2C500), { c -> WaPollIcon(c) }, "Encuesta") {
                         showClipMenu = false
                         showPollDialog = true
                     }
-                    ClipMenuRow("👾", "Sticker") {
+                    ClipMenuRow(Color(0xFFF15C6D), { c -> WaStickerIcon(c) }, "Sticker") {
                         showClipMenu = false
                         stickerPickerLauncher.launch(arrayOf("image/*"))
                     }
-                    ClipMenuRow("⚡", "Respuestas rápidas") {
+                    ClipMenuRow(Color(0xFF00A884), { c -> WaBoltIcon(c) }, "Respuestas rápidas") {
                         showClipMenu = false
                         showMoveDialog = true
                     }
-                    ClipMenuRow("📅", "Evento") {
+                    ClipMenuRow(Color(0xFF128C7E), { c -> WaCalendarIcon(c) }, "Evento") {
                         showClipMenu = false
-                        Toast.makeText(context, "📅 Los eventos necesitan la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no los puede crear", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "Los eventos necesitan la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no los puede crear", Toast.LENGTH_LONG).show()
                     }
-                    ClipMenuRow("🏪", "Catálogo") {
+                    ClipMenuRow(Color(0xFF7F6AC4), { c -> WaShopIcon(c) }, "Catálogo") {
                         showClipMenu = false
-                        Toast.makeText(context, "🏪 El catálogo necesita la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no lo puede mostrar", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "El catálogo necesita la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no lo puede mostrar", Toast.LENGTH_LONG).show()
                     }
-                    ClipMenuRow("🧾", "Pedido") {
+                    ClipMenuRow(Color(0xFF6B7C93), { c -> WaReceiptIcon(c) }, "Pedido") {
                         showClipMenu = false
-                        Toast.makeText(context, "🧾 Los pedidos necesitan la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no los puede crear", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "Los pedidos necesitan la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no los puede crear", Toast.LENGTH_LONG).show()
                     }
                 }
             },
@@ -1078,7 +1141,11 @@ fun ChatScreen(
                                 modifier = Modifier.fillMaxWidth().height(220.dp)
                             )
                         } else {
-                            Text(text = "🎥 Vídeo · ${preview.fileName}", fontSize = 15.sp, color = CrmColors.TextPrimary)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                WaVideoIcon(CrmColors.TextPrimary, iconSize = 20.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(text = "Vídeo · ${preview.fileName}", fontSize = 15.sp, color = CrmColors.TextPrimary)
+                            }
                         }
                     } else {
                         val bmp = mediaPreviewBitmap
@@ -1090,7 +1157,11 @@ fun ChatScreen(
                                 contentScale = ContentScale.FillWidth
                             )
                         } else {
-                            Text(text = "📷 ${preview.fileName}", fontSize = 15.sp, color = CrmColors.TextPrimary)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                WaImageIcon(CrmColors.TextPrimary, iconSize = 20.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(text = preview.fileName, fontSize = 15.sp, color = CrmColors.TextPrimary)
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1270,7 +1341,15 @@ fun ChatScreen(
                                 }
                                 if (step.id == chat?.currentStep) {
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(text = "● actual", fontSize = 13.sp, color = CrmColors.BrandGreen, fontWeight = FontWeight.Bold)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .background(CrmColors.BrandGreen, CircleShape)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(text = "actual", fontSize = 13.sp, color = CrmColors.BrandGreen, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
                         }
@@ -1346,16 +1425,31 @@ fun ChatScreen(
 }
 
 /**
- * Fila del menú del clip (v2.3.0): icono + etiqueta, toda la fila
- * es el botón, como las opciones del menú del panel.
+ * Fila del menú del clip (v2.4.0): círculo de color con icono
+ * vectorial blanco + etiqueta, toda la fila es el botón, como la
+ * hoja de adjuntos de WhatsApp. En la v2.3.0 el icono era un emoji
+ * (clip, cámara, documento, micrófono, contacto, encuesta,
+ * sticker, rayo, calendario, tienda, recibo). Los colores de los
+ * círculos son los de la hoja de adjuntos de WhatsApp
+ * (aproximación, no medidos píxel a píxel).
  */
 @Composable
-private fun ClipMenuRow(icon: String, label: String, onClick: () -> Unit) {
+private fun ClipMenuRow(
+    bgColor: Color,
+    icon: @Composable (Color) -> Unit,
+    label: String,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = icon, fontSize = 20.sp)
+        Box(
+            modifier = Modifier.size(40.dp).background(bgColor, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            icon(Color.White)
+        }
         Spacer(modifier = Modifier.width(12.dp))
         Text(text = label, fontSize = 16.sp, color = CrmColors.TextPrimary)
     }
@@ -1363,8 +1457,8 @@ private fun ClipMenuRow(icon: String, label: String, onClick: () -> Unit) {
 
 /**
  * Visor de imagen dentro de la app (v2.1.0): pantalla completa
- * negra, zoom con dos dedos (pellizco) y arrastre, botón ✕ para
- * cerrar y botón Atrás. Nunca abre el navegador externo.
+ * negra, zoom con dos dedos (pellizco) y arrastre, botón de cierre
+ * para cerrar y botón Atrás. Nunca abre el navegador externo.
  */
 @Composable
 fun MediaViewer(
@@ -1418,10 +1512,8 @@ fun MediaViewer(
         } else {
             CircularProgressIndicator(color = Color.White)
         }
-        Text(
-            text = "✕",
+        WaCloseIcon(
             color = Color.White,
-            fontSize = 24.sp,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 48.dp, end = 20.dp)
@@ -1476,22 +1568,30 @@ fun MessageBubble(
     onViewImage: (ChatMessage) -> Unit
 ) {
     val fromMe = msg.fromMe
+    // El color se lee aquí (contexto @Composable) porque dentro del
+    // onDraw del Canvas de la cola ya no se puede leer CrmColors.
+    val bubbleColor = if (fromMe) CrmColors.OutgoingBubble else CrmColors.IncomingBubble
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         horizontalArrangement = if (fromMe) Arrangement.End else Arrangement.Start
     ) {
-        Column(
-            modifier = Modifier
-                .clip(
-                    RoundedCornerShape(
-                        topStart = 12.dp, topEnd = 12.dp,
-                        bottomStart = if (fromMe) 12.dp else 2.dp,
-                        bottomEnd = if (fromMe) 2.dp else 12.dp
+        Box {
+            Column(
+                modifier = Modifier
+                    // Ancho máximo como en WhatsApp: la burbuja no
+                    // llega nunca de lado a lado (300 dp en un
+                    // teléfono de 360 dp, ~83%).
+                    .widthIn(max = 300.dp)
+                    .clip(
+                        RoundedCornerShape(
+                            topStart = 12.dp, topEnd = 12.dp,
+                            bottomStart = if (fromMe) 12.dp else 2.dp,
+                            bottomEnd = if (fromMe) 2.dp else 12.dp
+                        )
                     )
-                )
-                .background(if (fromMe) CrmColors.OutgoingBubble else CrmColors.IncomingBubble)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-        ) {
+                    .background(bubbleColor)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
             if (msg.deleted) {
                 Text(
                     text = "Este mensaje fue eliminado",
@@ -1558,6 +1658,34 @@ fun MessageBubble(
                     )
                 }
             }
+            }
+            // Cola de la burbuja (v2.4.0): triangulito en la esquina
+            // superior del lado del remitente, del mismo color que la
+            // burbuja, como en WhatsApp real.
+            Canvas(
+                modifier = Modifier
+                    .size(10.dp)
+                    .align(if (fromMe) Alignment.TopEnd else Alignment.TopStart)
+                    .offset(x = if (fromMe) 4.dp else (-4).dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                drawPath(
+                    androidx.compose.ui.graphics.Path().apply {
+                        if (fromMe) {
+                            moveTo(0f, h)
+                            lineTo(w, 0f)
+                            lineTo(w, h)
+                        } else {
+                            moveTo(0f, 0f)
+                            lineTo(w, h)
+                            lineTo(0f, h)
+                        }
+                        close()
+                    },
+                    bubbleColor
+                )
+            }
         }
     }
 }
@@ -1600,7 +1728,7 @@ fun MediaImage(
         )
     } else if (failed) {
         Text(
-            text = "📷 Imagen — no se pudo cargar, toca para reintentar",
+            text = "Imagen — no se pudo cargar, toca para reintentar",
             color = CrmColors.TextSecondary,
             fontSize = 14.sp,
             modifier = Modifier.clickable { failed = false; reloadTick++ }
@@ -1614,7 +1742,7 @@ fun MediaImage(
                 .background(CrmColors.Divider),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = "📷", fontSize = 28.sp)
+            WaImageIcon(CrmColors.TextSecondary, iconSize = 28.dp)
         }
     }
 }
@@ -1665,14 +1793,14 @@ private fun SectionCard(
 /**
  * Botón flotante "+" (v2.2.2): el mismo en Flujo, Preguntas y Agenda.
  * FAB clásico estilo WhatsApp: círculo verde (#00A884, BrandGreen),
- * "+" blanco grande, fijo en la esquina inferior derecha del Scaffold
- * de la sección. El Scaffold de cada sección vive dentro del Box del
- * Scaffold principal (que ya reserva el hueco de la barra inferior
- * con su padding), así que el FAB queda POR ENCIMA de la lista y
- * NUNCA tapa la barra inferior. Las listas llevan
- * BotSections.FAB_BOTTOM_PADDING_DP de espacio al final para que el
- * último ítem pueda subirse por encima del FAB y no quede detrás.
- * Chats y Configuración NO lo tienen: ahí no se crea nada.
+ * "+" vectorial blanco (WaPlusIcon, v2.4.0), fijo en la esquina
+ * inferior derecha del Scaffold de la sección. El Scaffold de cada
+ * sección vive dentro del Box del Scaffold principal (que ya reserva
+ * el hueco de la barra inferior con su padding), así que el FAB queda
+ * POR ENCIMA de la lista y NUNCA tapa la barra inferior. Las listas
+ * llevan BotSections.FAB_BOTTOM_PADDING_DP de espacio al final para
+ * que el último ítem pueda subirse por encima del FAB y no quede
+ * detrás. Chats y Configuración NO lo tienen: ahí no se crea nada.
  */
 @Composable
 private fun SectionFab(onClick: () -> Unit) {
@@ -1682,7 +1810,7 @@ private fun SectionFab(onClick: () -> Unit) {
         containerColor = CrmColors.BrandGreen,
         contentColor = Color.White
     ) {
-        Text(text = "+", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        WaPlusIcon(Color.White, iconSize = 28.dp)
     }
 }
 
@@ -1869,10 +1997,9 @@ fun FlowScreen(
                         if (flowPath.isEmpty()) {
                             Text(text = "Menú Principal", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = CrmColors.TextPrimary)
                         } else {
-                            Text(
-                                text = "‹",
-                                fontSize = 22.sp,
+                            WaBackIcon(
                                 color = CrmColors.BrandGreen,
+                                iconSize = 20.dp,
                                 modifier = Modifier.padding(end = 8.dp).clickable {
                                     flowPath = BotSections.jumpFlowTo(flowPath, flowPath.size - 2)
                                 }
@@ -1932,7 +2059,7 @@ fun FlowScreen(
                         // Chips de hijos (v2.3.0, flow.js renderFlowList):
                         // una chip por opción ("etiqueta →") o "Siguiente:
                         // X →" si solo hay next_step; sin hijos se lee
-                        // "🏁 FIN DEL FLUJO", como en el panel. Tocar una
+                        // "FIN DEL FLUJO", como en el panel. Tocar una
                         // chip entra a ese paso (en "Todas" el camino se
                         // guarda pero la lista sigue alfabética, como en
                         // el panel: en vista plana el camino no filtra).
@@ -1955,7 +2082,7 @@ fun FlowScreen(
                         } else {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "🏁 FIN DEL FLUJO",
+                                text = "FIN DEL FLUJO",
                                 fontSize = 13.sp,
                                 color = CrmColors.TextSecondary,
                                 modifier = Modifier.fillMaxWidth(),
@@ -2075,10 +2202,9 @@ private fun FlowStepEditor(
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "✕",
+                        WaCloseIcon(
                             color = CrmColors.ErrorRed,
-                            fontSize = 18.sp,
+                            iconSize = 18.dp,
                             modifier = Modifier.clickable {
                                 options = options.toMutableList().also { it.removeAt(index) }
                             }
@@ -2673,12 +2799,14 @@ fun PlaceholderScreen(section: Section) {
  * propios dibujados en Canvas (ver BottomBarIcons.kt): globo de
  * diálogo (Chats), tres nodos (Flujo), globo con ? (Preguntas),
  * calendario (Agenda) y engranaje (Configuración). En v2.1.0 eran
- * glifos genéricos de texto ("✉", "↗", "?", "▦", "⚙") y Hugo reportó
- * que se veían genéricos y con la etiqueta "Configuraci..." cortada.
- * Cada etiqueta va en UNA sola línea (maxLines = 1, sin ajuste) a
- * 11 sp: la más larga, "Configuración" (13 letras, ~69 dp), cabe en
- * los 72 dp que le tocan a 360 dp de ancho; el estado activo se marca
- * con la píldora de fondo + icono verde + etiqueta en negrita.
+ * glifos genéricos de texto y Hugo reportó que se veían genéricos
+ * y con la etiqueta "Configuraci..." cortada. En la v2.4.0 el resto
+ * de la interfaz dejó también de usar emojis y glifos como iconos
+ * (ver WaIcons.kt): toda la app usa vectores. Cada etiqueta va en
+ * UNA sola línea (maxLines = 1, sin ajuste) a 11 sp: la más larga,
+ * "Configuración" (13 letras, ~69 dp), cabe en los 72 dp que le
+ * tocan a 360 dp de ancho; el estado activo se marca con la
+ * píldora de fondo + icono verde + etiqueta en negrita.
  */
 @Composable
 fun CrmBottomBar(current: Section, onSelect: (Section) -> Unit) {

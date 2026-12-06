@@ -564,11 +564,12 @@ class V230Test {
     fun `ChatScreen tiene clip microfono Mover y botones del filtro`() {
         val src = mainSrc("AppScreens.kt")
         val chat = src.substringAfter("fun ChatScreen").substringBefore("fun MediaViewer")
-        assertTrue("botón del clip", chat.contains("\"📎\""))
+        assertTrue("botón del clip", chat.contains("WaClipIcon"))
         assertTrue("menú del clip", chat.contains("showClipMenu"))
         assertTrue("las 11 opciones del clip", chat.contains("Respuestas rápidas") && chat.contains("Catálogo") && chat.contains("Pedido"))
         assertTrue("aviso de Evento", chat.contains("Los eventos necesitan la API oficial de WhatsApp Business"))
-        assertTrue("micrófono", chat.contains("\"🎤\""))
+        assertTrue("micrófono", chat.contains("WaMicIcon"))
+        assertTrue("botón de enviar", chat.contains("WaSendIcon"))
         assertTrue("permiso al tocar el micrófono", chat.contains("AppPermissions.RECORD_AUDIO"))
         assertTrue("barra de grabación", chat.contains("Grabando"))
         assertTrue("previsualizar audio", chat.contains("Reproducir"))
@@ -616,12 +617,12 @@ class V230Test {
     }
 
     @Test
-    fun `la version es 2_3_0 versionCode 10 y el artefacto es whatsapp-crm-2_3_0`() {
+    fun `la version es 2_4_0 versionCode 11 y el artefacto es whatsapp-crm-2_4_0`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 10"))
-        assertTrue(gradle.contains("versionName '2.3.0'"))
+        assertTrue(gradle.contains("versionCode 11"))
+        assertTrue(gradle.contains("versionName '2.4.0'"))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.3.0"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.3.0)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.0"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.0)"))
     }
 }

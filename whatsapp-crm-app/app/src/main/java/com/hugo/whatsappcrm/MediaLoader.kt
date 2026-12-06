@@ -60,19 +60,19 @@ object MediaLoader {
     /** Etiqueta del archivo cuando NO es una imagen (vídeo, audio, documento...). */
     fun nonImageLabel(type: String?, mediaUrl: String?): String {
         return when (type?.lowercase()?.trim()) {
-            "video" -> "🎥 Vídeo"
-            "audio" -> "🎵 Audio"
-            "sticker" -> "👾 Sticker"
-            "document" -> "📄 Documento"
-            "contact" -> "👤 Contacto"
-            "poll" -> "📊 Encuesta"
+            "video" -> "Vídeo"
+            "audio" -> "Audio"
+            "sticker" -> "Sticker"
+            "document" -> "Documento"
+            "contact" -> "Contacto"
+            "poll" -> "Encuesta"
             else -> {
                 val lower = (mediaUrl ?: "").lowercase()
                 when {
-                    lower.endsWith(".mp4") || lower.endsWith(".mov") -> "🎥 Vídeo"
-                    lower.endsWith(".ogg") || lower.endsWith(".mp3") -> "🎵 Audio"
-                    lower.endsWith(".pdf") -> "📄 Documento"
-                    else -> "📎 Multimedia"
+                    lower.endsWith(".mp4") || lower.endsWith(".mov") -> "Vídeo"
+                    lower.endsWith(".ogg") || lower.endsWith(".mp3") -> "Audio"
+                    lower.endsWith(".pdf") -> "Documento"
+                    else -> "Multimedia"
                 }
             }
         }

@@ -202,7 +202,7 @@ class ChatStore {
                     }
                 }
                 changed = updateRow(phone) {
-                    it.copy(lastMessage = msg.text.ifEmpty { if (msg.mediaUrl != null) "📷 Imagen" else "" }, lastActive = msg.timestamp.ifEmpty { it.lastActive })
+                    it.copy(lastMessage = msg.text.ifEmpty { if (msg.mediaUrl != null) "Imagen" else "" }, lastActive = msg.timestamp.ifEmpty { it.lastActive })
                 } || changed
                 if (!sameChat(openPhone, phone) && !msg.fromMe) {
                     bumpUnread(phone)
@@ -217,7 +217,7 @@ class ChatStore {
                     val created = ChatUser(
                         phone = phone,
                         name = event.senderName ?: phone,
-                        lastMessage = event.text.ifEmpty { if (event.hasMedia) "📷 Imagen" else "" },
+                        lastMessage = event.text.ifEmpty { if (event.hasMedia) "Imagen" else "" },
                         lastActive = now,
                         unreadCount = if (event.fromMe) 0 else 1,
                         botEnabled = true,
@@ -231,7 +231,7 @@ class ChatStore {
                 } else {
                     changed = updateRow(phone) {
                         it.copy(
-                            lastMessage = event.text.ifEmpty { if (event.hasMedia) "📷 Imagen" else it.lastMessage },
+                            lastMessage = event.text.ifEmpty { if (event.hasMedia) "Imagen" else it.lastMessage },
                             lastActive = isoNow(),
                             currentStep = event.stepId ?: it.currentStep
                         )

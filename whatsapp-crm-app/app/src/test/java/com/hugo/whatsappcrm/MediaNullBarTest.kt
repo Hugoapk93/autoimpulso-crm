@@ -11,7 +11,7 @@ import org.junit.Test
 /**
  * v2.1.0 — arreglos de las capturas reales de Hugo (2026-12-04):
  *  1. "null" debajo de cada burbuja del chat con Esposa.
- *  2. Imágenes que no se renderizan (solo "📷 Imagen — toca para ver"
+ *  2. Imágenes que no se renderizan (solo "Imagen — toca para ver"
  *     y al tocar abría el navegador).
  *  3. Barra inferior con Contactos y etiquetas partidas.
  *  4. Cabecera con indicador de bot y botón Actualizar; sin buscador.
@@ -142,10 +142,10 @@ class MediaNullBarTest {
 
     @Test
     fun `nonImageLabel nombra el archivo sin abrir el navegador`() {
-        assertEquals("🎥 Vídeo", MediaLoader.nonImageLabel("video", "/uploads/m.mp4"))
-        assertEquals("🎵 Audio", MediaLoader.nonImageLabel("audio", "/uploads/m.ogg"))
-        assertEquals("📄 Documento", MediaLoader.nonImageLabel("document", "/uploads/a.pdf"))
-        assertEquals("📎 Multimedia", MediaLoader.nonImageLabel("text", "/uploads/m.dat"))
+        assertEquals("Vídeo", MediaLoader.nonImageLabel("video", "/uploads/m.mp4"))
+        assertEquals("Audio", MediaLoader.nonImageLabel("audio", "/uploads/m.ogg"))
+        assertEquals("Documento", MediaLoader.nonImageLabel("document", "/uploads/a.pdf"))
+        assertEquals("Multimedia", MediaLoader.nonImageLabel("text", "/uploads/m.dat"))
     }
 
     private fun chatsDePrueba(): List<ChatUser> = listOf(
