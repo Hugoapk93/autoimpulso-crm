@@ -1,9 +1,6 @@
 package com.hugo.whatsappcrm
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -120,7 +117,6 @@ class MainActivity : ComponentActivity() {
             screen = AppScreen.Main(Section.CHATS)
             startSocket()
             refreshAll()
-            requestNotificationPermissionIfNeeded()
             registerFcmTokenIfLinked()
         } else {
             scannerOpenedByUser = false
@@ -298,7 +294,6 @@ class MainActivity : ComponentActivity() {
                                 screen = AppScreen.Main(Section.CHATS)
                                 startSocket()
                                 refreshAll()
-                                requestNotificationPermissionIfNeeded()
                                 registerFcmTokenIfLinked()
                             }
                             is PairResult.Error -> {
@@ -1326,21 +1321,4 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Android 13+: permiso para mostrar notificaciones (re-pregunta
-     * si se negó en la puerta de permisos del primer arranque). */
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                REQ_NOTIFICATIONS
-            )
-        }
-    }
-
-    companion object {
-        private const val REQ_NOTIFICATIONS = 1003
-    }
 }

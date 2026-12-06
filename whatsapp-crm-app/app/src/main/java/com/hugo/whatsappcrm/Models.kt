@@ -528,14 +528,22 @@ const val FLOATING_BAR_FAB_LIFT_DP = FLOATING_BAR_FOOTPRINT_DP
 // Defecto 3: la cabecera + buscador de la lista de chats medían
 // ~136 dp (TopAppBar 64 dp + buscador ~56 dp con 8 dp arriba y
 // abajo). Ahora miden 96 dp: cabecera propia de 48 dp + buscador
-// de 40 dp con 4 dp arriba y abajo. Solo la lista de chats:
+// de 48 dp (v2.4.4: la de WhatsApp real, ~46 dp medida en la
+// captura de Hugo, redondeada a 48 dp; antes 40 dp, aplastada).
+// Solo la lista de chats:
 // SectionTopBar y la cabecera del chat no se tocan.
 /** Alto de la cabecera compacta de la lista de chats (antes 64 dp del TopAppBar). */
 const val CHAT_LIST_HEADER_HEIGHT_DP = 48f
-/** Alto del buscador compacto de la lista de chats (antes ~56 dp). */
-const val CHAT_LIST_SEARCH_HEIGHT_DP = 40f
-/** Padding vertical del buscador (antes 8 dp). */
-const val CHAT_LIST_SEARCH_VERTICAL_PADDING_DP = 4f
+/** Alto del buscador de la lista de chats (v2.4.4: 48 dp, la de
+ * WhatsApp real medida en la captura; antes 40 dp, aplastada, y
+ * con el TextField de Material3 el texto no se veía: su
+ * contentPadding de 16 dp arriba y abajo no dejaba alto para el
+ * texto en 40 dp). */
+const val CHAT_LIST_SEARCH_HEIGHT_DP = 48f
+/** Padding vertical del buscador (v2.4.4: 0 dp; la píldora mide
+ * 48 dp exactos, sin padding vertical que la recorte por dentro;
+ * antes 4 dp, y el orden de modificadores lo restaba del alto). */
+const val CHAT_LIST_SEARCH_VERTICAL_PADDING_DP = 0f
 
 /** ¿Es una píldora perfecta (esquina = alto / 2)? */
 fun floatingBarIsPill(): Boolean = FLOATING_BAR_CORNER_DP * 2f == FLOATING_BAR_HEIGHT_DP
@@ -562,7 +570,7 @@ fun floatingBarListClearsPill(listBottomPaddingDp: Float): Boolean =
     listBottomPaddingDp >= FLOATING_BAR_CONTENT_CLEARANCE_DP
 
 /** Alto total de cabecera + buscador en la lista de chats, con sus
- * paddings: 48 + (4 + 40 + 4) = 96 dp, antes ~136 dp (v2.4.3). */
+ * paddings: 48 + (0 + 48 + 0) = 96 dp, antes ~136 dp (v2.4.3). */
 fun chatListHeaderTotalDp(): Float =
     CHAT_LIST_HEADER_HEIGHT_DP + CHAT_LIST_SEARCH_HEIGHT_DP +
         CHAT_LIST_SEARCH_VERTICAL_PADDING_DP * 2f

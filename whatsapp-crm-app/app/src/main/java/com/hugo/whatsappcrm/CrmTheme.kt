@@ -16,9 +16,15 @@ import androidx.compose.material3.MaterialTheme
  * El tema sigue al del teléfono (isSystemInDarkTheme): en claro se
  * ve claro y en oscuro oscuro, como la captura de WhatsApp real en
  * oscuro que mandó Hugo como referencia. Los valores oscuros son los
- * de WhatsApp: fondo #0B141A, cabecera #1F2C34, entrantes #1F2C34,
- * salientes #005C4B, texto #E9EDEF, secundario #8696A0, búsqueda
- * #2A3942.
+ * de WhatsApp, medidos en la captura real (v2.4.4): fondo #0B141A,
+ * cabecera #0B141A (igual que el fondo, como en la captura),
+ * entrantes #1F2C34, salientes #005C4B, texto #E9EDEF, secundario
+ * #8696A0, búsqueda #23282C (antes #2A3942). En oscuro ya no queda
+ * azul marino (#111B21 / #1F2C34) en los fondos: el fondo de
+ * pantalla es negro #0B141A en toda la app y las superficies
+ * elevadas (burbujas entrantes, tarjetas, campo de texto del chat,
+ * píldora flotante) siguen en #1F2C34, como en WhatsApp real, para
+ * distinguirse del fondo.
  *
  * `CrmColors` sigue siendo el punto de acceso de siempre, pero ahora
  * sus valores se leen de la paleta activa (CompositionLocal): las
@@ -42,7 +48,7 @@ data class CrmPalette(
     /**
      * Tarjeta de sección (v2.2.1): color PROPIO, distinto del fondo de
      * la pantalla. Antes la tarjeta usaba `surface`, que es EXACTAMENTE
-     * el color de fondo del Scaffold (oscuro #111B21, claro blanco),
+     * el color de fondo del Scaffold (oscuro #0B141A, claro blanco),
      * así que en las capturas de Hugo (Flujo, Preguntas, Agenda) las
      * tarjetas eran invisibles: todo se veía como una lista continua.
      * Oscuro: #1F2C34 (el gris verdoso de las burbujas entrantes de
@@ -97,7 +103,7 @@ val LightPalette = CrmPalette(
 )
 
 val DarkPalette = CrmPalette(
-    headerGreen = Color(0xFF1F2C34),
+    headerGreen = Color(0xFF0B141A),
     brandGreen = Color(0xFF00A884),
     teal = Color(0xFF00A884),
     chatBackground = Color(0xFF0B141A),
@@ -109,13 +115,13 @@ val DarkPalette = CrmPalette(
     ticksBlue = Color(0xFF53BDEB),
     ticksGrey = Color(0xFF8696A0),
     divider = Color(0xFF222D34),
-    placeholderBg = Color(0xFF111B21),
-    surface = Color(0xFF111B21),
+    placeholderBg = Color(0xFF0B141A),
+    surface = Color(0xFF0B141A),
     cardBackground = Color(0xFF1F2C34),
     cardBorder = Color(0xFF2A3942),
-    searchBackground = Color(0xFF2A3942),
+    searchBackground = Color(0xFF23282C),
     inputBackground = Color(0xFF1F2C34),
-    inputBarBackground = Color(0xFF111B21),
+    inputBarBackground = Color(0xFF0B141A),
     dayChipBackground = Color(0xFF182229),
     selectedIndicator = Color(0xFF1F3D36),
     errorRed = Color(0xFFF15C6D),

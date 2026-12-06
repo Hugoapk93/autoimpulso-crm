@@ -184,20 +184,23 @@ class V243Test {
 
     // ---------------------------------- 3. cabecera y buscador compactos
     @Test
-    fun `la cabecera mide 48 dp y el buscador 40 dp, 96 dp en total antes 136 dp`() {
+    fun `la cabecera mide 48 dp y el buscador 48 dp, 96 dp en total antes 136 dp`() {
         assertEquals(48f, CHAT_LIST_HEADER_HEIGHT_DP, 0.01f)
-        assertEquals(40f, CHAT_LIST_SEARCH_HEIGHT_DP, 0.01f)
-        assertEquals(4f, CHAT_LIST_SEARCH_VERTICAL_PADDING_DP, 0.01f)
+        // v2.4.4: el buscador mide 48 dp, la altura de la píldora
+        // "Buscar..." de WhatsApp real medida en la captura de Hugo
+        // (121 px en 360 dp = ~46 dp); antes 40 dp, aplastada.
+        assertEquals(48f, CHAT_LIST_SEARCH_HEIGHT_DP, 0.01f)
+        assertEquals(0f, CHAT_LIST_SEARCH_VERTICAL_PADDING_DP, 0.01f)
         // Antes: cabecera 64 dp + buscador ~72 dp (56 + 8 + 8) = ~136 dp.
-        // Ahora: 48 + (4 + 40 + 4) = 96 dp. 40 dp menos de alto.
+        // Ahora: 48 + (0 + 48 + 0) = 96 dp. 40 dp menos de alto.
         assertEquals(96f, chatListHeaderTotalDp(), 0.01f)
         assertTrue("menor que en v2.4.2", chatListHeaderTotalDp() < 136f)
         assertTrue("la cabecera bajó de 64 a 48 dp", CHAT_LIST_HEADER_HEIGHT_DP < 64f)
-        assertTrue("el buscador bajó de ~56 a 40 dp", CHAT_LIST_SEARCH_HEIGHT_DP < 56f)
+        assertTrue("el buscador es la altura real de WhatsApp", CHAT_LIST_SEARCH_HEIGHT_DP == 48f)
     }
 
     @Test
-    fun `la lista de chats usa cabecera compacta propia y buscador de 40 dp`() {
+    fun `la lista de chats usa cabecera compacta propia y buscador de 48 dp`() {
         val src = mainSrc("AppScreens.kt")
         val list = screenBlock(src, "fun ChatListScreen", "fun ChatRow")
         assertFalse("ya no usa el TopAppBar de 64 dp", list.contains("TopAppBar("))
@@ -205,8 +208,8 @@ class V243Test {
         assertTrue("mismo color de cabecera", list.contains("CrmColors.HeaderGreen"))
         assertTrue("mismo título en blanco", list.contains("Text(") && list.contains("\"WhatsApp CRM\""))
         assertTrue("título en una sola línea", list.contains("maxLines = 1"))
-        assertTrue("buscador de 40 dp", list.contains(".height(CHAT_LIST_SEARCH_HEIGHT_DP.dp)"))
-        assertTrue("buscador con 4 dp arriba y abajo", list.contains("vertical = CHAT_LIST_SEARCH_VERTICAL_PADDING_DP.dp"))
+        assertTrue("buscador de 48 dp", list.contains(".height(CHAT_LIST_SEARCH_HEIGHT_DP.dp)"))
+        assertTrue("sin padding vertical que recorte la píldora", !list.contains("vertical = CHAT_LIST_SEARCH_VERTICAL_PADDING_DP.dp"))
         assertTrue("el buscador sigue filtrando", list.contains("\"Buscar chats\"") && list.contains("Models.filterChats"))
     }
 
@@ -221,12 +224,12 @@ class V243Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `la version es 2_4_3 versionCode 14 y el artefacto es whatsapp-crm-2_4_3`() {
+    fun `la version es 2_4_4 versionCode 15 y el artefacto es whatsapp-crm-2_4_4`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 14"))
-        assertTrue(gradle.contains("versionName '2.4.3'"))
+        assertTrue(gradle.contains("versionCode 15"))
+        assertTrue(gradle.contains("versionName '2.4.4'"))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.3"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.3)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.4"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.4)"))
     }
 }

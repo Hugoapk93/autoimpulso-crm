@@ -1,17 +1,24 @@
 package com.hugo.whatsappcrm
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.MediaPlayer
+import android.net.Uri
+import android.provider.Settings
 import android.view.SurfaceView
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -76,15 +83,18 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -283,40 +293,96 @@ fun ScannerScreen(
  * chance a las notificaciones. Si se niega uno, se sigue con el
  * siguiente sin crashear y sin abrir la cámara; al final se entra
  * a la app igual que antes.
+ *
+ * v2.4.4 (video de Hugo, 2026-12-06): la secuencia ya NO arranca
+ * sola al componer — antes un LaunchedEffect(Unit) ponía index = 0
+ * en cuanto aparecía la pantalla, así que el diálogo de
+ * notificaciones se lanzaba mientras Hugo leía y, como en su
+ * teléfono las notificaciones ya estaban negadas de forma
+ * permanente, RequestPermission devolvía false AL INSTANTE sin
+ * mostrar diálogo y la puerta avanzaba a la cámara en menos de
+ * 0,5 s (el primer diálogo visible era el de la cámara, con el
+ * texto rojo ya pintado por debajo). Ahora manda
+ * PermissionGateMachine (AppPermissions.kt, Kotlin puro): nada se
+ * lanza antes de tocar "Permitir"; un solo lanzador secuencial que
+ * espera la respuesta de cada permiso antes de pedir el siguiente;
+ * el botón "Permitir" queda deshabilitado mientras se espera
+ * respuesta; un permiso ya concedido se salta en silencio; un
+ * falso silencioso (false con rationale false) es BLOQUEADO: la
+ * secuencia se detiene y se muestra el resumen con "Ir a Ajustes"
+ * en vez de disparar el siguiente diálogo; y el aviso rojo solo
+ * existe en el resumen, nunca mientras un diálogo está arriba.
  */
 @Composable
 fun PermissionsGateScreen(onDone: (Set<String>) -> Unit) {
+    val context = LocalContext.current
+    val activity = context as? Activity
     val order = remember { AppPermissions.permissionRequestOrder() }
-    // -1 = aún no empezado; 0..size-1 = permiso que toca pedir;
-    // size = secuencia terminada (entrar a la app).
-    var index by remember { mutableStateOf(-1) }
-    var started by remember { mutableStateOf(false) }
-    var denied by remember { mutableStateOf(false) }
-    var granted by remember { mutableStateOf(emptySet<String>()) }
-    val launcher = rememberLauncherForActivityResult(
+    val machine = remember { PermissionGateMachine(order) }
+    var phase by remember { mutableStateOf(GatePhase.WAITING) }
+    var states by remember { mutableStateOf(machine.states) }
+    var waitingForResponse by remember { mutableStateOf(false) }
+    var currentPermission by remember { mutableStateOf<String?>(null) }
+
+    fun isGranted(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(context, permission) ==
+            PackageManager.PERMISSION_GRANTED
+
+    fun showRationale(permission: String): Boolean =
+        activity?.shouldShowRequestPermissionRationale(permission) ?: false
+
+    fun openAppSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", context.packageName, null)
+        }
+        context.startActivity(intent)
+    }
+
+    // El lanzador se guarda en una var porque applyAction (que lo
+    // usa) se declara antes que él y su callback llama a
+    // applyAction: así no hay referencia hacia adelante.
+    lateinit var launcher: ManagedActivityResultLauncher<String, Boolean>
+
+    fun applyAction(action: GateAction) {
+        states = machine.states
+        when (action) {
+            is GateAction.Launch -> {
+                currentPermission = action.permission
+                waitingForResponse = true
+                phase = GatePhase.ASKING
+                launcher.launch(action.permission)
+            }
+            GateAction.ShowSummary -> {
+                phase = GatePhase.SUMMARY
+                waitingForResponse = false
+                currentPermission = null
+            }
+            GateAction.EnterApp -> {
+                phase = GatePhase.DONE
+                onDone(machine.granted)
+            }
+        }
+    }
+
+    // Un solo lanzador secuencial: cada respuesta decide el paso
+    // siguiente (lanzar el que sigue, resumen o entrar). Nada se
+    // lanza al componer: solo applyAction (desde "Permitir" o desde
+    // aquí) dispara launcher.launch().
+    launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        val permission = order.getOrNull(index)
-        if (permission != null) {
-            if (isGranted) granted = granted + permission else denied = true
-        }
-        index = index + 1
+    ) { isGrantedResult ->
+        val permission = currentPermission
+        if (permission == null || machine.phase != GatePhase.ASKING) return@rememberLauncherForActivityResult
+        waitingForResponse = false
+        currentPermission = null
+        val action = machine.onPermissionResult(
+            permission,
+            isGrantedResult,
+            showRationale(permission)
+        )
+        if (action != null) applyAction(action)
     }
-    // Pide el siguiente permiso cuando toca; al acabarse la lista,
-    // entra a la app con los concedidos.
-    LaunchedEffect(index) {
-        if (index in order.indices) {
-            launcher.launch(order[index])
-        } else if (index == order.size && started) {
-            onDone(granted)
-        }
-    }
-    LaunchedEffect(Unit) {
-        if (!started) {
-            started = true
-            index = 0
-        }
-    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -353,36 +419,105 @@ fun PermissionsGateScreen(onDone: (Set<String>) -> Unit) {
             Spacer(modifier = Modifier.width(8.dp))
             Text(text = AppPermissions.CAMERA_LINE, fontSize = 15.sp, color = CrmColors.TextPrimary)
         }
-        if (denied) {
+        if (phase == GatePhase.ASKING && currentPermission != null) {
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Algún permiso quedó negado: la app sigue funcionando, pero sin notificaciones no te avisará de clientes nuevos y sin cámara no podrás escanear el QR.",
+                text = if (currentPermission == AppPermissions.POST_NOTIFICATIONS) {
+                    "Pidiendo permiso de notificaciones…"
+                } else {
+                    "Pidiendo permiso de cámara…"
+                },
                 fontSize = 14.sp,
-                color = CrmColors.ErrorRed,
+                color = CrmColors.TextSecondary,
                 textAlign = TextAlign.Center
             )
         }
-        Spacer(modifier = Modifier.height(24.dp))
-        Button(
-            onClick = {
-                // Vuelve a pedir el permiso que toque (el actual de
-                // la secuencia); si aún no empezó, arranca la
-                // secuencia. Si ya terminó, la app ya entró y esta
-                // puerta ya no está.
-                if (!started) {
-                    started = true
-                    index = 0
-                } else if (index in order.indices) {
-                    launcher.launch(order[index])
+        if (phase == GatePhase.SUMMARY) {
+            Spacer(modifier = Modifier.height(16.dp))
+            for ((permission, state) in states) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (permission == AppPermissions.POST_NOTIFICATIONS) "Notificaciones: " else "Cámara: ",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CrmColors.TextPrimary
+                    )
+                    Text(
+                        text = when (state) {
+                            GatePermissionState.GRANTED -> "concedido"
+                            GatePermissionState.DENIED -> "negado"
+                            GatePermissionState.BLOCKED -> "bloqueado"
+                            GatePermissionState.PENDING -> "sin pedir"
+                        },
+                        fontSize = 15.sp,
+                        color = CrmColors.TextPrimary
+                    )
                 }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
-        ) {
-            Text(text = "Permitir", color = Color.White, fontSize = 16.sp)
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+            val blocked = states.filterValues { it == GatePermissionState.BLOCKED }.keys
+            if (blocked.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                for (permission in blocked) {
+                    Text(
+                        text = if (permission == AppPermissions.POST_NOTIFICATIONS) {
+                            "Las notificaciones están bloqueadas: el sistema ya no muestra el diálogo. Ve a Ajustes para activarlas."
+                        } else {
+                            "La cámara está bloqueada: el sistema ya no muestra el diálogo. Ve a Ajustes para activarla."
+                        },
+                        fontSize = 14.sp,
+                        color = CrmColors.TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                Button(
+                    onClick = { openAppSettings() },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                ) {
+                    Text(text = "Ir a Ajustes", color = Color.White, fontSize = 16.sp)
+                }
+            }
+            if (states.values.any { it == GatePermissionState.DENIED || it == GatePermissionState.BLOCKED }) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = "Algún permiso quedó negado: la app sigue funcionando, pero sin notificaciones no te avisará de clientes nuevos y sin cámara no podrás escanear el QR.",
+                    fontSize = 14.sp,
+                    color = CrmColors.ErrorRed,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        TextButton(onClick = { onDone(granted) }) {
-            Text(text = "Continuar sin permisos", color = CrmColors.BrandGreen, fontSize = 15.sp)
+        Spacer(modifier = Modifier.height(24.dp))
+        if (phase == GatePhase.SUMMARY) {
+            Button(
+                onClick = { applyAction(machine.onContinue()) },
+                colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+            ) {
+                Text(text = "Continuar", color = Color.White, fontSize = 16.sp)
+            }
+        } else {
+            Button(
+                onClick = {
+                    // La secuencia empieza SOLO aquí, al tocar
+                    // "Permitir": nada se lanza al componer.
+                    val action = machine.start(
+                        isGranted = { permission -> isGranted(permission) },
+                        showRationale = { permission -> showRationale(permission) }
+                    )
+                    if (action != null) applyAction(action)
+                },
+                // Deshabilitado mientras se espera la respuesta de
+                // un diálogo del sistema: nada de doble lanzamiento.
+                enabled = (phase == GatePhase.WAITING),
+                colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+            ) {
+                Text(text = "Permitir", color = Color.White, fontSize = 16.sp)
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            TextButton(onClick = { applyAction(machine.skipAll()) }) {
+                Text(text = "Continuar sin permisos", color = CrmColors.BrandGreen, fontSize = 15.sp)
+            }
         }
     }
 }
@@ -438,38 +573,84 @@ fun ChatListScreen(
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             // Buscador nativo (v2.1.0): filtra por nombre, teléfono o
             // último mensaje, en vivo al escribir, como en WhatsApp real.
-            // Compacto (v2.4.3, defecto 3): 40 dp de alto (como en
-            // WhatsApp real, 36-40 dp) con 4 dp arriba y abajo, en
-            // vez de ~56 dp con 8 dp. Texto e iconos sin cortar, en
-            // una sola línea. Cabecera + buscador: 48 + 48 = 96 dp,
-            // antes ~136 dp.
-            TextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Buscar chats", color = CrmColors.TextSecondary) },
-                leadingIcon = { WaSearchIcon(CrmColors.TextSecondary, iconSize = 20.dp) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier.clickable { query = "" },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            WaCloseIcon(CrmColors.TextSecondary, iconSize = 16.dp)
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(24.dp),
-                colors = TextFieldDefaults.textFieldColors(
-                    containerColor = CrmColors.SearchBackground,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
+            // Compacto (v2.4.3, defecto 3): cabecera + buscador 96 dp
+            // en total, antes ~136 dp.
+            //
+            // v2.4.4 (video de Hugo, 2026-12-06): el texto NO SE VEÍA
+            // (ni el placeholder "Buscar chats" ni lo escrito; solo
+            // la lupa y la X). Causa, en el código de Material3
+            // 1.0.1 (la versión del proyecto): el TextField relleno
+            // sin etiqueta usa textFieldWithoutLabelPadding() = 16 dp
+            // arriba y abajo, y la caja de decoración mide el texto
+            // con el alto menos esos 32 dp. Nuestro modificador era
+            // .height(40.dp).padding(vertical = 4.dp): el padding
+            // iba DESPUÉS del alto, así que el campo medía 40 - 8 =
+            // 32 dp y al texto le quedaban 32 - 32 = 0 dp: medido
+            // en 0 dp y centrado, quedaba recortado del todo. Los
+            // iconos sí se veían porque se miden con restricciones
+            // sueltas y se centran en todo el alto. Además el
+            // TextField 1.0.1 NO tiene parámetro contentPadding, así
+            // que no se puede arreglar pasándole padding: se cambia
+            // a BasicTextField con decorationBox propio (fila con
+            // lupa, campo y X, centrada verticalmente), donde el
+            // texto tiene los 48 dp enteros. Altura 48 dp: la de
+            // WhatsApp real, medida en la captura de Hugo (píldora
+            // de y=223 a y=343, 121 px en 360 dp = ~46 dp).
+            // Al tocar la X se borra y se quita el foco (antes el
+            // teclado se quedaba abierto tapando la parte de abajo).
+            val searchFocusRequester = remember { FocusRequester() }
+            val searchFocusManager = LocalFocusManager.current
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
                     .height(CHAT_LIST_SEARCH_HEIGHT_DP.dp)
-                    .padding(horizontal = 12.dp, vertical = CHAT_LIST_SEARCH_VERTICAL_PADDING_DP.dp)
-            )
+                    .background(CrmColors.SearchBackground, RoundedCornerShape(24.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { searchFocusRequester.requestFocus() }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WaSearchIcon(CrmColors.TextSecondary, iconSize = 20.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = CrmColors.TextPrimary, fontSize = 16.sp),
+                    cursorBrush = SolidColor(CrmColors.TextPrimary),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(searchFocusRequester),
+                    decorationBox = { innerTextField ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    text = "Buscar chats",
+                                    color = CrmColors.TextSecondary,
+                                    fontSize = 16.sp,
+                                    maxLines = 1
+                                )
+                            }
+                            innerTextField()
+                        }
+                    }
+                )
+                if (query.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier.clickable {
+                            query = ""
+                            searchFocusManager.clearFocus()
+                        },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        WaCloseIcon(CrmColors.TextSecondary, iconSize = 16.dp)
+                    }
+                }
+            }
             // v2.2.0: la lista YA NO pinta el error de conexión en rojo
             // (captura de Hugo: "Sin conexión con el servidor: Unable to
             // resolve host..."). Si el host guardado murió, la app va
