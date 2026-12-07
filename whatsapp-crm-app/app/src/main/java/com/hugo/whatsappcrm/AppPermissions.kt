@@ -4,7 +4,7 @@ import android.Manifest
 import android.os.Build
 
 /**
- * Permisos de la app (v2.4.5): SIN pantalla previa de permisos.
+ * Permisos de la app (v2.4.6): SIN pantalla previa de permisos.
  *
  * Hugo eliminó la puerta de permisos previa porque
  * no pedía los permisos de verdad y su estado quedaba viejo tras
@@ -15,10 +15,12 @@ import android.os.Build
  *
  *  1. CÁMARA: diálogo del sistema y, si no hay vínculo, se abre la
  *     cámara del escáner QR. Ese es el primer paso.
- *  2. NOTIFICACIONES (Android 13+): diálogo del sistema lanzado en
- *     automático tras el paso de la cámara/QR, sin esperar a que
- *     llegue un cliente nuevo.
- *  3. MICRÓFONO: diálogo del sistema, también en automático.
+ *  2. Se deja tomar el QR: notificaciones y micrófono NO se piden
+ *     encima del escáner.
+ *  3. NOTIFICACIONES (Android 13+) y 4. MICRÓFONO: diálogos del
+ *     sistema lanzados en automático justo cuando el escaneo se
+ *     cierra y la interfaz principal ya abre (o al abrir la
+ *     interfaz si ya había vínculo), sin esperar un cliente nuevo.
  *
  * Un permiso ya concedido NO se vuelve a pedir (se salta en
  * silencio). Si el usuario niega uno, la secuencia sigue con el
@@ -73,7 +75,7 @@ object AppPermissions {
 enum class StartupPermissionState { PENDING, GRANTED, DENIED }
 
 /** Fase de la secuencia de arranque (v2.4.5). */
-enum class StartupPhase { IDLE, ASKING, OPENING_SCANNER, DONE }
+enum class StartupPhase { IDLE, ASKING, OPENING_SCANNER, WAITING_INTERFACE, DONE }
 
 /** Lo que el anfitrión Compose debe hacer ahora (Kotlin puro). */
 sealed class StartupAction {
@@ -81,6 +83,12 @@ sealed class StartupAction {
     data class Launch(val permission: String) : StartupAction()
     /** Abrir la cámara del escáner QR (paso tras la cámara, sin vínculo). */
     object OpenScanner : StartupAction()
+    /**
+     * Esperar a que el escaneo se cierre y la interfaz principal ya
+     * abra (v2.4.6): notificaciones y micrófono NO se piden encima
+     * del escáner; el anfitrión avisa con onInterfaceOpened().
+     */
+    object WaitForInterface : StartupAction()
     /** Secuencia terminada: seguir en la app, sin pantalla de permisos. */
     object Done : StartupAction()
 }
@@ -96,8 +104,10 @@ sealed class StartupAction {
  *    concedida y no hay vínculo).
  *  - Tras el paso de la cámara, si [openScannerAfterCamera] (no hay
  *    vínculo), la acción siguiente es OpenScanner; el anfitrión abre
- *    la cámara del QR y avisa con onScannerOpened(), y solo entonces
- *    se lanza NOTIFICACIONES en automático y después MICRÓFONO.
+ *    la cámara del QR y avisa con onScannerOpened(), y la máquina
+ *    ESPERA (WAITING_INTERFACE): NOTIFICACIONES y MICRÓFONO solo se
+ *    lanzan cuando el anfitrión avisa onInterfaceOpened() (escaneo
+ *    cerrado e interfaz principal visible).
  *  - Un solo lanzador secuencial: cada Launch espera la respuesta
  *    del anterior (onPermissionResult); ningún diálogo se dispara
  *    en paralelo ni antes de tiempo.
@@ -154,12 +164,27 @@ class StartupPermissionMachine(
     }
 
     /**
-     * El anfitrión ya abrió la cámara del escáner QR: toca lanzar el
-     * siguiente permiso (notificaciones) en automático.
+     * El anfitrión ya abrió la cámara del escáner QR (v2.4.6): NO
+     * toca lanzar notificaciones todavía. Hugo quiere dejar tomar
+     * el QR y pedir los otros permisos cuando el escaneo se cierre
+     * y la interfaz ya abra: la máquina espera en WAITING_INTERFACE.
      */
     fun onScannerOpened(): StartupAction? {
         if (phase != StartupPhase.OPENING_SCANNER) return null
         scannerStepDone = true
+        phase = StartupPhase.WAITING_INTERFACE
+        return StartupAction.WaitForInterface
+    }
+
+    /**
+     * La interfaz principal ya abrió (vinculación hecha, escaneo
+     * cerrado): justo ahí se piden notificaciones y luego
+     * micrófono, en ese orden. Si ya estaba vinculado de antes no
+     * hay espera: la interfaz ya estaba abierta y advance() sigue
+     * directo tras la cámara.
+     */
+    fun onInterfaceOpened(): StartupAction? {
+        if (phase != StartupPhase.WAITING_INTERFACE) return null
         phase = StartupPhase.ASKING
         return advance()
     }

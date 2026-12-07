@@ -112,9 +112,12 @@ class V244Test {
             StartupAction.OpenScanner,
             machine.onPermissionResult(Manifest.permission.CAMERA, true)
         )
+        // v2.4.6: tras abrir el escáner se deja tomar el QR; los
+        // otros permisos esperan a que la interfaz abra.
+        assertEquals(StartupAction.WaitForInterface, machine.onScannerOpened())
         assertEquals(
             StartupAction.Launch(AppPermissions.POST_NOTIFICATIONS),
-            machine.onScannerOpened()
+            machine.onInterfaceOpened()
         )
         assertEquals(
             StartupAction.Launch(AppPermissions.RECORD_AUDIO),
@@ -170,9 +173,12 @@ class V244Test {
             StartupPermissionState.DENIED,
             machine.states[Manifest.permission.CAMERA]
         )
+        // v2.4.6: tras abrir el escáner se deja tomar el QR; los
+        // otros permisos esperan a que la interfaz abra.
+        assertEquals(StartupAction.WaitForInterface, machine.onScannerOpened())
         assertEquals(
             StartupAction.Launch(AppPermissions.POST_NOTIFICATIONS),
-            machine.onScannerOpened()
+            machine.onInterfaceOpened()
         )
         assertEquals(
             StartupAction.Launch(AppPermissions.RECORD_AUDIO),
@@ -288,7 +294,7 @@ class V244Test {
         // Las superficies elevadas siguen distinguiéndose del negro.
         assertEquals("FF1F2C34", paletteHex("cardBackground", true))
         assertEquals("FF1F2C34", paletteHex("incomingBubble", true))
-        assertEquals("FF1F2C34", paletteHex("floatingBarBackground", true))
+        assertEquals("FF000000", paletteHex("floatingBarBackground", true)) // v2.4.6: píldora negra
         // Claro intacto.
         assertEquals("FFFFFFFF", paletteHex("surface", false))
         assertEquals("FF075E54", paletteHex("headerGreen", false))

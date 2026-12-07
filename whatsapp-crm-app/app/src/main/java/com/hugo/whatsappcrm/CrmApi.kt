@@ -162,6 +162,79 @@ class CrmApi(private val http: HttpTransport = HttpUrlConnectionTransport()) {
         }
     }
 
+    // --------------------------------------- pantalla de contacto (v2.4.6)
+    /**
+     * Guarda nombre y/o variables del cliente, EXACTAMENTE como el
+     * panel de escritorio (public/js/contacts.js confirmEditName):
+     * POST /api/contacts/update {phone, name, enable, bot_enabled,
+     * historyVars}. En el bot (src/api/routes.js:458) historyVars se
+     * fusiona en user.history con Object.assign y name en
+     * history.nombre; emite user_update. No hay otro endpoint de
+     * variables: este es el de escritorio, verificado en el código.
+     */
+    fun updateContact(
+        serverUrl: String, deviceToken: String, phone: String,
+        name: String, botEnabled: Boolean, historyVars: Map<String, String>
+    ): ApiResult<Unit> {
+        val varsJson = JSONObject()
+        historyVars.forEach { (k, v) -> varsJson.put(k, v) }
+        val body = JSONObject().apply {
+            put("phone", phone)
+            put("name", name)
+            put("enable", botEnabled)
+            put("bot_enabled", botEnabled)
+            put("historyVars", varsJson)
+        }.toString()
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/contacts/update", body, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo guardar el contacto (HTTP ${resp.status})"))
+        }
+        return try {
+            if (JSONObject(resp.body).optBoolean("success", false)) ApiResult.Ok(Unit)
+            else ApiResult.HttpError(resp.status, "El servidor no confirmó el guardado")
+        } catch (e: Exception) {
+            ApiResult.HttpError(resp.status, "Respuesta inválida del servidor (HTTP ${resp.status})")
+        }
+    }
+
+    /**
+     * Cambia el número del contacto, como escritorio: tras guardar,
+     * POST /api/contacts/link-lid {lidPhone: viejo, realPhone: nuevo}
+     * (routes.js:491) fusiona el historial en el número nuevo.
+     */
+    fun linkContactPhone(
+        serverUrl: String, deviceToken: String, oldPhone: String, newPhone: String
+    ): ApiResult<Unit> {
+        val body = JSONObject().apply {
+            put("lidPhone", oldPhone)
+            put("realPhone", newPhone)
+        }.toString()
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/contacts/link-lid", body, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            val msg = try {
+                Models.optStrOrEmpty(JSONObject(resp.body), "message")
+                    .ifEmpty { readError(resp.body, "No se pudo cambiar el número (HTTP ${resp.status})") }
+            } catch (e: Exception) {
+                "No se pudo cambiar el número (HTTP ${resp.status})"
+            }
+            return ApiResult.HttpError(resp.status, msg)
+        }
+        return try {
+            if (JSONObject(resp.body).optBoolean("success", false)) ApiResult.Ok(Unit)
+            else ApiResult.HttpError(resp.status, "El servidor no confirmó el cambio de número")
+        } catch (e: Exception) {
+            ApiResult.HttpError(resp.status, "Respuesta inválida del servidor (HTTP ${resp.status})")
+        }
+    }
+
     // --------------------------------------------- secciones reales (v2.2.0)
     // Flujo / Preguntas / Agenda / Configuración contra la API real del
     // bot nuevo ESM (ver BotSections.kt para el contrato verificado).

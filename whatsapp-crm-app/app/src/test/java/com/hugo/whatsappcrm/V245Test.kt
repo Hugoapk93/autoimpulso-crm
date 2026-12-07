@@ -102,9 +102,12 @@ class V245Test {
         machine.start { false }
         machine.onPermissionResult(Manifest.permission.CAMERA, true)
         // Al abrirse el escáner, el siguiente diálogo sale solo.
+        // v2.4.6: tras abrir el escáner se deja tomar el QR; los
+        // otros permisos esperan a que la interfaz abra.
+        assertEquals(StartupAction.WaitForInterface, machine.onScannerOpened())
         assertEquals(
             StartupAction.Launch(AppPermissions.POST_NOTIFICATIONS),
-            machine.onScannerOpened()
+            machine.onInterfaceOpened()
         )
         // Y después, también en automático, el micrófono.
         assertEquals(
@@ -129,9 +132,12 @@ class V245Test {
             StartupPermissionState.GRANTED,
             machine.states[Manifest.permission.CAMERA]
         )
+        // v2.4.6: tras abrir el escáner se deja tomar el QR; los
+        // otros permisos esperan a que la interfaz abra.
+        assertEquals(StartupAction.WaitForInterface, machine.onScannerOpened())
         assertEquals(
             StartupAction.Launch(AppPermissions.POST_NOTIFICATIONS),
-            machine.onScannerOpened()
+            machine.onInterfaceOpened()
         )
     }
 
@@ -141,7 +147,8 @@ class V245Test {
         // Todo concedido a mano en Ajustes, como en el video de Hugo:
         // ningún diálogo, solo abrir el escáner y terminar.
         assertEquals(StartupAction.OpenScanner, machine.start { true })
-        assertEquals(StartupAction.Done, machine.onScannerOpened())
+        assertEquals(StartupAction.WaitForInterface, machine.onScannerOpened())
+        assertEquals(StartupAction.Done, machine.onInterfaceOpened())
         assertEquals(
             setOf(
                 Manifest.permission.CAMERA,
@@ -160,9 +167,12 @@ class V245Test {
             StartupAction.OpenScanner,
             machine.onPermissionResult(Manifest.permission.CAMERA, false)
         )
+        // v2.4.6: tras abrir el escáner se deja tomar el QR; los
+        // otros permisos esperan a que la interfaz abra.
+        assertEquals(StartupAction.WaitForInterface, machine.onScannerOpened())
         assertEquals(
             StartupAction.Launch(AppPermissions.POST_NOTIFICATIONS),
-            machine.onScannerOpened()
+            machine.onInterfaceOpened()
         )
         assertEquals(
             StartupAction.Launch(AppPermissions.RECORD_AUDIO),
@@ -278,7 +288,7 @@ class V245Test {
         // ve la secuencia nueva una vez aunque permissionsAsked ya
         // estuviera puesto.
         val storeSrc = mainSrc("SecureStore.kt")
-        assertTrue(storeSrc.contains("startup_permission_sequence_v245"))
+        assertTrue(storeSrc.contains("startup_permission_sequence_v246"))
         val fake = FakePrefs()
         val key = TestKeyProvider.newKey()
         val store = SecureStore(fake.prefs, AesGcmCrypto { key })
@@ -319,12 +329,12 @@ class V245Test {
     }
 
     @Test
-    fun `version 2_4_5 versionCode 16 y artefacto de Actions`() {
+    fun `version 2_4_6 versionCode 17 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 16"))
-        assertTrue(gradle.contains("versionName '2.4.5'"))
+        assertTrue(gradle.contains("versionCode 17"))
+        assertTrue(gradle.contains("versionName '2.4.6'"))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("whatsapp-crm-2.4.5"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.5)"))
+        assertTrue(workflow.contains("whatsapp-crm-2.4.6"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.6)"))
     }
 }

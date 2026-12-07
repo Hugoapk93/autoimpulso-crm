@@ -297,20 +297,20 @@ class V240Test {
     }
 
     @Test
-    fun `version 2_4_5 versionCode 16 y artefacto de Actions`() {
+    fun `version 2_4_6 versionCode 17 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 16"))
-        assertTrue(gradle.contains("versionName '2.4.5'"))
+        assertTrue(gradle.contains("versionCode 17"))
+        assertTrue(gradle.contains("versionName '2.4.6'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("whatsapp-crm-2.4.5"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.5)"))
+        assertTrue(workflow.contains("whatsapp-crm-2.4.6"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.6)"))
     }
 
     @Test
     fun `la barra inferior sigue con sus 5 secciones vectoriales`() {
         // Actualizado en v2.4.2: la barra es una píldora flotante SIN
         // texto (solo iconos). El verde del activo vive ahora en
-        // BottomBarIcons.kt (icono relleno en BrandGreen), no en la
+        // BottomBarIcons.kt (icono relleno en blanco), no en la
         // etiqueta, que ya no existe.
         val src = mainSrc("AppScreens.kt")
         val bar = src.substringAfter("fun CrmBottomBar")
@@ -319,7 +319,7 @@ class V240Test {
         assertFalse("sin etiquetas visibles en la píldora", bar.contains("text = section.title"))
         assertTrue("el nombre solo va como descripción de accesibilidad", bar.contains("contentDescription = section.title"))
         val icons = mainSrc("BottomBarIcons.kt")
-        assertTrue("activo verde relleno", icons.contains("CrmColors.BrandGreen"))
+        assertTrue("activo blanco relleno (v2.4.6)", icons.contains("Color.White"))
         for (section in listOf("Section.CHATS", "Section.FLUJO", "Section.PREGUNTAS", "Section.AGENDA", "Section.CONFIG")) {
             assertTrue("falta $section", icons.contains(section))
         }

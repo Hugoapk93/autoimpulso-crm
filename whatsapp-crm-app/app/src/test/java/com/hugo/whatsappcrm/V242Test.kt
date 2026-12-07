@@ -86,8 +86,8 @@ class V242Test {
     @Test
     fun `la paleta de la pildora es oscura en los dos temas`() {
         val theme = mainSrc("CrmTheme.kt")
-        assertTrue("oscuro #1F2C34", theme.contains("floatingBarBackground = Color(0xFF1F2C34)"))
-        assertTrue("claro #111B21, casi negro como Instagram", theme.contains("floatingBarBackground = Color(0xFF111B21)"))
+        // v2.4.6: píldora NEGRA en los dos temas, iconos blancos.
+        assertEquals(2, theme.split("floatingBarBackground = Color(0xFF000000)").size - 1)
         assertTrue("acceso FloatingBarBackground", theme.contains("val FloatingBarBackground"))
         assertTrue("acceso FloatingBarBorder", theme.contains("val FloatingBarBorder"))
     }
@@ -109,9 +109,9 @@ class V242Test {
     fun `los iconos son de 28 dp, trazo fino, rellenos si activos y en gris si no`() {
         val icons = mainSrc("BottomBarIcons.kt")
         assertTrue("tamaño 28 dp", icons.contains("Modifier.size(FLOATING_BAR_ICON_SIZE_DP.dp)"))
-        assertTrue("trazo fino ~2,1 dp", icons.contains("w * 0.075f"))
-        assertTrue("activo verde de marca", icons.contains("CrmColors.BrandGreen"))
-        assertTrue("inactivo gris claro", icons.contains("CrmColors.TextSecondary"))
+        assertTrue("trazo fino profesional", icons.contains("w * 0.065f"))
+        assertTrue("activo blanco relleno", icons.contains("Color.White"))
+        assertTrue("inactivo blanco atenuado", icons.contains("Color.White.copy(alpha = 0.62f)"))
         assertTrue("el activo se rellena", icons.contains("filled: Boolean"))
         assertTrue("los huecos se recortan con el fondo de la píldora", icons.contains("CrmColors.FloatingBarBackground"))
         for (name in listOf("ChatBubbleIcon", "FlowIcon", "FaqIcon", "AgendaIcon", "GearIcon")) {

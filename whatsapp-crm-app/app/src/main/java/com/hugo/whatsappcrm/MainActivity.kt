@@ -140,7 +140,11 @@ class MainActivity : ComponentActivity() {
                                 store.setStartupPermissionSequenceDone()
                                 store.setPermissionsAsked()
                                 startupPermissionSequenceDone = true
-                            }
+                            },
+                            // v2.4.6: la interfaz principal ya abrió
+                            // (no estamos en el escáner): justo ahí
+                            // se piden notificaciones y micrófono.
+                            interfaceOpen = screen !is AppScreen.Scanner
                         )
                     }
                 }
@@ -308,7 +312,8 @@ class MainActivity : ComponentActivity() {
                     onSendContact = { contact -> sendContact(s.phone, contact) },
                     onSendPoll = { question, values -> sendPoll(s.phone, question, values) },
                     savedContacts = savedContacts,
-                    onRequestContacts = { loadContacts() }
+                    onRequestContacts = { loadContacts() },
+                    onSaveContact = { request, onResult -> saveContact(request, onResult) }
                 )
             }
         }
@@ -571,6 +576,74 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * Guardado de la pantalla de contacto (v2.4.6): POST
+     * /api/contacts/update con historyVars, como escritorio
+     * (contacts.js confirmEditName); si el número cambió, después
+     * POST /api/contacts/link-lid y se vuelve a la lista (el chat
+     * viejo ya no existe con ese número, igual que en el panel).
+     * Solo se confirma a la pantalla si el servidor confirmó.
+     */
+    private fun saveContact(request: ContactSaveRequest, onResult: (Boolean) -> Unit) {
+        val link = store.loadLink()
+        if (link == null) {
+            onResult(false)
+            return
+        }
+        thread {
+            val updated = api.updateContact(
+                link.serverUrl, link.deviceToken, request.phone,
+                request.name, request.botEnabled, request.historyVars
+            )
+            when (updated) {
+                is ApiResult.Ok -> {
+                    val newPhone = request.newPhone
+                    if (newPhone.isNullOrBlank()) {
+                        refreshUsers()
+                        runOnUiThread {
+                            Toast.makeText(this, "Perfil actualizado", Toast.LENGTH_SHORT).show()
+                            onResult(true)
+                        }
+                    } else {
+                        when (val linked = api.linkContactPhone(
+                            link.serverUrl, link.deviceToken, request.phone, newPhone
+                        )) {
+                            is ApiResult.Ok -> {
+                                refreshUsers()
+                                runOnUiThread {
+                                    Toast.makeText(
+                                        this, "Contacto fusionado con número real",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    onResult(true)
+                                    closeChat()
+                                }
+                            }
+                            is ApiResult.HttpError -> runOnUiThread {
+                                if (linked.status == 401) checkLinkAsync()
+                                Toast.makeText(this, linked.message, Toast.LENGTH_LONG).show()
+                                onResult(false)
+                            }
+                            is ApiResult.NetworkError -> runOnUiThread {
+                                Toast.makeText(this, linked.message, Toast.LENGTH_LONG).show()
+                                onResult(false)
+                            }
+                        }
+                    }
+                }
+                is ApiResult.HttpError -> runOnUiThread {
+                    if (updated.status == 401) checkLinkAsync()
+                    Toast.makeText(this, updated.message, Toast.LENGTH_LONG).show()
+                    onResult(false)
+                }
+                is ApiResult.NetworkError -> runOnUiThread {
+                    Toast.makeText(this, updated.message, Toast.LENGTH_LONG).show()
+                    onResult(false)
                 }
             }
         }

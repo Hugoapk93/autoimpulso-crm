@@ -570,3 +570,62 @@ fun WaDoodleBackground(modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** Lapicito de editar (v2.4.6, pantalla de contacto): lápiz diagonal. */
+@Composable
+fun WaPencilIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
+    WaCanvas(iconSize, modifier) {
+        val w = size.width
+        val h = size.height
+        waPath(color, w) {
+            moveTo(w * 0.16f, h * 0.84f)
+            lineTo(w * 0.22f, h * 0.62f)
+            lineTo(w * 0.68f, h * 0.16f)
+            lineTo(w * 0.84f, h * 0.32f)
+            lineTo(w * 0.38f, h * 0.78f)
+            close()
+        }
+        waLine(color, Offset(w * 0.60f, h * 0.24f), Offset(w * 0.76f, h * 0.40f), w)
+    }
+}
+
+/** Teléfono (v2.4.6, botón Llamar de la pantalla de contacto). */
+@Composable
+fun WaPhoneIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
+    WaCanvas(iconSize, modifier) {
+        val w = size.width
+        val h = size.height
+        waPath(color, w) {
+            moveTo(w * 0.28f, h * 0.12f)
+            quadraticBezierTo(w * 0.16f, h * 0.16f, w * 0.18f, h * 0.30f)
+            quadraticBezierTo(w * 0.24f, h * 0.62f, w * 0.52f, h * 0.80f)
+            quadraticBezierTo(w * 0.68f, h * 0.88f, w * 0.82f, h * 0.86f)
+            lineTo(w * 0.86f, h * 0.70f)
+            lineTo(w * 0.68f, h * 0.62f)
+            lineTo(w * 0.56f, h * 0.70f)
+            quadraticBezierTo(w * 0.40f, h * 0.56f, w * 0.34f, h * 0.38f)
+            lineTo(w * 0.44f, h * 0.28f)
+            lineTo(w * 0.36f, h * 0.12f)
+            close()
+        }
+    }
+}
+
+/** Compartir (v2.4.6): flecha de reenviar, como en la captura. */
+@Composable
+fun WaShareIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
+    WaCanvas(iconSize, modifier) {
+        val w = size.width
+        val h = size.height
+        waPath(color, w) {
+            moveTo(w * 0.16f, h * 0.78f)
+            quadraticBezierTo(w * 0.16f, h * 0.46f, w * 0.48f, h * 0.42f)
+            lineTo(w * 0.64f, h * 0.42f)
+        }
+        waPath(color, w) {
+            moveTo(w * 0.52f, h * 0.22f)
+            lineTo(w * 0.84f, h * 0.44f)
+            lineTo(w * 0.52f, h * 0.66f)
+        }
+    }
+}

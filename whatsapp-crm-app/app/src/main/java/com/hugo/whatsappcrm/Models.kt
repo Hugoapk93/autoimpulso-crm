@@ -55,11 +55,25 @@ data class ChatUser(
     val unreadCount: Int,
     val botEnabled: Boolean,
     val currentStep: String?,
-    val blocked: Boolean
+    val blocked: Boolean,
+    /** Variables del cliente (history del bot, v2.4.6): las mismas que
+     * edita el panel de escritorio en contacts.js. GET /api/users las
+     * trae en cada usuario (userRowToObject: u.history). */
+    val history: Map<String, String> = emptyMap()
 ) {
     /** Nombre para mostrar: el guardado, o el teléfono si no hay nombre. */
-    val displayName: String get() = name.trim().ifEmpty { phone }
+    val displayName: String get() = Models.contactName(this)
 }
+
+/** Petición de guardado de la pantalla de contacto (v2.4.6). */
+data class ContactSaveRequest(
+    val phone: String,
+    val name: String,
+    val botEnabled: Boolean,
+    val historyVars: Map<String, String> = emptyMap(),
+    /** Teléfono nuevo si el lapicito del número lo cambió (link-lid). */
+    val newPhone: String? = null
+)
 
 data class ChatMessage(
     val id: String,
@@ -215,6 +229,17 @@ object Models {
     }
 
     fun parseUser(json: JSONObject): ChatUser {
+        val history = LinkedHashMap<String, String>()
+        val histJson = if (json.has("history") && !json.isNull("history")) {
+            json.optJSONObject("history")
+        } else null
+        if (histJson != null) {
+            val keys = histJson.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                history[k] = optStrOrEmpty(histJson, k)
+            }
+        }
         return ChatUser(
             phone = optStrOrEmpty(json, "phone"),
             name = optStrOrEmpty(json, "name"),
@@ -223,7 +248,8 @@ object Models {
             unreadCount = json.optInt("unreadCount", 0),
             botEnabled = json.optBoolean("bot_enabled", true),
             currentStep = optStr(json, "current_step"),
-            blocked = json.optBoolean("blocked", false)
+            blocked = json.optBoolean("blocked", false),
+            history = history
         )
     }
 
@@ -239,6 +265,61 @@ object Models {
             out += parseUser(obj)
         }
         return out
+    }
+
+    // ------------------------------------------------ pantalla de contacto
+    /**
+     * Nombre del contacto (v2.4.6), como el panel: nombre guardado o
+     * history.nombre/cliente/usuario; si no hay nombre, el teléfono
+     * (así en la pantalla de contacto va el número arriba Y debajo).
+     */
+    fun contactName(chat: ChatUser): String {
+        val candidates = listOf(
+            chat.name,
+            chat.history["nombre"] ?: "",
+            chat.history["cliente"] ?: "",
+            chat.history["usuario"] ?: "",
+            chat.history["name"] ?: ""
+        )
+        return candidates.firstOrNull { it.trim().isNotEmpty() }?.trim() ?: chat.phone
+    }
+
+    /** ¿Hay nombre de verdad, o el nombre mostrado es el teléfono? */
+    fun hasContactName(chat: ChatUser): Boolean = contactName(chat) != chat.phone
+
+    /** Variables del sistema, las mismas de contacts.js (escritorio). */
+    val CONTACT_SYSTEM_VARIABLES = listOf(
+        "producto_interes", "correo", "curp", "rfc",
+        "telefono", "codigo_postal", "fecha_nacimiento"
+    )
+
+    /** Variables que escritorio no lista (se manejan en otro lado). */
+    val CONTACT_IGNORED_VARIABLES = setOf(
+        "nombre", "cliente", "usuario", "name", "step", "last_step"
+    )
+
+    /**
+     * Todas las variables del cliente como en escritorio
+     * (contacts.js editCurrentContactManual): las del sistema + las
+     * que ya tiene el usuario en history + las save_var de los pasos
+     * input del flujo, sin las ignoradas, con las LLENADAS ARRIBA y
+     * desempate alfabético.
+     */
+    fun sortedContactVariables(
+        history: Map<String, String>,
+        flowSaveVars: List<String> = emptyList()
+    ): List<Pair<String, String>> {
+        val all = LinkedHashSet<String>()
+        all.addAll(CONTACT_SYSTEM_VARIABLES)
+        all.addAll(history.keys)
+        flowSaveVars.forEach { val v = it.trim(); if (v.isNotEmpty()) all.add(v) }
+        return all
+            .filter { it !in CONTACT_IGNORED_VARIABLES }
+            .map { it to (history[it] ?: "") }
+            .sortedWith(
+                compareByDescending<Pair<String, String>> { it.second.trim().isNotEmpty() }
+                    .thenBy { it.first.lowercase() }
+            )
     }
 
     fun parseMessage(json: JSONObject): ChatMessage {

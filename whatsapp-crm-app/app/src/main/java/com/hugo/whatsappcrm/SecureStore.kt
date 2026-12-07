@@ -89,8 +89,9 @@ class SecureStore(
     }
 
     /**
-     * ¿Ya corrió la secuencia de permisos de arranque de la v2.4.5
-     * (cámara -> escáner QR -> notificaciones -> micrófono, sin
+     * ¿Ya corrió la secuencia de permisos de arranque de la v2.4.6
+     * (cámara -> escáner QR -> interfaz abierta -> notificaciones
+     * -> micrófono, sin
      * pantalla previa)? Clave NUEVA a propósito: quien actualice
      * desde la v2.4.4 (con permissionsAsked ya puesto por la puerta
      * eliminada) debe ver la secuencia nueva una vez. clear() NO lo
@@ -154,7 +155,7 @@ class SecureStore(
         const val KEY_DEVICE_ID = "device_id_v1"
         const val KEY_FCM_TOKEN = "fcm_token_v1"
         const val KEY_PERMISSIONS_ASKED = "permissions_asked_v1"
-        const val KEY_STARTUP_PERMISSION_SEQUENCE = "startup_permission_sequence_v245"
+        const val KEY_STARTUP_PERMISSION_SEQUENCE = "startup_permission_sequence_v246"
         const val KEY_LAST_CONN_ERROR = "last_conn_error_v1"
         const val KEY_FLOW_VIEW_MODE = "flow_view_mode_v1"
     }

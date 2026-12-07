@@ -1,6 +1,8 @@
 package com.hugo.whatsappcrm
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.MediaPlayer
@@ -129,6 +131,9 @@ val PLACEHOLDER_TEXT = mapOf(
 // ------------------------------------------------------------ componentes
 @Composable
 fun InitialsAvatar(phone: String, name: String, sizeDp: Int = 48) {
+    // La fuente escala con el círculo: 18 sp a 48 dp (lista) y
+    // proporcional en el círculo grande de la pantalla de contacto.
+    val fontSp = (sizeDp * 18f / 48f)
     val color = Color(Models.AVATAR_COLORS[Models.avatarColorIndex(phone)])
     Box(
         modifier = Modifier
@@ -139,7 +144,7 @@ fun InitialsAvatar(phone: String, name: String, sizeDp: Int = 48) {
         Text(
             text = Models.initials(name.ifBlank { phone }),
             color = Color.White,
-            fontSize = 18.sp,
+            fontSize = fontSp.sp,
             fontWeight = FontWeight.Bold
         )
     }
@@ -310,9 +315,10 @@ fun ScannerScreen(
  *
  *  1. CÁMARA (diálogo del sistema; si ya está concedida, se salta).
  *  2. Abrir la cámara del escáner QR ([onOpenScanner], solo sin
- *     vínculo) y avisar a la máquina con onScannerOpened().
- *  3. NOTIFICACIONES en automático, sin esperar un cliente nuevo.
- *  4. MICRÓFONO en automático.
+ *     vínculo) y DEJAR TOMAR EL QR: nada se pide encima del escáner.
+ *  3. Cuando el escaneo se cierra y la interfaz principal ya abre
+ *     ([interfaceOpen]), NOTIFICACIONES en automático y después
+ *     MICRÓFONO, sin esperar un cliente nuevo.
  *
  * Un permiso ya concedido no se vuelve a pedir. Negar uno no
  * bloquea: se sigue con el siguiente y al terminar se llama
@@ -325,7 +331,12 @@ fun StartupPermissionSequenceHost(
     openScannerAfterCamera: Boolean,
     permissionRefreshTick: Int,
     onOpenScanner: () -> Unit,
-    onDone: () -> Unit
+    onDone: () -> Unit,
+    // v2.4.6: true cuando la interfaz principal ya está visible
+    // (vinculación hecha y escaneo cerrado, o ya había vínculo).
+    // Notificaciones y micrófono se piden justo ahí, no encima del
+    // escáner QR.
+    interfaceOpen: Boolean = false
 ) {
     val context = LocalContext.current
     val machine = remember {
@@ -354,6 +365,16 @@ fun StartupPermissionSequenceHost(
                 val next = machine.onScannerOpened()
                 if (next != null) applyAction(next)
             }
+            StartupAction.WaitForInterface -> {
+                // Dejar tomar el QR: si la interfaz ya abrió (p. ej.
+                // vinculación rapidísima), seguir de inmediato; si
+                // no, el LaunchedEffect(interfaceOpen) de abajo
+                // reanuda la secuencia cuando abra.
+                if (interfaceOpen) {
+                    val next = machine.onInterfaceOpened()
+                    if (next != null) applyAction(next)
+                }
+            }
             StartupAction.Done -> {
                 if (!finished) {
                     finished = true
@@ -380,6 +401,15 @@ fun StartupPermissionSequenceHost(
     LaunchedEffect(Unit) {
         val first = machine.start { permission -> isGranted(permission) }
         if (first != null) applyAction(first)
+    }
+
+    // v2.4.6: el escaneo se cerró y la interfaz principal ya abrió:
+    // justo ahí se piden notificaciones y luego micrófono.
+    LaunchedEffect(interfaceOpen) {
+        if (interfaceOpen) {
+            val next = machine.onInterfaceOpened()
+            if (next != null) applyAction(next)
+        }
     }
 
     // Al volver de Ajustes se re-revisa el estado real: lo que se
@@ -702,7 +732,11 @@ fun ChatScreen(
     onSendContact: ((SavedContact) -> Unit)? = null,
     onSendPoll: ((String, List<String>) -> Unit)? = null,
     savedContacts: List<SavedContact> = emptyList(),
-    onRequestContacts: (() -> Unit)? = null
+    onRequestContacts: (() -> Unit)? = null,
+    // Pantalla de contacto (v2.4.6): guardar nombre/teléfono/variables
+    // por POST /api/contacts/update (+ link-lid si cambia el número),
+    // como escritorio. El callback avisa si el servidor confirmó.
+    onSaveContact: ((ContactSaveRequest, (Boolean) -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val chat = store.chats.find { Models.roomKey(it.phone) == Models.roomKey(phone) }
@@ -741,6 +775,8 @@ fun ChatScreen(
     var contactQuery by remember { mutableStateOf("") }
     var showPollDialog by remember { mutableStateOf(false) }
     var showMoveDialog by remember { mutableStateOf(false) }
+    // Pantalla de contacto (v2.4.6): se abre tocando la cabecera.
+    var showContactProfile by remember { mutableStateOf(false) }
     var confirmMoveStep by remember { mutableStateOf<String?>(null) }
     var confirmFilter by remember { mutableStateOf<FlowOption?>(null) }
 
@@ -894,6 +930,7 @@ fun ChatScreen(
 
     BackHandler {
         when {
+            showContactProfile -> showContactProfile = false
             showEmojiPicker -> showEmojiPicker = false
             viewerMsg != null -> viewerMsg = null
             mediaPreview != null -> {
@@ -916,11 +953,28 @@ fun ChatScreen(
         }
     }
 
+    if (showContactProfile) {
+        ContactProfileScreen(
+            chat = chat,
+            phone = phone,
+            flowSaveVars = flowSteps.map { it.saveVar },
+            onBack = { showContactProfile = false },
+            onSaveContact = onSaveContact
+        )
+        return
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Tocar la cabecera (foto/nombre) abre la pantalla
+                    // de contacto (v2.4.6); el switch de la derecha
+                    // sigue pausando/reanudando sin abrirla.
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { showContactProfile = true }
+                    ) {
                         InitialsAvatar(phone = phone, name = name, sizeDp = 40)
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
@@ -3245,6 +3299,312 @@ fun PlaceholderScreen(section: Section) {
             fontSize = 14.sp,
             color = CrmColors.TextSecondary,
             textAlign = TextAlign.Center
+        )
+    }
+}
+
+// ------------------------------------------- pantalla de contacto (v2.4.6)
+/**
+ * Pantalla de contacto al tocar la cabecera del chat (v2.4.6), como
+ * la captura de WhatsApp real que mandó Hugo: fondo negro en oscuro
+ * (Surface), iniciales grandes centradas (sin foto real: el bot no
+ * las guarda, igual que en la lista), nombre grande centrado,
+ * número gris debajo, botones ovalados y filas con icono y texto.
+ *
+ * Adaptaciones nuestras:
+ *  - Si no hay nombre, el número va arriba Y debajo.
+ *  - Nombre y teléfono llevan su lapicito: editar guarda por
+ *    POST /api/contacts/update (nombre) y, si el número cambia,
+ *    POST /api/contacts/link-lid, EXACTAMENTE como escritorio
+ *    (contacts.js confirmEditName).
+ *  - Todas las variables del cliente como en escritorio: sistema +
+ *    history + save_var del flujo, llenadas arriba, cada una con su
+ *    lapicito; guardar manda historyVars en el mismo endpoint.
+ *  - Botones solo reales: Llamar abre el marcador con el número y
+ *    Compartir comparte el número. Buscar NO va: en la app no hay
+ *    búsqueda dentro del chat y nada de botones de adorno.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ContactProfileScreen(
+    chat: ChatUser?,
+    phone: String,
+    flowSaveVars: List<String> = emptyList(),
+    onBack: () -> Unit,
+    onSaveContact: ((ContactSaveRequest, (Boolean) -> Unit) -> Unit)? = null
+) {
+    val context = LocalContext.current
+    val baseChat = chat ?: ChatUser(
+        phone = phone, name = "", lastMessage = "", lastActive = "",
+        unreadCount = 0, botEnabled = true, currentStep = null, blocked = false
+    )
+    // Estado local editable: se actualiza solo si el servidor confirma.
+    var contactName by remember(phone) { mutableStateOf(Models.contactName(baseChat)) }
+    var contactPhone by remember(phone) { mutableStateOf(baseChat.phone) }
+    var history by remember(phone) { mutableStateOf(baseChat.history) }
+    var saving by remember { mutableStateOf(false) }
+    // Qué se está editando: "nombre", "telefono" o la clave de variable.
+    var editing by remember { mutableStateOf<String?>(null) }
+    var editValue by remember { mutableStateOf("") }
+
+    fun save(request: ContactSaveRequest, onConfirmed: () -> Unit) {
+        val saver = onSaveContact
+        if (saver == null || saving) return
+        saving = true
+        saver(request) { ok ->
+            saving = false
+            if (ok) onConfirmed()
+            editing = null
+        }
+    }
+
+    val variables = Models.sortedContactVariables(history, flowSaveVars)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CrmColors.Surface)
+            .verticalScroll(rememberScrollState())
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, start = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            WaBackIcon(
+                color = CrmColors.TextPrimary,
+                iconSize = 28.dp,
+                modifier = Modifier.padding(8.dp).clickable { onBack() }
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            InitialsAvatar(phone = contactPhone, name = contactName, sizeDp = 140)
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        // Nombre centrado con su lapicito (número en ambos si no hay nombre).
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = contactName,
+                color = CrmColors.TextPrimary,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            WaPencilIcon(
+                color = CrmColors.TextSecondary,
+                iconSize = 20.dp,
+                modifier = Modifier.padding(start = 8.dp).clickable {
+                    editing = "nombre"
+                    editValue = if (contactName == contactPhone) "" else contactName
+                }
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = contactPhone,
+                color = CrmColors.TextSecondary,
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center
+            )
+            WaPencilIcon(
+                color = CrmColors.TextSecondary,
+                iconSize = 18.dp,
+                modifier = Modifier.padding(start = 8.dp).clickable {
+                    editing = "telefono"
+                    editValue = contactPhone
+                }
+            )
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        // Botones ovalados como en la captura, solo los reales.
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .background(CrmColors.CardBackground, RoundedCornerShape(26.dp))
+                        .clickable {
+                            try {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_DIAL, Uri.parse("tel:$contactPhone"))
+                                )
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "No se pudo abrir el marcador", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    WaPhoneIcon(color = CrmColors.TextPrimary, iconSize = 24.dp)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(text = "Llamar", color = CrmColors.TextPrimary, fontSize = 14.sp)
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .background(CrmColors.CardBackground, RoundedCornerShape(26.dp))
+                        .clickable {
+                            try {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, contactPhone)
+                                }
+                                context.startActivity(Intent.createChooser(send, "Compartir número"))
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "No se pudo compartir", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    WaShareIcon(color = CrmColors.TextPrimary, iconSize = 24.dp)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(text = "Compartir", color = CrmColors.TextPrimary, fontSize = 14.sp)
+            }
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        Divider(color = CrmColors.Divider)
+        // Todas las variables, llenadas arriba, editables con lapicito.
+        Text(
+            text = "Variables del flujo",
+            color = CrmColors.TextPrimary,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp)
+        )
+        for ((key, value) in variables) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        editing = key
+                        editValue = value
+                    }
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WaDocIcon(color = CrmColors.TextSecondary, iconSize = 24.dp)
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = key, color = CrmColors.TextPrimary, fontSize = 16.sp)
+                    Text(
+                        text = if (value.trim().isEmpty()) "(Vacía)" else value,
+                        color = CrmColors.TextSecondary,
+                        fontSize = 14.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                WaPencilIcon(color = CrmColors.TextSecondary, iconSize = 18.dp)
+            }
+            Divider(color = CrmColors.Divider, modifier = Modifier.padding(start = 60.dp))
+        }
+        Spacer(modifier = Modifier.height(32.dp))
+    }
+
+    val editingKey = editing
+    if (editingKey != null) {
+        val title = when (editingKey) {
+            "nombre" -> "Editar nombre"
+            "telefono" -> "Editar teléfono"
+            else -> "Editar $editingKey"
+        }
+        AlertDialog(
+            onDismissRequest = { if (!saving) editing = null },
+            title = { Text(text = title) },
+            text = {
+                TextField(
+                    value = editValue,
+                    onValueChange = { editValue = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !saving,
+                    onClick = {
+                        val value = editValue.trim()
+                        when (editingKey) {
+                            "nombre" -> {
+                                if (value.isEmpty()) {
+                                    Toast.makeText(context, "El nombre no puede estar vacío", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    save(
+                                        ContactSaveRequest(
+                                            phone = contactPhone, name = value,
+                                            botEnabled = baseChat.botEnabled
+                                        )
+                                    ) {
+                                        contactName = value
+                                        history = history + ("nombre" to value)
+                                    }
+                                }
+                            }
+                            "telefono" -> {
+                                val digits = value.filter { it.isDigit() }
+                                if (digits.length < 10) {
+                                    Toast.makeText(context, "Escribe el número completo", Toast.LENGTH_SHORT).show()
+                                } else if (Models.roomKey(digits) == Models.roomKey(contactPhone)) {
+                                    editing = null
+                                } else {
+                                    save(
+                                        ContactSaveRequest(
+                                            phone = contactPhone,
+                                            name = if (contactName == contactPhone) digits else contactName,
+                                            botEnabled = baseChat.botEnabled,
+                                            newPhone = digits
+                                        )
+                                    ) {
+                                        contactPhone = digits
+                                    }
+                                }
+                            }
+                            else -> {
+                                save(
+                                    ContactSaveRequest(
+                                        phone = contactPhone,
+                                        name = if (contactName == contactPhone) contactPhone else contactName,
+                                        botEnabled = baseChat.botEnabled,
+                                        historyVars = mapOf(editingKey to value)
+                                    )
+                                ) {
+                                    history = history + (editingKey to value)
+                                }
+                            }
+                        }
+                    }
+                ) { Text(text = if (saving) "Guardando…" else "Guardar") }
+            },
+            dismissButton = {
+                TextButton(enabled = !saving, onClick = { editing = null }) {
+                    Text(text = "Cancelar")
+                }
+            }
         )
     }
 }

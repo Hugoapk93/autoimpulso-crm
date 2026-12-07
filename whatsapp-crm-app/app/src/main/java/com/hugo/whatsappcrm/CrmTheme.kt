@@ -65,10 +65,10 @@ data class CrmPalette(
     val selectedIndicator: Color,
     val errorRed: Color,
     /**
-     * Fondo de la píldora flotante de navegación (v2.4.2, como la de
-     * Instagram: oscura en los dos temas, como la píldora negra de la
-     * captura). Oscuro: #1F2C34 (el gris verdoso de WhatsApp);
-     * claro: #111B21 (casi negro, como la píldora de Instagram).
+     * Fondo de la píldora flotante de navegación (v2.4.6, pedido de
+     * Hugo): NEGRO #000000 en los dos temas, con los iconos en
+     * blanco (ver BottomBarIcons.kt). En claro se distingue del
+     * fondo blanco por contraste, como la píldora de Instagram.
      */
     val floatingBarBackground: Color,
     /** Borde de 1 dp de la píldora (oscuro #2A3942; en claro no se ve). */
@@ -96,9 +96,9 @@ val LightPalette = CrmPalette(
     inputBackground = Color(0xFFFFFFFF),
     inputBarBackground = Color(0xFFF0F2F5),
     dayChipBackground = Color(0xFFFFFFFF),
-    selectedIndicator = Color(0xFFE6F4F1),
+    selectedIndicator = Color(0x29FFFFFF),
     errorRed = Color(0xFFB00020),
-    floatingBarBackground = Color(0xFF111B21),
+    floatingBarBackground = Color(0xFF000000),
     floatingBarBorder = Color.Transparent
 )
 
@@ -123,9 +123,9 @@ val DarkPalette = CrmPalette(
     inputBackground = Color(0xFF1F2C34),
     inputBarBackground = Color(0xFF0B141A),
     dayChipBackground = Color(0xFF182229),
-    selectedIndicator = Color(0xFF1F3D36),
+    selectedIndicator = Color(0x29FFFFFF),
     errorRed = Color(0xFFF15C6D),
-    floatingBarBackground = Color(0xFF1F2C34),
+    floatingBarBackground = Color(0xFF000000),
     floatingBarBorder = Color(0xFF2A3942)
 )
 
