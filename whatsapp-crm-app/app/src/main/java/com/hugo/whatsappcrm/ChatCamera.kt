@@ -94,7 +94,9 @@ import kotlinx.coroutines.withContext
  * en la vista previa, y se envía como vídeo normal porque el bot
  * no puede mandar la nota redonda de WhatsApp (límite honesto).
  * Cada botón visible funciona: si la cámara no tiene flash (la
- * frontal típica), el botón de flash no se pinta.
+ * frontal típica), el botón de flash no se pinta. Hay UN solo
+ * botón de flash, el de arriba (v2.4.11: Hugo eliminó el segundo
+ * rayo que iba al lado del capturador).
  */
 @Composable
 fun ChatCameraScreen(
@@ -389,19 +391,11 @@ fun ChatCameraScreen(
                 }) {
                     WaImageIcon(color = Color.White, iconSize = 24.dp)
                 }
-                if (flashSupported) {
-                    CameraCircleButton(sizeDp = 52, onClick = {
-                        flash = ChatMedia.nextFlashMode(flash, mode != ChatMedia.CameraMode.FOTO)
-                    }) {
-                        WaFlashIcon(
-                            color = Color.White,
-                            off = flash == ChatMedia.FlashMode.OFF,
-                            iconSize = 24.dp
-                        )
-                    }
-                } else {
-                    Spacer(modifier = Modifier.size(52.dp))
-                }
+                // v2.4.11: aquí iba un segundo botón de flash, al
+                // lado del capturador; Hugo pidió eliminarlo. Se
+                // queda solo el flash de arriba. El hueco conserva
+                // el disparo centrado entre galería y cambiar cámara.
+                Spacer(modifier = Modifier.size(52.dp))
                 // Botón grande de disparo: blanco en Foto, rojo al
                 // grabar vídeo/nota (cuadrado para parar).
                 Box(

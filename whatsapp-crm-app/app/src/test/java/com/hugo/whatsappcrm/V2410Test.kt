@@ -78,7 +78,7 @@ class V2410Test {
         // La píldora sigue creciendo/encogiéndose con la lista
         // dentro, como en la v2.4.9: solo dejó de empujar.
         assertTrue("animación de crecer/encoger",
-            chat.contains(".animateContentSize(animationSpec = tween(MOVE_PANEL_ANIM_MS))"))
+            chat.contains("animateDpAsState(") && chat.contains(".height(pillAnimatedHeightDp)"))
         val panelIdx = chat.indexOf("MoveStepPanel(")
         val inputIdx = chat.indexOf("placeholder = { Text(\"Mensaje\"")
         assertTrue("la lista sigue dentro de la píldora", panelIdx in 0 until inputIdx)
@@ -193,12 +193,12 @@ class V2410Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `version 2_4_10 versionCode 21 y artefacto de Actions`() {
+    fun `version 2_4_11 versionCode 22 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 21"))
-        assertTrue(gradle.contains("versionName '2.4.10'"))
+        assertTrue(gradle.contains("versionCode 22"))
+        assertTrue(gradle.contains("versionName '2.4.11'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.10"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.10)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.11"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.11)"))
     }
 }

@@ -223,11 +223,14 @@ class V244Test {
     }
 
     @Test
-    fun `el escaner se abre en la secuencia y el boton queda para reintentar`() {
+    fun `el escaner se abre en automatico sin boton`() {
         val src = mainSrc("AppScreens.kt")
         val scanner = screenBlock(src, "fun ScannerScreen", "// ------------------------------------------- secuencia de permisos v2.4.5")
-        assertTrue("apertura automática tras la cámara", scanner.contains("autoOpenCamera"))
-        assertTrue("el botón sigue para reintentar sin permiso", scanner.contains("Abrir cámara para escanear"))
+        // v2.4.11: sin botón; apertura automática tras el permiso
+        // y texto claro si quedó negado.
+        assertFalse("sin botón de activar cámara", scanner.contains("Abrir cámara para escanear"))
+        assertTrue("apertura automática tras el permiso", scanner.contains("if (!cameraOpened)"))
+        assertTrue("texto claro si falta el permiso", scanner.contains("Falta el permiso de cámara"))
         assertTrue("re-chequeo al volver de Ajustes", scanner.contains("permissionRefreshTick"))
     }
 

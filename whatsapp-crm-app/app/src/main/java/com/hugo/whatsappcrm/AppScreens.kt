@@ -13,7 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -89,8 +90,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
@@ -156,17 +159,20 @@ fun InitialsAvatar(phone: String, name: String, sizeDp: Int = 48) {
 
 // -------------------------------------------------------------- escáner QR
 /**
- * Escáner QR (v2.4.5): en el primer paso de la secuencia de
- * arranque la cámara se abre en automático tras el diálogo de
- * permiso de cámara ([autoOpenCamera] = true, sin vínculo). Fuera
- * de esa secuencia se abre con el botón "Abrir cámara para
- * escanear" o tocando el marco; si falta el permiso, se pide ahí
- * mismo. El permiso se VUELVE A REVISAR cada vez que cambia
- * [permissionRefreshTick] (MainActivity lo sube en onResume): si el
- * usuario activó la cámara en Ajustes, al volver se reconoce y la
- * cámara arranca, sin estado viejo de "bloqueado/sin pedir" como
- * en el video de Hugo. onCameraOpened avisa a MainActivity para
- * que onResume solo la reanude si ya se abrió en esta sesión.
+ * Escáner QR (v2.4.5, botón eliminado en v2.4.11): la cámara se
+ * abre EN AUTOMÁTICO en cuanto el permiso de cámara está
+ * concedido, sin botón intermedio. Hugo pidió eliminar el botón de
+ * activar la cámara que salía la primera vez y desaparecía al
+ * dar el permiso: no se ocupa. El permiso lo pide
+ * la secuencia de arranque (diálogo del sistema, paso 1); aquí
+ * solo se lee el estado REAL y se VUELVE A REVISAR cada vez que
+ * cambia [permissionRefreshTick] (MainActivity lo sube en
+ * onResume): si el usuario activó la cámara en Ajustes, al volver
+ * se reconoce y la cámara arranca sola, sin estado viejo de
+ * "bloqueado/sin pedir". Si el permiso quedó negado, se muestra
+ * un texto claro de qué falta y dónde activarlo, sin botón.
+ * onCameraOpened avisa a MainActivity para que onResume solo la
+ * reanude si ya se abrió en esta sesión.
  */
 @Composable
 fun ScannerScreen(
@@ -175,7 +181,6 @@ fun ScannerScreen(
     linking: Boolean,
     onQrRead: (String) -> Unit,
     onCameraOpened: () -> Unit = {},
-    autoOpenCamera: Boolean = false,
     permissionRefreshTick: Int = 0
 ) {
     val context = LocalContext.current
@@ -188,55 +193,32 @@ fun ScannerScreen(
     }
     // El controlador lo crea MainActivity (necesita reanudarlo tras un QR
     // malo); aquí solo se monta su SurfaceView y se arranca/para.
-    // La cámara se abre en automático en el paso 1 de la secuencia
-    // (autoOpenCamera) o por acción del usuario (botón o marco):
-    // al conceder el permiso aquí, también se marca como abierta.
+    // v2.4.11: sin botón de activar cámara (Hugo lo eliminó): en
+    // cuanto el permiso está concedido, la cámara se abre sola.
     var cameraOpened by remember { mutableStateOf(false) }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasCameraPermission = granted
-        if (granted) {
-            cameraOpened = true
-            onCameraOpened()
-        } else {
-            error = "Sin permiso de cámara no se puede leer el QR."
-        }
-    }
-
-    fun openCamera() {
-        if (hasCameraPermission) {
-            cameraOpened = true
-            onCameraOpened()
-        } else {
-            permissionLauncher.launch(Manifest.permission.CAMERA)
-        }
-    }
 
     DisposableEffect(Unit) {
         onDispose { controller.release() }
     }
     // Re-chequeo al volver de Ajustes (v2.4.5) y apertura en
-    // automático del paso 1: cada vez que MainActivity sube
-    // permissionRefreshTick en onResume se vuelve a leer el permiso
-    // REAL; si ahora está concedido y la cámara debía estar abierta
-    // (secuencia de arranque o el usuario ya la abrió), se abre.
-    LaunchedEffect(autoOpenCamera, permissionRefreshTick) {
+    // automático (v2.4.11, sin botón): cada vez que MainActivity
+    // sube permissionRefreshTick en onResume se vuelve a leer el
+    // permiso REAL; si está concedido, la cámara se abre sola.
+    LaunchedEffect(permissionRefreshTick) {
         val grantedNow = ContextCompat.checkSelfPermission(
             context, Manifest.permission.CAMERA
         ) == PackageManager.PERMISSION_GRANTED
         hasCameraPermission = grantedNow
         if (grantedNow) {
             error = null
-            if (autoOpenCamera && !cameraOpened) {
+            if (!cameraOpened) {
                 cameraOpened = true
                 onCameraOpened()
             }
         }
     }
-    // Arranca el controlador solo cuando la cámara ya se abrió
-    // (secuencia de arranque, botón o marco): sin cameraOpened no
-    // hay start().
+    // Arranca el controlador solo cuando la cámara ya se abrió en
+    // automático tras el permiso: sin cameraOpened no hay start().
     LaunchedEffect(cameraOpened, hasCameraPermission) {
         if (cameraOpened && hasCameraPermission) {
             if (!controller.hasBackCamera()) {
@@ -256,7 +238,8 @@ fun ScannerScreen(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        // Marco del escáner: tocarlo también abre la cámara.
+        // Marco del escáner (solo el marco: v2.4.11, sin botón ni
+        // toque para abrir la cámara, se abre sola tras el permiso).
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
@@ -265,7 +248,6 @@ fun ScannerScreen(
                 modifier = Modifier
                     .size(260.dp)
                     .border(3.dp, Color.White, RoundedCornerShape(16.dp))
-                    .clickable { if (!cameraOpened) openCamera() }
             )
         }
         Column(
@@ -289,14 +271,21 @@ fun ScannerScreen(
                 Text(text = error!!, color = Color(0xFFFFCDD2), fontSize = 15.sp, textAlign = TextAlign.Center)
             }
         }
-        if (!cameraOpened) {
-            Button(
-                onClick = { openCamera() },
-                colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp)
-            ) {
-                Text(text = "Abrir cámara para escanear", color = Color.White, fontSize = 16.sp)
-            }
+        if (!hasCameraPermission && !linking) {
+            // Sin permiso y sin botón (v2.4.11): texto claro de qué
+            // falta. El diálogo lo pide la secuencia de arranque;
+            // si quedó negado, se activa en Ajustes y al volver la
+            // cámara arranca sola (re-chequeo en onResume).
+            Text(
+                text = "Falta el permiso de cámara para leer el QR. " +
+                    "Si lo negaste, actívalo en Ajustes > Aplicaciones > " +
+                    "WhatsApp CRM > Permisos > Cámara y vuelve a esta pantalla.",
+                color = Color.White,
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = 72.dp, start = 32.dp, end = 32.dp)
+            )
         }
         if (linking) {
             Column(
@@ -1180,11 +1169,18 @@ fun ChatScreen(
                         }
                 )
             }
+            // v2.4.11 (video de Hugo): esta columna ya NO lleva
+            // animateContentSize. Esa animación ancla el contenido
+            // ARRIBA del hueco animado (en Compose 1.3 ni siquiera
+            // tiene parámetro de anclaje), así que al encoger la
+            // píldora se reducía arriba y luego bajaba a su lugar,
+            // como un bug. Ahora la altura de la píldora se anima
+            // abajo con animateDpAsState y el contenido va pegado
+            // al borde inferior: solo se mueve la parte de arriba.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .animateContentSize(animationSpec = tween(MOVE_PANEL_ANIM_MS))
             ) {
                 // La lista del rayito ya NO va aquí como segundo
                 // módulo encima de la píldora (v2.4.8): desde la
@@ -1212,6 +1208,20 @@ fun ChatScreen(
                     }
                 }
                 if (recording) {
+                    // Altura animada de la píldora (v2.4.11): se
+                    // mide el contenido real (fila de escribir, o
+                    // lista del rayito + fila) y se anima SOLO la
+                    // altura de la caja, con el contenido pegado
+                    // abajo. El borde inferior no se mueve nunca;
+                    // crece/se reduce solo la parte de arriba.
+                    var pillContentHeightDp by remember {
+                        mutableStateOf(CHAT_FLOATING_INPUT_PILL_HEIGHT_DP)
+                    }
+                    val pillAnimatedHeightDp by animateDpAsState(
+                        targetValue = pillContentHeightDp.dp,
+                        animationSpec = tween(MOVE_PANEL_ANIM_MS)
+                    )
+                    val pillDensity = LocalDensity.current
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1258,6 +1268,20 @@ fun ChatScreen(
                         }
                     }
                 } else if (audioPreview != null) {
+                    // Altura animada de la píldora (v2.4.11): se
+                    // mide el contenido real (fila de escribir, o
+                    // lista del rayito + fila) y se anima SOLO la
+                    // altura de la caja, con el contenido pegado
+                    // abajo. El borde inferior no se mueve nunca;
+                    // crece/se reduce solo la parte de arriba.
+                    var pillContentHeightDp by remember {
+                        mutableStateOf(CHAT_FLOATING_INPUT_PILL_HEIGHT_DP)
+                    }
+                    val pillAnimatedHeightDp by animateDpAsState(
+                        targetValue = pillContentHeightDp.dp,
+                        animationSpec = tween(MOVE_PANEL_ANIM_MS)
+                    )
+                    val pillDensity = LocalDensity.current
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1335,6 +1359,20 @@ fun ChatScreen(
                     // real: el anterior no cabía en la píldora a
                     // 360 dp y se partía en dos líneas (ver
                     // Models.messagePlaceholderFits).
+                    // Altura animada de la píldora (v2.4.11): se
+                    // mide el contenido real (fila de escribir, o
+                    // lista del rayito + fila) y se anima SOLO la
+                    // altura de la caja, con el contenido pegado
+                    // abajo. El borde inferior no se mueve nunca;
+                    // crece/se reduce solo la parte de arriba.
+                    var pillContentHeightDp by remember {
+                        mutableStateOf(CHAT_FLOATING_INPUT_PILL_HEIGHT_DP)
+                    }
+                    val pillAnimatedHeightDp by animateDpAsState(
+                        targetValue = pillContentHeightDp.dp,
+                        animationSpec = tween(MOVE_PANEL_ANIM_MS)
+                    )
+                    val pillDensity = LocalDensity.current
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1352,13 +1390,31 @@ fun ChatScreen(
                         // píldora crece, como en el video.
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        Column(
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .animateContentSize(animationSpec = tween(MOVE_PANEL_ANIM_MS))
+                                .height(pillAnimatedHeightDp)
                                 .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))
                                 .background(CrmColors.ChatInputPillBackground, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))
                                 .clip(RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))
+                        ) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                // Sin tope de alto al medir: si no,
+                                // la lista crecida quedaría capada
+                                // por la altura animada y la píldora
+                                // nunca crecería. Pegada abajo, lo
+                                // que sobra se recorta por arriba
+                                // mientras la caja crece.
+                                .wrapContentHeight(align = Alignment.Bottom, unbounded = true)
+                                .onSizeChanged { size ->
+                                    val h = with(pillDensity) { size.height.toDp().value }
+                                    if (kotlin.math.abs(h - pillContentHeightDp) > 0.5f) {
+                                        pillContentHeightDp = h
+                                    }
+                                }
                         ) {
                             if (showMovePanel) {
                                 MoveStepPanel(
@@ -1443,6 +1499,7 @@ fun ChatScreen(
                                 )
                             }
                             }
+                        }
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         // Botón redondo como WhatsApp (v2.4.8):

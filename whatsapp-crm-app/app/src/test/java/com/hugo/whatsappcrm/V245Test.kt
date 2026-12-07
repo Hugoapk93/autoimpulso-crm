@@ -252,11 +252,11 @@ class V245Test {
         assertTrue(scanner.contains("permissionRefreshTick"))
         assertTrue(
             "el escáner vuelve a leer checkSelfPermission",
-            scanner.contains("LaunchedEffect(autoOpenCamera, permissionRefreshTick)")
+            scanner.contains("LaunchedEffect(permissionRefreshTick)")
         )
         assertTrue(
             "si se activó en Ajustes, la cámara se abre al volver",
-            scanner.contains("if (autoOpenCamera && !cameraOpened)")
+            scanner.contains("if (!cameraOpened)")
         )
     }
 
@@ -279,7 +279,7 @@ class V245Test {
             "sin vínculo se abre el escáner tras la cámara",
             activity.contains("openScannerAfterCamera = !store.isLinked")
         )
-        assertTrue(activity.contains("autoOpenCamera = scannerOpenedByUser"))
+        assertFalse("v2.4.11: sin botón ni autoOpenCamera, abre sola tras el permiso", activity.contains("autoOpenCamera"))
     }
 
     @Test
@@ -314,9 +314,17 @@ class V245Test {
             "fun ScannerScreen",
             "// ------------------------------------------- secuencia de permisos v2.4.5"
         )
-        assertTrue(
-            "el botón del escáner vuelve a pedir la cámara",
+        // v2.4.11: Hugo eliminó el botón del escáner; ya no
+        // vuelve a pedir la cámara ahí. La pide la secuencia de
+        // arranque y el escáner abre sola tras el permiso, con
+        // texto claro si quedó negado.
+        assertFalse(
+            "el escáner ya no pide la cámara con botón",
             scanner.contains("permissionLauncher.launch(Manifest.permission.CAMERA)")
+        )
+        assertTrue(
+            "abre en automático tras el permiso",
+            scanner.contains("if (!cameraOpened)")
         )
         assertTrue(
             "el micrófono vuelve a pedir RECORD_AUDIO al tocarlo",
@@ -329,12 +337,12 @@ class V245Test {
     }
 
     @Test
-    fun `version 2_4_10 versionCode 21 y artefacto de Actions`() {
+    fun `version 2_4_11 versionCode 22 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 21"))
-        assertTrue(gradle.contains("versionName '2.4.10'"))
+        assertTrue(gradle.contains("versionCode 22"))
+        assertTrue(gradle.contains("versionName '2.4.11'"))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("whatsapp-crm-2.4.10"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.10)"))
+        assertTrue(workflow.contains("whatsapp-crm-2.4.11"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.11)"))
     }
 }

@@ -151,16 +151,18 @@ class V243Test {
     }
 
     @Test
-    fun `el escaner abre la camara en la secuencia y tambien con boton o marco`() {
+    fun `el escaner abre la camara en automatico sin boton`() {
         // v2.4.5: paso 1 = diálogo de cámara y abrir el escáner QR.
         val src = mainSrc("AppScreens.kt")
         val scanner = screenBlock(src, "fun ScannerScreen", "// ------------------------------------------- secuencia de permisos v2.4.5")
-        assertTrue("apertura automática de la secuencia", scanner.contains("autoOpenCamera"))
+        // v2.4.11: Hugo eliminó el botón de activar la cámara;
+        // se abre sola en cuanto el permiso está concedido.
+        assertFalse("sin botón de activar cámara", scanner.contains("Abrir cámara para escanear"))
+        assertFalse("sin toque en el marco para abrir", scanner.contains("openCamera()"))
         assertTrue("re-chequeo al volver de Ajustes", scanner.contains("permissionRefreshTick"))
-        assertTrue("botón claro para reintentar", scanner.contains("Abrir cámara para escanear"))
         assertTrue("la apertura es un estado", scanner.contains("var cameraOpened by remember"))
-        assertTrue("el botón solo sale si aún no se abrió", scanner.contains("if (!cameraOpened)"))
-        assertTrue("el marco también abre la cámara", scanner.contains(".clickable { if (!cameraOpened) openCamera() }"))
+        assertTrue("apertura automática tras el permiso", scanner.contains("if (!cameraOpened)"))
+        assertTrue("texto claro si falta el permiso", scanner.contains("Falta el permiso de cámara"))
         val start = scanner.substringAfter("LaunchedEffect(cameraOpened")
         assertTrue("arranca cuando la cámara se abrió", start.contains("controller.start()"))
     }
@@ -227,12 +229,12 @@ class V243Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `la version es 2_4_10 versionCode 21 y el artefacto es whatsapp-crm-2_4_10`() {
+    fun `la version es 2_4_11 versionCode 22 y el artefacto es whatsapp-crm-2_4_11`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 21"))
-        assertTrue(gradle.contains("versionName '2.4.10'"))
+        assertTrue(gradle.contains("versionCode 22"))
+        assertTrue(gradle.contains("versionName '2.4.11'"))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.10"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.10)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.11"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.11)"))
     }
 }

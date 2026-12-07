@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
     private var fcmPhone: String? = null
 
     /** La cámara del escáner está abierta en esta sesión (paso 1 de
-     * la secuencia v2.4.5, botón o marco): onResume la reanuda y el
+     * la secuencia v2.4.5, en automático tras el permiso): onResume
      * escáner la abre en automático si el permiso está concedido.
      * Se apaga al volver al escáner por fallo de red/desvinculación
      * fuera de la secuencia. Es estado Compose para que el escáner
@@ -191,7 +191,7 @@ class MainActivity : ComponentActivity() {
             if (open != null) socketClient?.emitJoinChat(open)
         } else if (screen is AppScreen.Scanner) {
             // La cámara se reanuda si ya se abrió en esta sesión
-            // (secuencia de arranque, botón o marco) Y el permiso
+            // (en automático tras el permiso) Y el permiso
             // está concedido AHORA (re-chequeo tras Ajustes).
             if (scannerOpenedByUser &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
@@ -224,9 +224,8 @@ class MainActivity : ComponentActivity() {
                 linking = linking,
                 onQrRead = { text -> onQrRead(text) },
                 onCameraOpened = { scannerOpenedByUser = true },
-                // Paso 1 de la secuencia v2.4.5: tras el diálogo de
-                // cámara, la cámara del QR se abre en automático.
-                autoOpenCamera = scannerOpenedByUser,
+                // v2.4.11: sin botón de activar cámara; el escáner
+                // abre la cámara en automático tras el permiso.
                 permissionRefreshTick = permissionRefreshTick
             )
             is AppScreen.Main -> androidx.compose.foundation.layout.Box(

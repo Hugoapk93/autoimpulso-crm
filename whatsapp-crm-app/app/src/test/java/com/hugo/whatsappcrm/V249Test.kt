@@ -57,7 +57,7 @@ class V249Test {
     fun `la lista vive dentro de la pildora arriba de la fila de escribir`() {
         val chat = chatScreen()
         assertTrue("píldora con animación de tamaño",
-            chat.contains(".animateContentSize(animationSpec = tween(MOVE_PANEL_ANIM_MS))"))
+            chat.contains("animateDpAsState(") && chat.contains(".height(pillAnimatedHeightDp)"))
         assertTrue("fondo de la píldora según crecida",
             chat.contains(".background(CrmColors.ChatInputPillBackground, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))"))
         val panelIdx = chat.indexOf("MoveStepPanel(")
@@ -317,12 +317,12 @@ class V249Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `version 2_4_10 versionCode 21 y artefacto de Actions`() {
+    fun `version 2_4_11 versionCode 22 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 21"))
-        assertTrue(gradle.contains("versionName '2.4.10'"))
+        assertTrue(gradle.contains("versionCode 22"))
+        assertTrue(gradle.contains("versionName '2.4.11'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.10"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.10)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.11"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.11)"))
     }
 }
