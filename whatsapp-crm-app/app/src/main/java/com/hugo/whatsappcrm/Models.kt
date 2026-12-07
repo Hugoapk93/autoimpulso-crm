@@ -186,7 +186,13 @@ object Models {
      * un padding, cambia aquí también.
      */
     fun inputPillTextWidthDp(screenWidthDp: Float = 360f): Float {
-        val pillWidth = screenWidthDp - 16f - 48f - 8f
+        // v2.4.12: márgenes laterales de 8 dp por lado (antes 16),
+        // botón redondo de 52 dp (antes 48) y 8 dp de hueco entre
+        // píldora y botón. La fórmula vieja restaba 16 dp en total
+        // de márgenes cuando eran 32: sobreestimaba el ancho.
+        val pillWidth = screenWidthDp -
+            2f * CHAT_FLOATING_INPUT_SIDE_MARGIN_DP -
+            CHAT_FLOATING_INPUT_BUTTON_SIZE_DP - 8f
         return pillWidth - 8f - 4 * (24f + 16f)
     }
 
@@ -209,15 +215,25 @@ object Models {
      * teléfono o último mensaje, en vivo, sin importar mayúsculas ni
      * acentos ("jose" casa con "José"). Con la consulta vacía devuelve
      * la lista tal cual.
+     *
+     * v2.4.12 (Hugo): también por el PASO ACTUAL del cliente. Si
+     * escribe el nombre del paso en el buscador, aparecen los chats
+     * que están en ese paso; antes no aparecían porque el paso no
+     * se comparaba. El id del paso trae guiones bajos
+     * (MENU_PRINCIPAL): se comparan como espacios en los dos lados,
+     * así "menu principal" y "MENU_PRINCIPAL" encuentran lo mismo.
      */
     fun filterChats(chats: List<ChatUser>, query: String): List<ChatUser> {
         val q = foldSearch(query)
         if (q.isEmpty()) return chats
         val qDigits = q.filter { it.isDigit() }
+        val qStep = q.replace('_', ' ')
         return chats.filter { chat ->
             foldSearch(chat.displayName).contains(q) ||
                 (qDigits.isNotEmpty() && chat.phone.filter { it.isDigit() }.contains(qDigits)) ||
-                foldSearch(chat.lastMessage).contains(q)
+                foldSearch(chat.lastMessage).contains(q) ||
+                (chat.currentStep != null &&
+                    foldSearch(chat.currentStep).replace('_', ' ').contains(qStep))
         }
     }
 
@@ -226,6 +242,120 @@ object Models {
         val folded = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"), "")
         return folded.lowercase(java.util.Locale("es", "MX")).trim()
+    }
+
+    // ------------------- respuestas rápidas con "/" (v2.4.12)
+    // Como el panel de escritorio (public/js/chat/chatInput.js,
+    // quickQuery / insertQuickSlash / handleQuickSend, leído sin
+    // tocarlo): la diagonal al inicio o tras un espacio, seguida de
+    // letras/dígitos/guion bajo hasta el cursor, despliega la lista
+    // de pasos filtrada por lo que sigue a la "/". El rayito pinta
+    // la "/" en la caja (con un espacio antes si el cursor está
+    // pegado a otra palabra) y al ocultarlo la diagonal desaparece.
+    // Diferencia con escritorio al elegir: allá confirmQuickStep
+    // borra TODA la caja; aquí solo se quita el token "/paso" y se
+    // conserva el mensaje que ya estuviera escrito antes, como
+    // pidió Hugo. Un "/paso" nunca se manda como texto al cliente.
+
+    /** Diagonal activa: texto tras la "/" y dónde empieza/acaba el token. */
+    data class QuickSlash(val query: String, val slashIndex: Int, val tokenEnd: Int)
+
+    /**
+     * La diagonal que dispara la lista, o null si no hay ninguna
+     * activa antes del cursor. Misma regla que quickQuery() del
+     * panel: /(?:^|\s)\/([A-Za-z0-9_]*)$/ sobre el texto hasta el
+     * cursor.
+     */
+    fun quickSlashQuery(text: String, cursor: Int): QuickSlash? {
+        val safeCursor = cursor.coerceIn(0, text.length)
+        val before = text.substring(0, safeCursor)
+        val m = Regex("""(?:^|\s)/([A-Za-z0-9_]*)$""").find(before) ?: return null
+        val query = m.groupValues[1]
+        return QuickSlash(
+            query = query,
+            slashIndex = safeCursor - query.length - 1,
+            tokenEnd = safeCursor
+        )
+    }
+
+    /**
+     * Pinta la "/" en la caja como insertQuickSlash() del panel:
+     * con un espacio antes si el cursor está pegado a otra palabra,
+     * reemplazando la selección. Devuelve texto y cursor nuevo.
+     * Si ya hay una diagonal activa no pinta otra.
+     */
+    fun insertQuickSlash(text: String, selStart: Int, selEnd: Int): Pair<String, Int> {
+        if (quickSlashQuery(text, selStart) != null) return text to selStart
+        val start = selStart.coerceIn(0, text.length)
+        val end = selEnd.coerceIn(start, text.length)
+        val before = text.substring(0, start)
+        val slash = if (before.isNotEmpty() && !before.last().isWhitespace()) " /" else "/"
+        val newText = before + slash + text.substring(end)
+        return newText to (start + slash.length)
+    }
+
+    /**
+     * Quita el token "/consulta" activo (y el espacio que lo separa
+     * del mensaje anterior, si lo hay), conservando el resto del
+     * borrador. Devuelve texto y cursor nuevo. Sin diagonal activa,
+     * devuelve el texto tal cual.
+     */
+    fun removeQuickSlash(text: String, cursor: Int): Pair<String, Int> {
+        val slash = quickSlashQuery(text, cursor) ?: return text to cursor
+        var from = slash.slashIndex
+        if (from > 0 && text[from - 1] == ' ') from -= 1
+        val newText = text.substring(0, from) + text.substring(slash.tokenEnd)
+        return newText to from
+    }
+
+    /**
+     * Pasos que coinciden con lo escrito tras la "/": el id del
+     * paso contiene la consulta, sin acentos ni mayúsculas y con
+     * guiones bajos como espacios ("menu" y "menu principal"
+     * encuentran MENU_PRINCIPAL). Consulta vacía: todos, en el
+     * orden que traigan (el lineal del cajón de flujo).
+     */
+    fun filterStepIds(stepIds: List<String>, query: String): List<String> {
+        val q = foldSearch(query).replace('_', ' ')
+        if (q.isEmpty()) return stepIds
+        return stepIds.filter {
+            foldSearch(it).replace('_', ' ').contains(q)
+        }
+    }
+
+    /** Resultado de intentar enviar un texto que puede ser "/paso". */
+    data class QuickSend(val handled: Boolean, val stepId: String?, val error: String?)
+
+    /**
+     * Como handleQuickSend() del panel: un "/paso" nunca llega al
+     * cliente como texto. Solo "/" no envía nada (la lista ya está
+     * abierta); "/paso" exacto o con una sola coincidencia mueve a
+     * ese paso; con varias, al primero de la lista filtrada (el
+     * resaltado en escritorio); con texto extra o paso inexistente,
+     * error claro. Sin diagonal, handled=false y se envía normal.
+     */
+    fun resolveQuickSlashSend(text: String, stepIds: List<String>): QuickSend {
+        val trimmed = text.trim()
+        if (trimmed == "/") return QuickSend(handled = true, stepId = null, error = null)
+        val m = Regex("""(?:^|\s)/(\S+)""").find(text)
+            ?: return QuickSend(handled = false, stepId = null, error = null)
+        val token = m.groupValues[1]
+        if (trimmed != "/$token") {
+            return QuickSend(
+                handled = true, stepId = null,
+                error = "Para mandar al cliente a un paso, escribe solo /PASO, sin texto extra"
+            )
+        }
+        val exact = stepIds.firstOrNull { it.equals(token, ignoreCase = true) }
+        if (exact != null) return QuickSend(handled = true, stepId = exact, error = null)
+        val matches = filterStepIds(stepIds, token)
+        if (matches.isNotEmpty()) {
+            return QuickSend(handled = true, stepId = matches.first(), error = null)
+        }
+        return QuickSend(
+            handled = true, stepId = null,
+            error = "No existe el paso \"/$token\""
+        )
     }
 
     fun parseUser(json: JSONObject): ChatUser {
@@ -649,10 +779,15 @@ const val CHAT_LIST_HEADER_HEIGHT_DP = 40f
  * contentPadding de 16 dp arriba y abajo no dejaba alto para el
  * texto en 40 dp). */
 const val CHAT_LIST_SEARCH_HEIGHT_DP = 48f
-/** Padding vertical del buscador (v2.4.4: 0 dp; la píldora mide
- * 48 dp exactos, sin padding vertical que la recorte por dentro;
- * antes 4 dp, y el orden de modificadores lo restaba del alto). */
-const val CHAT_LIST_SEARCH_VERTICAL_PADDING_DP = 0f
+/** Padding vertical del buscador (v2.4.12: 8 dp arriba y abajo,
+ * FUERA de la píldora: es margen entre la cabecera y la píldora y
+ * entre la píldora y el primer chat. Bug visual que reportó Hugo:
+ * con 0 dp la píldora iba pegada a la cabecera y al primer chat, y
+ * al hacer scroll el primer chat se veía recortado contra el borde
+ * inferior de la píldora, como si lo tapara. La píldora sigue
+ * midiendo 48 dp exactos: el padding va antes del alto en los
+ * modificadores y no se resta de dentro, como pasaba en la v2.4.3). */
+const val CHAT_LIST_SEARCH_VERTICAL_PADDING_DP = 8f
 
 /** ¿Es una píldora perfecta (esquina = alto / 2)? */
 fun floatingBarIsPill(): Boolean = FLOATING_BAR_CORNER_DP * 2f == FLOATING_BAR_HEIGHT_DP
@@ -679,16 +814,19 @@ fun floatingBarListClearsPill(listBottomPaddingDp: Float): Boolean =
     listBottomPaddingDp >= FLOATING_BAR_CONTENT_CLEARANCE_DP
 
 /** Alto total de cabecera + buscador en la lista de chats, con sus
- * paddings: 40 + (0 + 48 + 0) = 88 dp (v2.4.7; antes 96 dp, y
- * ~136 dp en la v2.4.2). */
+ * paddings: 40 + (8 + 48 + 8) = 104 dp (v2.4.12, con el aire del
+ * bug visual; 88 dp en la v2.4.7, 96 dp antes, ~136 dp en la
+ * v2.4.2). */
 fun chatListHeaderTotalDp(): Float =
     CHAT_LIST_HEADER_HEIGHT_DP + CHAT_LIST_SEARCH_HEIGHT_DP +
         CHAT_LIST_SEARCH_VERTICAL_PADDING_DP * 2f
 
-/** Borde superior del buscador desde arriba de la cabecera: es el
- * alto de la cabecera (el buscador va pegado debajo, sin padding
- * vertical). v2.4.7: 40 dp; antes 48 dp, subió 8 dp. */
-fun chatListSearchTopDp(): Float = CHAT_LIST_HEADER_HEIGHT_DP
+/** Borde superior del buscador desde arriba de la cabecera:
+ * cabecera (40 dp) + padding vertical (8 dp) = 48 dp (v2.4.12).
+ * En la v2.4.7 eran 40 dp, pegado a la cabecera: ese era el bug
+ * visual, sin aire arriba ni abajo. */
+fun chatListSearchTopDp(): Float =
+    CHAT_LIST_HEADER_HEIGHT_DP + CHAT_LIST_SEARCH_VERTICAL_PADDING_DP
 
 // -------------------------------- caja de texto flotante del chat (v2.4.7)
 //
@@ -705,8 +843,11 @@ fun chatListSearchTopDp(): Float = CHAT_LIST_HEADER_HEIGHT_DP
 // caja: despeje 88 dp = 16 de margen inferior + 56 de alto de la
 // píldora de texto + 16 de aire hasta el último mensaje. Dentro
 // del chat sigue sin aparecer la píldora de navegación.
-/** Margen lateral de la caja flotante del chat, como la píldora principal. */
-const val CHAT_FLOATING_INPUT_SIDE_MARGIN_DP = 16f
+/** Margen lateral de la caja flotante del chat (v2.4.12, Hugo:
+ * que la píldora y el botón se estiren más a lo ancho y abarquen
+ * más espacio): 8 dp por lado, antes 16 dp. La píldora gana
+ * 16 dp de ancho y el botón queda a 8 dp del borde derecho. */
+const val CHAT_FLOATING_INPUT_SIDE_MARGIN_DP = 8f
 /** Margen inferior de la caja flotante del chat, como la píldora principal. */
 const val CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP = 16f
 /** Sombra de la caja flotante y del botón redondo, como la píldora principal. */
@@ -715,10 +856,34 @@ const val CHAT_FLOATING_INPUT_SHADOW_DP = 8f
 const val CHAT_FLOATING_INPUT_CORNER_DP = 28f
 /** Alto aproximado de la píldora de texto (el TextField de una línea). */
 const val CHAT_FLOATING_INPUT_PILL_HEIGHT_DP = 56f
-/** Diámetro del botón redondo de micrófono/enviar. */
-const val CHAT_FLOATING_INPUT_BUTTON_SIZE_DP = 48f
+/** Diámetro del botón redondo de micrófono/enviar (v2.4.12:
+ * 52 dp, antes 48 dp; sigue siendo un círculo, sin deformarse,
+ * y con su padding inferior de 4 dp alinea con la píldora de
+ * 56 dp: 52 + 4 = 56). */
+const val CHAT_FLOATING_INPUT_BUTTON_SIZE_DP = 52f
 /** Despeje al final de los mensajes: 16 + 56 + 16 de aire = 88 dp. */
 const val CHAT_FLOATING_INPUT_CLEARANCE_DP = 88f
+
+// Controles de la cámara (v2.4.12, captura de Hugo): galería a la
+// izquierda y cambiar cámara a la derecha, cada uno en su esquina,
+// simétricos: mismo diámetro, mismo icono, misma altura (centrados
+// con el disparo) y misma distancia a su borde. Antes la fila era
+// [galería][hueco 52][disparo][voltear][hueco 52] con SpaceBetween:
+// el de voltear no quedaba en su esquina, quedaba pegado al disparo
+// y se veía más chico y desalineado que el de galería.
+/** Diámetro de los botones laterales de la cámara (galería y voltear). */
+const val CAMERA_SIDE_BUTTON_DP = 52f
+/** Icono de los botones laterales de la cámara, el mismo en los dos. */
+const val CAMERA_SIDE_ICON_DP = 26f
+/** Margen de cada botón lateral a su borde, el mismo en los dos lados. */
+const val CAMERA_CONTROLS_SIDE_MARGIN_DP = 28f
+/** Diámetro del botón grande de disparo, centrado entre los dos. */
+const val CAMERA_SHUTTER_DP = 76f
+
+/** Centro de un botón lateral desde su borde: 28 + 26 = 54 dp,
+ * el mismo a la izquierda (galería) que a la derecha (voltear). */
+fun cameraSideButtonCenterFromEdgeDp(): Float =
+    CAMERA_CONTROLS_SIDE_MARGIN_DP + CAMERA_SIDE_BUTTON_DP / 2f
 
 /**
  * Despeje total del espaciador al final de los mensajes.

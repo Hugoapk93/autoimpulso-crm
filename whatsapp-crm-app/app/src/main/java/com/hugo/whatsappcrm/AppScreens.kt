@@ -500,7 +500,18 @@ fun ChatListScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
+                    // v2.4.12: aire vertical FUERA de la píldora
+                    // (8 dp arriba y abajo). Con 0 dp la píldora iba
+                    // pegada a la cabecera y al primer chat, y al
+                    // hacer scroll el primer chat se veía recortado
+                    // contra su borde inferior, como si lo tapara
+                    // (bug visual de Hugo). El padding va ANTES del
+                    // alto y del fondo, así que no recorta la
+                    // píldora por dentro: sigue midiendo 48 dp.
+                    .padding(
+                        horizontal = 12.dp,
+                        vertical = CHAT_LIST_SEARCH_VERTICAL_PADDING_DP.dp
+                    )
                     .height(CHAT_LIST_SEARCH_HEIGHT_DP.dp)
                     .background(CrmColors.SearchBackground, RoundedCornerShape(24.dp))
                     .clickable(
@@ -538,10 +549,12 @@ fun ChatListScreen(
                 if (query.isNotEmpty()) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(
-                        modifier = Modifier.clickable {
-                            query = ""
-                            searchFocusManager.clearFocus()
-                        },
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clickable {
+                                query = ""
+                                searchFocusManager.clearFocus()
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         WaCloseIcon(CrmColors.TextSecondary, iconSize = 16.dp)
@@ -779,6 +792,41 @@ fun ChatScreen(
     // Pantalla de contacto (v2.4.6): se abre tocando la cabecera.
     var showContactProfile by remember { mutableStateOf(false) }
     var confirmMoveStep by remember { mutableStateOf<String?>(null) }
+
+    // Rayito y diagonal "/" (v2.4.12, como el panel de escritorio
+    // chatInput.js): al presionar el rayito se escribe la "/" en
+    // la caja y se despliega la lista; al volver a presionarlo
+    // para ocultarlo, la diagonal desaparece. Escribir "/" a mano
+    // también despliega, y lo que sigue filtra los pasos por
+    // nombre (ver onValueChange del campo y Models.quickSlashQuery).
+    // Al cerrar por cualquier vía se quita solo el token
+    // "/consulta" y se conserva el mensaje que ya estuviera
+    // escrito antes de la diagonal.
+    fun closeMovePanel() {
+        if (showMovePanel) {
+            val (clean, cursor) = Models.removeQuickSlash(draft.text, draft.selection.start)
+            if (clean != draft.text) {
+                draft = TextFieldValue(clean, TextRange(cursor))
+            }
+        }
+        showMovePanel = false
+    }
+    fun openMovePanel() {
+        showEmojiPicker = false
+        showClipMenu = false
+        if (Models.quickSlashQuery(draft.text, draft.selection.start) == null) {
+            val (withSlash, cursor) = Models.insertQuickSlash(
+                draft.text, draft.selection.start, draft.selection.end
+            )
+            draft = TextFieldValue(withSlash, TextRange(cursor))
+        }
+        showMovePanel = true
+        // La diagonal se escribe en la caja: el teclado debe estar
+        // abierto para seguir escribiendo el nombre del paso y
+        // filtrar la lista, como en escritorio.
+        inputFocus.requestFocus()
+        keyboardController?.show()
+    }
     var confirmFilter by remember { mutableStateOf<FlowOption?>(null) }
 
     // --- grabación de audio (v2.3.0) ---
@@ -942,7 +990,7 @@ fun ChatScreen(
             showClipMenu -> showClipMenu = false
             showContactPicker -> showContactPicker = false
             showPollDialog -> showPollDialog = false
-            showMovePanel -> showMovePanel = false
+            showMovePanel -> closeMovePanel()
             recording -> {
                 voiceRecorder.cancel()
                 recording = false
@@ -1164,7 +1212,7 @@ fun ChatScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .clickable {
-                            showMovePanel = false
+                            closeMovePanel()
                             showClipMenu = false
                         }
                 )
@@ -1417,12 +1465,27 @@ fun ChatScreen(
                                 }
                         ) {
                             if (showMovePanel) {
+                                // Filtro en vivo por lo escrito tras
+                                // la "/" (v2.4.12): solo aparecen los
+                                // pasos cuyo nombre coincide, como
+                                // updateQuickList() del panel.
+                                val quickQuery = Models.quickSlashQuery(
+                                    draft.text, draft.selection.start
+                                )?.query ?: ""
+                                val visibleStepIds = Models.filterStepIds(
+                                    flowSteps.map { it.id }, quickQuery
+                                )
                                 MoveStepPanel(
-                                    steps = flowSteps,
+                                    steps = flowSteps.filter { it.id in visibleStepIds },
                                     currentStepId = chat?.currentStep,
-                                    onClose = { showMovePanel = false },
+                                    emptyText = if (flowSteps.isEmpty()) {
+                                        "El flujo aún no cargó. Entra a Flujo y vuelve al chat."
+                                    } else {
+                                        "Sin respuestas que coincidan"
+                                    },
+                                    onClose = { closeMovePanel() },
                                     onPick = { step ->
-                                        showMovePanel = false
+                                        closeMovePanel()
                                         confirmMoveStep = step.id
                                     }
                                 )
@@ -1436,7 +1499,7 @@ fun ChatScreen(
                             WaSmileIcon(
                                 color = CrmColors.ChatInputPillContent,
                                 modifier = Modifier.padding(8.dp).clickable {
-                                    showMovePanel = false
+                                    closeMovePanel()
                                     showClipMenu = false
                                     if (showEmojiPicker) {
                                         showEmojiPicker = false
@@ -1450,7 +1513,27 @@ fun ChatScreen(
                             )
                             TextField(
                                 value = draft,
-                                onValueChange = { draft = it },
+                                onValueChange = { newDraft ->
+                                    draft = newDraft
+                                    // "/" escrita a mano (al inicio o
+                                    // tras un espacio) despliega la
+                                    // lista; si la diagonal se borra
+                                    // o se escribe un espacio tras la
+                                    // consulta, la lista se cierra,
+                                    // como updateQuickList() del panel.
+                                    if (onExecuteStep != null) {
+                                        val slash = Models.quickSlashQuery(
+                                            newDraft.text, newDraft.selection.start
+                                        )
+                                        if (slash != null) {
+                                            showEmojiPicker = false
+                                            showClipMenu = false
+                                            showMovePanel = true
+                                        } else if (showMovePanel) {
+                                            showMovePanel = false
+                                        }
+                                    }
+                                },
                                 placeholder = { Text("Mensaje", color = CrmColors.ChatInputPillPlaceholder, maxLines = 1) },
                                 colors = TextFieldDefaults.textFieldColors(
                                     containerColor = Color.Transparent,
@@ -1468,7 +1551,7 @@ fun ChatScreen(
                             WaClipIcon(
                                 color = CrmColors.ChatInputPillContent,
                                 modifier = Modifier.padding(8.dp).clickable {
-                                    showMovePanel = false
+                                    closeMovePanel()
                                     showEmojiPicker = false
                                     keyboardController?.hide()
                                     showClipMenu = !showClipMenu
@@ -1477,7 +1560,7 @@ fun ChatScreen(
                             WaCameraIcon(
                                 color = CrmColors.ChatInputPillContent,
                                 modifier = Modifier.padding(8.dp).clickable {
-                                    showMovePanel = false
+                                    closeMovePanel()
                                     showClipMenu = false
                                     showEmojiPicker = false
                                     showCamera = true
@@ -1490,11 +1573,14 @@ fun ChatScreen(
                                         // El rayito hace crecer/encoger
                                         // la píldora con la lista dentro
                                         // (v2.4.9) y sigue moviendo al
-                                        // cliente.
-                                        showEmojiPicker = false
-                                        showClipMenu = false
-                                        keyboardController?.hide()
-                                        showMovePanel = !showMovePanel
+                                        // cliente. v2.4.12: al abrir
+                                        // escribe la "/" en la caja y al
+                                        // cerrar la diagonal desaparece.
+                                        if (showMovePanel) {
+                                            closeMovePanel()
+                                        } else {
+                                            openMovePanel()
+                                        }
                                     }
                                 )
                             }
@@ -1508,13 +1594,38 @@ fun ChatScreen(
                         // flotante al lado de la píldora, con sombra.
                         Button(
                             onClick = {
-                                showMovePanel = false
                                 if (draft.text.isBlank()) {
+                                    closeMovePanel()
                                     startRecording()
                                 } else {
-                                    val text = draft.text.trim()
-                                    draft = TextFieldValue("")
-                                    onSend(text)
+                                    // Un "/paso" nunca se manda como
+                                    // texto al cliente (v2.4.12, como
+                                    // handleQuickSend del panel): se
+                                    // confirma mover a ese paso, o se
+                                    // avisa si no existe o trae texto
+                                    // extra. Solo "/" no envía nada.
+                                    val quick = if (onExecuteStep != null) {
+                                        Models.resolveQuickSlashSend(
+                                            draft.text, flowSteps.map { it.id }
+                                        )
+                                    } else {
+                                        Models.QuickSend(false, null, null)
+                                    }
+                                    if (quick.handled) {
+                                        if (quick.error != null) {
+                                            Toast.makeText(
+                                                context, quick.error, Toast.LENGTH_LONG
+                                            ).show()
+                                        } else if (quick.stepId != null) {
+                                            closeMovePanel()
+                                            confirmMoveStep = quick.stepId
+                                        }
+                                    } else {
+                                        closeMovePanel()
+                                        val text = draft.text.trim()
+                                        draft = TextFieldValue("")
+                                        onSend(text)
+                                    }
                                 }
                             },
                             shape = CircleShape,
@@ -1561,8 +1672,10 @@ fun ChatScreen(
                                     "Documento" -> docPickerLauncher.launch(arrayOf("*/*"))
                                     "Catálogo" -> Toast.makeText(context, "El catálogo necesita la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no lo puede mostrar", Toast.LENGTH_LONG).show()
                                     "Respuesta rápida" -> {
-                                        showEmojiPicker = false
-                                        showMovePanel = true
+                                        // Como insertQuickSlash() del
+                                        // panel: pinta la "/" en la
+                                        // caja y despliega la lista.
+                                        openMovePanel()
                                     }
                                     "Contacto" -> {
                                         contactQuery = ""
@@ -1890,6 +2003,7 @@ fun ChatScreen(
 private fun MoveStepPanel(
     steps: List<FlowStep>,
     currentStepId: String?,
+    emptyText: String = "El flujo aún no cargó. Entra a Flujo y vuelve al chat.",
     onClose: () -> Unit,
     onPick: (FlowStep) -> Unit
 ) {
@@ -1914,7 +2028,7 @@ private fun MoveStepPanel(
         Divider(color = Color.White.copy(alpha = 0.12f))
         if (steps.isEmpty()) {
             Text(
-                text = "El flujo aún no cargó. Entra a Flujo y vuelve al chat.",
+                text = emptyText,
                 fontSize = 15.sp,
                 color = Color(0xFF8696A0),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)

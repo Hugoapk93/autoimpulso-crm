@@ -64,13 +64,15 @@ class V241Test {
     // ---------------------------------------------------------- defecto 1
     @Test
     fun `el placeholder es Mensaje y cabe en una linea a 360 dp`() {
-        // La píldora deja 120 dp libres para el campo a 360 dp.
-        assertEquals(120f, Models.inputPillTextWidthDp(360f), 0.01f)
+        // La píldora deja 116 dp libres para el campo a 360 dp
+        // (v2.4.12: márgenes de 8 dp y botón de 52 dp; la fórmula
+        // vieja decía 120 dp restando solo 16 dp de márgenes).
+        assertEquals(116f, Models.inputPillTextWidthDp(360f), 0.01f)
         // "Mensaje" (16 sp) mide ~54 dp: cabe con margen.
         assertTrue(Models.estimatedTextWidthDp("Mensaje", 16f) <= Models.inputPillTextWidthDp(360f))
         assertTrue(Models.messagePlaceholderFits(360f))
         // El anterior, "Escribe un mensaje", medía ~138 dp: NO cabía
-        // en los 120 dp, por eso se partía en dos líneas en la captura.
+        // en los 116 dp, por eso se partía en dos líneas en la captura.
         assertTrue(Models.estimatedTextWidthDp("Escribe un mensaje", 16f) > Models.inputPillTextWidthDp(360f))
         val src = mainSrc("AppScreens.kt")
         assertFalse("sin el placeholder viejo", src.contains("Escribe un mensaje"))
@@ -94,7 +96,7 @@ class V241Test {
         val order = listOf("WaSmileIcon(", "WaClipIcon(", "WaCameraIcon(", "WaBoltIcon(").map { pill.indexOf(it) }
         assertTrue("cara, clip, cámara y rayo dentro de la píldora", order.all { it >= 0 })
         assertEquals("orden: cara, clip, cámara, rayo", order, order.sorted())
-        assertTrue("el rayo abre el diálogo", pill.contains("showMovePanel = !showMovePanel"))
+        assertTrue("el rayo abre la lista con la diagonal (v2.4.12)", pill.contains("openMovePanel()") && pill.contains("closeMovePanel()"))
         assertTrue("el rayo solo si se puede mover", pill.contains("if (onExecuteStep != null)"))
         assertTrue("el micrófono sigue fuera de la píldora", chat.contains("WaMicIcon(CrmColors.SendButtonContent)"))
         // El diálogo es EL MISMO: lista de pasos, confirmación,
@@ -235,12 +237,12 @@ class V241Test {
 
     // ------------------------------------------------------------- versión
     @Test
-    fun `version 2_4_11 versionCode 22 y artefacto de Actions`() {
+    fun `version 2_4_11 versionCode 23 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 22"))
-        assertTrue(gradle.contains("versionName '2.4.11'"))
+        assertTrue(gradle.contains("versionCode 23"))
+        assertTrue(gradle.contains("versionName '2.4.12'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("whatsapp-crm-2.4.11"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.11)"))
+        assertTrue(workflow.contains("whatsapp-crm-2.4.12"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.12)"))
     }
 }

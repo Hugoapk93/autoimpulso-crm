@@ -381,25 +381,31 @@ fun ChatCameraScreen(
                 }
                 Spacer(modifier = Modifier.height(12.dp))
             }
+            // v2.4.12 (captura de Hugo): galería y cambiar cámara
+            // cada uno en su esquina, simétricos: mismo diámetro
+            // (52 dp), mismo icono (26 dp), misma altura (centrados
+            // con el disparo) y misma distancia a su borde (28 dp).
+            // Antes la fila llevaba un hueco de 52 dp a cada lado
+            // del disparo con SpaceBetween, así que el de voltear
+            // no quedaba en su esquina: quedaba pegado al disparo y
+            // se veía más chico y desalineado que el de galería.
+            // Ahora los huecos son flexibles (weight) y empujan
+            // cada botón a su esquina; el disparo queda centrado.
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = CAMERA_CONTROLS_SIDE_MARGIN_DP.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                CameraCircleButton(sizeDp = 52, onClick = {
+                CameraCircleButton(sizeDp = CAMERA_SIDE_BUTTON_DP.toInt(), onClick = {
                     if (!recording) onOpenGallery()
                 }) {
-                    WaImageIcon(color = Color.White, iconSize = 24.dp)
+                    WaImageIcon(color = Color.White, iconSize = CAMERA_SIDE_ICON_DP.dp)
                 }
-                // v2.4.11: aquí iba un segundo botón de flash, al
-                // lado del capturador; Hugo pidió eliminarlo. Se
-                // queda solo el flash de arriba. El hueco conserva
-                // el disparo centrado entre galería y cambiar cámara.
-                Spacer(modifier = Modifier.size(52.dp))
+                Spacer(modifier = Modifier.weight(1f))
                 // Botón grande de disparo: blanco en Foto, rojo al
                 // grabar vídeo/nota (cuadrado para parar).
                 Box(
-                    modifier = Modifier.size(76.dp)
+                    modifier = Modifier.size(CAMERA_SHUTTER_DP.dp)
                         .border(4.dp, Color.White, CircleShape)
                         .padding(6.dp)
                         .clickable { onShutter() },
@@ -419,14 +425,14 @@ fun ChatCameraScreen(
                         )
                     }
                 }
-                CameraCircleButton(sizeDp = 52, onClick = {
+                Spacer(modifier = Modifier.weight(1f))
+                CameraCircleButton(sizeDp = CAMERA_SIDE_BUTTON_DP.toInt(), onClick = {
                     if (!recording && controller.hasFrontCamera() && controller.hasBackCamera()) {
                         frontFacing = !frontFacing
                     }
                 }) {
-                    WaSwitchCameraIcon(color = Color.White, iconSize = 24.dp)
+                    WaSwitchCameraIcon(color = Color.White, iconSize = CAMERA_SIDE_ICON_DP.dp)
                 }
-                Spacer(modifier = Modifier.size(52.dp))
             }
             Spacer(modifier = Modifier.height(14.dp))
             Row(

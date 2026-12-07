@@ -241,8 +241,8 @@ class V244Test {
         // = 121 px; la pantalla mide 360 dp de ancho.
         assertEquals(46.1f, 121f / (945f / 360f), 0.5f)
         assertEquals(48f, CHAT_LIST_SEARCH_HEIGHT_DP, 0.01f)
-        assertEquals(0f, CHAT_LIST_SEARCH_VERTICAL_PADDING_DP, 0.01f)
-        assertEquals(88f, chatListHeaderTotalDp(), 0.01f) // v2.4.7: buscador subido 8 dp
+        assertEquals(8f, CHAT_LIST_SEARCH_VERTICAL_PADDING_DP, 0.01f) // v2.4.12: aire fuera de la píldora
+        assertEquals(104f, chatListHeaderTotalDp(), 0.01f) // v2.4.12: 40 + 8 + 48 + 8
         val list = screenBlock(mainSrc("AppScreens.kt"), "fun ChatListScreen", "fun ChatRow")
         assertTrue("píldora perfecta: radio 24 dp = alto / 2", list.contains("RoundedCornerShape(24.dp)"))
     }
@@ -263,12 +263,9 @@ class V244Test {
         )
         assertTrue("cursor visible", list.contains("cursorBrush = SolidColor(CrmColors.TextPrimary)"))
         assertTrue(
-            "el texto tiene los 48 dp enteros: padding horizontal fuera del alto",
-            list.contains(".padding(horizontal = 12.dp)")
-        )
-        assertFalse(
-            "sin padding vertical dentro del alto",
-            list.contains("vertical = CHAT_LIST_SEARCH_VERTICAL_PADDING_DP.dp")
+            "el texto tiene los 48 dp enteros: padding fuera del alto",
+            list.contains("horizontal = 12.dp,") &&
+                list.contains("vertical = CHAT_LIST_SEARCH_VERTICAL_PADDING_DP.dp")
         )
         assertTrue("texto centrado verticalmente en la píldora", list.contains("verticalAlignment = Alignment.CenterVertically"))
         assertTrue("el buscador sigue filtrando", list.contains("Models.filterChats"))

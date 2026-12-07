@@ -519,30 +519,40 @@ fun WaFlashIcon(color: Color, off: Boolean = false, iconSize: Dp = 24.dp, modifi
  * como el botón del video de WhatsApp. */
 @Composable
 fun WaSwitchCameraIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
+    // v2.4.12 (captura de Hugo): el icono anterior eran dos arcos
+    // casi cerrados (190 grados cada uno) que se encimaban y se
+    // leían como una mancha. Ahora son dos flechas curvas claras,
+    // opuestas, con trazo mas grueso y puntas triangulares rellenas,
+    // como el de cambiar camara de WhatsApp: se distingue a 26 dp.
     WaCanvas(iconSize, modifier) {
         val w = size.width
         val h = size.height
-        // Arco superior con punta a la derecha.
+        val stroke = Stroke(width = w * 0.10f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Flecha superior: arco de izquierda a derecha por arriba.
         drawArc(
-            color, -160f, 190f, false,
-            topLeft = Offset(w * 0.16f, h * 0.16f), size = Size(w * 0.68f, h * 0.68f),
-            style = waStroke(w)
+            color, 180f, 150f, false,
+            topLeft = Offset(w * 0.14f, h * 0.14f), size = Size(w * 0.72f, h * 0.72f),
+            style = stroke
         )
-        waPath(color, w) {
-            moveTo(w * 0.70f, h * 0.10f)
-            lineTo(w * 0.86f, h * 0.24f)
-            lineTo(w * 0.68f, h * 0.34f)
+        // Punta de la flecha superior, a la derecha, rellena.
+        waFilledPath(color) {
+            moveTo(w * 0.98f, h * 0.34f)
+            lineTo(w * 0.76f, h * 0.30f)
+            lineTo(w * 0.84f, h * 0.52f)
+            close()
         }
-        // Arco inferior con punta a la izquierda.
+        // Flecha inferior: arco de derecha a izquierda por abajo.
         drawArc(
-            color, 20f, 190f, false,
-            topLeft = Offset(w * 0.16f, h * 0.16f), size = Size(w * 0.68f, h * 0.68f),
-            style = waStroke(w)
+            color, 0f, 150f, false,
+            topLeft = Offset(w * 0.14f, h * 0.14f), size = Size(w * 0.72f, h * 0.72f),
+            style = stroke
         )
-        waPath(color, w) {
-            moveTo(w * 0.30f, h * 0.90f)
-            lineTo(w * 0.14f, h * 0.76f)
-            lineTo(w * 0.32f, h * 0.66f)
+        // Punta de la flecha inferior, a la izquierda, rellena.
+        waFilledPath(color) {
+            moveTo(w * 0.02f, h * 0.66f)
+            lineTo(w * 0.24f, h * 0.70f)
+            lineTo(w * 0.16f, h * 0.48f)
+            close()
         }
     }
 }

@@ -66,7 +66,7 @@ class V248Test {
         assertTrue("lista dentro de la píldora", chat.contains("MoveStepPanel("))
         assertTrue("la píldora crece y se encoge con animación (v2.4.9)",
             chat.contains("animateDpAsState(") && chat.contains(".height(pillAnimatedHeightDp)"))
-        assertTrue("el rayito abre/cierra el panel", chat.contains("showMovePanel = !showMovePanel"))
+        assertTrue("el rayito abre/cierra el panel (v2.4.12: con diagonal)", chat.contains("openMovePanel()") && chat.contains("closeMovePanel()"))
         assertFalse("ya no es AlertDialog de mover", chat.contains("showMoveDialog"))
         val panel = mainSrc("AppScreens.kt").substringAfter("private fun MoveStepPanel(")
             .substringBefore("private fun ClipSheet(")
@@ -111,10 +111,10 @@ class V248Test {
         val chat = chatScreen()
         assertTrue("tocar fuera cierra",
             chat.contains("if (showMovePanel || showClipMenu) {") &&
-                chat.contains("showMovePanel = false"))
-        assertTrue("Atrás cierra", chat.contains("showMovePanel -> showMovePanel = false"))
+                chat.contains("closeMovePanel()"))
+        assertTrue("Atrás cierra", chat.contains("showMovePanel -> closeMovePanel()"))
         assertTrue("emojis y panel no conviven",
-            chat.contains("showEmojiPicker = false") && chat.contains("showMovePanel = false"))
+            chat.contains("showEmojiPicker = false") && chat.contains("closeMovePanel()"))
     }
 
     // -------------------------------------- 2. píldora negra
@@ -242,12 +242,12 @@ class V248Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `version 2_4_11 versionCode 22 y artefacto de Actions`() {
+    fun `version 2_4_11 versionCode 23 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 22"))
-        assertTrue(gradle.contains("versionName '2.4.11'"))
+        assertTrue(gradle.contains("versionCode 23"))
+        assertTrue(gradle.contains("versionName '2.4.12'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.11"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.11)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.12"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.12)"))
     }
 }

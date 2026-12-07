@@ -275,7 +275,7 @@ class V240Test {
         val header = chat.substringAfter("actions = {").substringBefore("colors = TopAppBarDefaults")
         assertFalse("sin botón Mover en la cabecera", header.contains("\"Mover\""))
         assertTrue("rayo dentro de la píldora", chat.contains("WaBoltIcon("))
-        assertTrue("el rayo abre el diálogo de mover", chat.contains("showMovePanel = !showMovePanel"))
+        assertTrue("el rayo abre la lista de mover con la diagonal (v2.4.12)", chat.contains("openMovePanel()") && chat.contains("closeMovePanel()"))
         assertTrue("diálogo de mover", chat.contains("\"Mover al cliente\""))
         assertTrue("confirmación de mover", chat.contains("confirmMoveStep"))
         assertTrue("switch de pausa", chat.contains("Switch("))
@@ -297,13 +297,13 @@ class V240Test {
     }
 
     @Test
-    fun `version 2_4_11 versionCode 22 y artefacto de Actions`() {
+    fun `version 2_4_11 versionCode 23 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 22"))
-        assertTrue(gradle.contains("versionName '2.4.11'"))
+        assertTrue(gradle.contains("versionCode 23"))
+        assertTrue(gradle.contains("versionName '2.4.12'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("whatsapp-crm-2.4.11"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.11)"))
+        assertTrue(workflow.contains("whatsapp-crm-2.4.12"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.12)"))
     }
 
     @Test

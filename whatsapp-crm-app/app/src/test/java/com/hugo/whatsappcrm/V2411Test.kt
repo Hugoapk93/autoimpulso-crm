@@ -133,13 +133,16 @@ class V2411Test {
         val cam = mainSrc("ChatCamera.kt")
         val controls = cam.substringAfter("Botón grande de disparo")
         assertFalse("nada de flash junto al disparo", controls.contains("WaFlashIcon("))
-        // El hueco del flash eliminado conserva la simetría:
-        // galería, hueco, disparo, cambiar cámara, hueco.
-        val row = cam.substringAfter("// v2.4.11: aquí iba un segundo botón de flash")
+        // v2.4.12: sin huecos fijos; galería y voltear van cada
+        // uno en su esquina con huecos flexibles y el disparo
+        // centrado entre los dos.
+        val row = cam.substringAfter("CAMERA_CONTROLS_SIDE_MARGIN_DP")
             .substringBefore("Spacer(modifier = Modifier.height(14.dp))")
-        assertTrue("hueco de 52 dp donde iba el flash",
+        assertFalse("sin hueco fijo de 52 dp",
             row.contains("Spacer(modifier = Modifier.size(52.dp))"))
-        assertTrue("disparo de 76 dp", row.contains("Modifier.size(76.dp)"))
+        assertTrue("huecos flexibles a las esquinas",
+            row.split("Spacer(modifier = Modifier.weight(1f))").size - 1 == 2)
+        assertTrue("disparo de 76 dp", row.contains("Modifier.size(CAMERA_SHUTTER_DP.dp)"))
         assertTrue("cambiar cámara sigue", row.contains("WaSwitchCameraIcon("))
     }
 
@@ -201,12 +204,12 @@ class V2411Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `version 2_4_11 versionCode 22 y artefacto de Actions`() {
+    fun `version 2_4_11 versionCode 23 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 22"))
-        assertTrue(gradle.contains("versionName '2.4.11'"))
+        assertTrue(gradle.contains("versionCode 23"))
+        assertTrue(gradle.contains("versionName '2.4.12'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.11"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.11)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.12"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.12)"))
     }
 }

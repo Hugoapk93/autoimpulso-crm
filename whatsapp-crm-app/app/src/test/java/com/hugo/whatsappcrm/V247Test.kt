@@ -113,13 +113,14 @@ class V247Test {
     fun `el buscador subio 8 dp y mide lo mismo con el mismo color`() {
         // Antes (v2.4.6): cabecera 48 dp, el buscador empezaba a
         // 48 dp de arriba y cabecera + buscador medían 96 dp.
-        // Ahora: cabecera 40 dp, el buscador empieza a 40 dp
-        // (subió 8 dp) y el total es 88 dp. Su alto no cambia.
+        // v2.4.7: cabecera 40 dp y buscador pegado a 40 dp.
+        // v2.4.12: 8 dp de aire fuera de la píldora (bug visual),
+        // el buscador empieza a 48 dp y el total es 104 dp. Su
+        // alto no cambia.
         assertEquals(40f, CHAT_LIST_HEADER_HEIGHT_DP, 0.01f)
-        assertEquals(40f, chatListSearchTopDp(), 0.01f)
-        assertEquals(8f, 48f - chatListSearchTopDp(), 0.01f)
+        assertEquals(48f, chatListSearchTopDp(), 0.01f)
         assertEquals(48f, CHAT_LIST_SEARCH_HEIGHT_DP, 0.01f)
-        assertEquals(88f, chatListHeaderTotalDp(), 0.01f)
+        assertEquals(104f, chatListHeaderTotalDp(), 0.01f)
         val list = mainSrc("AppScreens.kt").substringAfter("fun ChatListScreen")
             .substringBefore("fun ChatRow")
         assertTrue("mismo alto", list.contains(".height(CHAT_LIST_SEARCH_HEIGHT_DP.dp)"))
@@ -147,12 +148,14 @@ class V247Test {
     // -------------------------------------- 3. caja de texto flotante
     @Test
     fun `las medidas de la caja flotante son las de la pildora principal`() {
-        assertEquals(16f, CHAT_FLOATING_INPUT_SIDE_MARGIN_DP, 0.01f)
+        // v2.4.12 (Hugo: estirar a lo ancho): margen lateral de
+        // 8 dp (antes 16, como la píldora principal) y botón de
+        // 52 dp (antes 48). Abajo y sombra, como la principal.
+        assertEquals(8f, CHAT_FLOATING_INPUT_SIDE_MARGIN_DP, 0.01f)
         assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
         assertEquals(8f, CHAT_FLOATING_INPUT_SHADOW_DP, 0.01f)
-        assertEquals(FLOATING_BAR_SIDE_MARGIN_DP, CHAT_FLOATING_INPUT_SIDE_MARGIN_DP, 0.01f)
         assertEquals(FLOATING_BAR_BOTTOM_MARGIN_DP, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
-        assertEquals(48f, CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f)
+        assertEquals(52f, CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f)
         // Borde superior de la caja: 16 de margen + 56 de píldora.
         assertEquals(72f, chatFloatingInputTopFromBottomDp(), 0.01f)
         // Despeje: 88 dp dejan el último mensaje entero con 16 dp
@@ -177,7 +180,7 @@ class V247Test {
             chat.contains(".shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))"))
         assertTrue("sombra del botón",
             chat.contains(".shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)"))
-        assertTrue("botón redondo de 48 dp",
+        assertTrue("botón redondo de 52 dp (v2.4.12)",
             chat.contains("Modifier.padding(bottom = 4.dp).size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp)"))
     }
 
@@ -206,7 +209,7 @@ class V247Test {
         assertTrue("cara, clip, cámara y rayito dentro de la píldora",
             chat.contains("WaSmileIcon(") && chat.contains("WaClipIcon(") &&
                 chat.contains("WaCameraIcon(") && chat.contains("WaBoltIcon("))
-        assertTrue("el rayito sigue moviendo al cliente", chat.contains("showMovePanel = !showMovePanel"))
+        assertTrue("el rayito sigue moviendo al cliente (v2.4.12: con diagonal)", chat.contains("openMovePanel()") && chat.contains("closeMovePanel()"))
         assertTrue("micrófono sin texto, enviar con texto",
             chat.contains("WaMicIcon(CrmColors.SendButtonContent)") && chat.contains("WaSendIcon(CrmColors.SendButtonContent)"))
         assertTrue("selector de emojis sigue", chat.contains("EmojiPickerPanel("))
@@ -237,12 +240,12 @@ class V247Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `version 2_4_11 versionCode 22 y artefacto de Actions`() {
+    fun `version 2_4_11 versionCode 23 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 22"))
-        assertTrue(gradle.contains("versionName '2.4.11'"))
+        assertTrue(gradle.contains("versionCode 23"))
+        assertTrue(gradle.contains("versionName '2.4.12'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.11"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.11)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.12"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.12)"))
     }
 }

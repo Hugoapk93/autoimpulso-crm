@@ -102,10 +102,13 @@ class V249Test {
     fun `la lista se cierra tocando fuera con atras x o rayito`() {
         val chat = chatScreen()
         assertTrue("tocar fuera", chat.contains("if (showMovePanel || showClipMenu) {"))
-        assertTrue("Atrás", chat.contains("showMovePanel -> showMovePanel = false"))
-        assertTrue("rayito otra vez", chat.contains("showMovePanel = !showMovePanel"))
-        assertTrue("al abrir se esconde el teclado, como el video",
-            chat.contains("keyboardController?.hide()\n                                        showMovePanel = !showMovePanel"))
+        assertTrue("Atrás", chat.contains("showMovePanel -> closeMovePanel()"))
+        assertTrue("rayito otra vez", chat.contains("closeMovePanel()") && chat.contains("openMovePanel()"))
+        // v2.4.12: al abrir se escribe la "/" en la caja, así que
+        // el teclado se muestra para seguir escribiendo el paso.
+        assertTrue("al abrir sale el teclado para filtrar por nombre",
+            chat.contains("inputFocus.requestFocus()") &&
+                chat.contains("keyboardController?.show()"))
     }
 
     // ------------------------------------------- 2. cámara en la app
@@ -183,9 +186,9 @@ class V249Test {
             cam.contains("if (flashSupported)") && cam.contains("WaFlashIcon("))
         assertTrue("tira de recientes de la galería",
             cam.contains("loadRecentMediaUris(context)") && cam.contains("LazyRow("))
-        assertTrue("galería a la izquierda", cam.contains("WaImageIcon(color = Color.White, iconSize = 24.dp)"))
-        assertTrue("disparo grande en el centro", cam.contains("Modifier.size(76.dp)"))
-        assertTrue("cambiar cámara a la derecha", cam.contains("WaSwitchCameraIcon(color = Color.White, iconSize = 24.dp)"))
+        assertTrue("galería a la izquierda (v2.4.12: icono de 26 dp)", cam.contains("WaImageIcon(color = Color.White, iconSize = CAMERA_SIDE_ICON_DP.dp)"))
+        assertTrue("disparo grande en el centro", cam.contains("Modifier.size(CAMERA_SHUTTER_DP.dp)"))
+        assertTrue("cambiar cámara a la derecha (v2.4.12: icono de 26 dp)", cam.contains("WaSwitchCameraIcon(color = Color.White, iconSize = CAMERA_SIDE_ICON_DP.dp)"))
         val modes = cam.substringAfter("for (m in listOf(")
         assertTrue("modos abajo en orden del video",
             modes.indexOf("ChatMedia.CameraMode.VIDEO") < modes.indexOf("ChatMedia.CameraMode.FOTO") &&
@@ -317,12 +320,12 @@ class V249Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `version 2_4_11 versionCode 22 y artefacto de Actions`() {
+    fun `version 2_4_11 versionCode 23 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 22"))
-        assertTrue(gradle.contains("versionName '2.4.11'"))
+        assertTrue(gradle.contains("versionCode 23"))
+        assertTrue(gradle.contains("versionName '2.4.12'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.11"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.11)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.12"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.12)"))
     }
 }
