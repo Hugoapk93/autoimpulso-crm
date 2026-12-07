@@ -294,4 +294,106 @@ object ChatMedia {
             ""
         }
     }
+
+    // ------------------------------------------------- cámara en la app
+    // Cámara dentro de la app (v2.4.9, video de Hugo): Camera1, la
+    // misma del escáner QR, sin CameraX ni dependencias nuevas
+    // (compileSdk 33 / Compose BOM 2022.12.00 se quedan como están;
+    // CameraX pediría subir dependencias y re-verificar todo el
+    // proyecto). Modos como WhatsApp: Video / Foto / Nota de video.
+    // Foto captura JPEG y va a la misma vista previa con pie de
+    // siempre; Video graba mp4 con MediaRecorder; Nota de video
+    // graba con la frontal, máximo 60 s, y se envía como vídeo
+    // normal (el bot no puede mandar la nota redonda de WhatsApp:
+    // límite honesto, ver NOTAS.md).
+
+    /** Modos de la cámara, en el orden del video: Video, Foto, Nota. */
+    enum class CameraMode { VIDEO, FOTO, NOTA_VIDEO }
+
+    /** Etiqueta de cada modo, como en el video. */
+    fun cameraModeLabel(mode: CameraMode): String = when (mode) {
+        CameraMode.VIDEO -> "Video"
+        CameraMode.FOTO -> "Foto"
+        CameraMode.NOTA_VIDEO -> "Nota de video"
+    }
+
+    /** La nota de video dura como máximo 60 s, como WhatsApp. */
+    const val VIDEO_NOTE_MAX_SECONDS = 60
+
+    /** Nombre de la foto capturada en la app. */
+    fun cameraPhotoFileName(timestampMs: Long): String = "foto-$timestampMs.jpg"
+
+    /** Nombre del vídeo grabado en la app. */
+    fun cameraVideoFileName(timestampMs: Long): String = "video-$timestampMs.mp4"
+
+    /** Estados del flash que se ciclan al tocar el botón. */
+    enum class FlashMode { OFF, ON, AUTO, TORCH }
+
+    /**
+     * Siguiente estado del flash: en Foto cicla apagado -> encendido
+     * -> automático; grabando vídeo/nota, apagado -> linterna
+     * (torch), que es lo único que Camera1 deja encendido fijo.
+     */
+    fun nextFlashMode(current: FlashMode, recordingMode: Boolean): FlashMode =
+        if (recordingMode) {
+            if (current == FlashMode.TORCH) FlashMode.OFF else FlashMode.TORCH
+        } else {
+            when (current) {
+                FlashMode.OFF -> FlashMode.ON
+                FlashMode.ON -> FlashMode.AUTO
+                FlashMode.AUTO -> FlashMode.OFF
+                FlashMode.TORCH -> FlashMode.OFF
+            }
+        }
+
+    /**
+     * Rotación para mostrar/guardar la foto derecha (fórmula
+     * oficial de Camera1): [sensorOrientation] es el del
+     * CameraInfo y [displayRotationDegrees] el de la pantalla
+     * (0/90/180/270). La app va en vertical, así que normalmente
+     * es 0 y la trasera típica (sensor 90) queda en 90.
+     */
+    fun cameraRotationDegrees(
+        frontFacing: Boolean,
+        sensorOrientation: Int,
+        displayRotationDegrees: Int
+    ): Int {
+        return if (frontFacing) {
+            (sensorOrientation + displayRotationDegrees) % 360
+        } else {
+            (sensorOrientation - displayRotationDegrees + 360) % 360
+        }
+    }
+
+    /**
+     * Elige el tamaño de foto: el mayor que no pase de 1920x1080
+     * (suficiente para WhatsApp y por debajo del límite de 10 MB
+     * del panel con JPEG al 90 %); si todos pasan, el menor.
+     * [sizes] son pares (ancho, alto) tal como los da Camera1
+     * (en paisaje). null si no hay tamaños.
+     */
+    fun choosePictureSize(sizes: List<Pair<Int, Int>>): Pair<Int, Int>? {
+        if (sizes.isEmpty()) return null
+        val within = sizes.filter { it.first <= 1920 && it.second <= 1080 }
+        return if (within.isNotEmpty()) {
+            within.maxByOrNull { it.first.toLong() * it.second }
+        } else {
+            sizes.minByOrNull { it.first.toLong() * it.second }
+        }
+    }
+
+    /**
+     * Elige el tamaño de vista previa/grabación: el más cercano a
+     * 1280x720 sin pasarse mucho (vídeo que el bot acepta, ≤ 50 MB
+     * con el tope de MediaRecorder); si todos son menores, el mayor.
+     */
+    fun chooseVideoSize(sizes: List<Pair<Int, Int>>): Pair<Int, Int>? {
+        if (sizes.isEmpty()) return null
+        val within = sizes.filter { it.first <= 1280 && it.second <= 720 }
+        return if (within.isNotEmpty()) {
+            within.maxByOrNull { it.first.toLong() * it.second }
+        } else {
+            sizes.minByOrNull { it.first.toLong() * it.second }
+        }
+    }
 }

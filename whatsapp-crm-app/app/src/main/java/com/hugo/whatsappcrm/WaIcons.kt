@@ -493,6 +493,60 @@ fun WaBackIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier
     }
 }
 
+/** Flash de la cámara (v2.4.9): rayo relleno; con [off] lleva la
+ * diagonal de apagado, como el botón del video de WhatsApp. */
+@Composable
+fun WaFlashIcon(color: Color, off: Boolean = false, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
+    WaCanvas(iconSize, modifier) {
+        val w = size.width
+        val h = size.height
+        waFilledPath(color) {
+            moveTo(w * 0.56f, h * 0.06f)
+            lineTo(w * 0.24f, h * 0.54f)
+            lineTo(w * 0.45f, h * 0.54f)
+            lineTo(w * 0.42f, h * 0.94f)
+            lineTo(w * 0.76f, h * 0.42f)
+            lineTo(w * 0.55f, h * 0.42f)
+            close()
+        }
+        if (off) {
+            waLine(color, Offset(w * 0.16f, h * 0.84f), Offset(w * 0.84f, h * 0.16f), w)
+        }
+    }
+}
+
+/** Cambiar de cámara (v2.4.9): dos flechas curvas en círculo,
+ * como el botón del video de WhatsApp. */
+@Composable
+fun WaSwitchCameraIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
+    WaCanvas(iconSize, modifier) {
+        val w = size.width
+        val h = size.height
+        // Arco superior con punta a la derecha.
+        drawArc(
+            color, -160f, 190f, false,
+            topLeft = Offset(w * 0.16f, h * 0.16f), size = Size(w * 0.68f, h * 0.68f),
+            style = waStroke(w)
+        )
+        waPath(color, w) {
+            moveTo(w * 0.70f, h * 0.10f)
+            lineTo(w * 0.86f, h * 0.24f)
+            lineTo(w * 0.68f, h * 0.34f)
+        }
+        // Arco inferior con punta a la izquierda.
+        drawArc(
+            color, 20f, 190f, false,
+            topLeft = Offset(w * 0.16f, h * 0.16f), size = Size(w * 0.68f, h * 0.68f),
+            style = waStroke(w)
+        )
+        waPath(color, w) {
+            moveTo(w * 0.30f, h * 0.90f)
+            lineTo(w * 0.14f, h * 0.76f)
+            lineTo(w * 0.32f, h * 0.66f)
+        }
+    }
+}
+
 // ------------------------------------------------------- fondo de garabatos
 /**
  * Fondo del chat con el patrón tenue de garabatos de WhatsApp

@@ -13,11 +13,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -781,6 +784,9 @@ fun ChatScreen(
     var contactQuery by remember { mutableStateOf("") }
     var showPollDialog by remember { mutableStateOf(false) }
     var showMovePanel by remember { mutableStateOf(false) }
+    // Cámara dentro de la app (v2.4.9): pantalla completa como el
+    // video de WhatsApp (ChatCamera.kt), ya no el selector.
+    var showCamera by remember { mutableStateOf(false) }
     // Pantalla de contacto (v2.4.6): se abre tocando la cabecera.
     var showContactProfile by remember { mutableStateOf(false) }
     var confirmMoveStep by remember { mutableStateOf<String?>(null) }
@@ -943,6 +949,7 @@ fun ChatScreen(
                 mediaPreview = null
                 mediaPreviewBitmap = null
             }
+            showCamera -> showCamera = false
             showClipMenu -> showClipMenu = false
             showContactPicker -> showContactPicker = false
             showPollDialog -> showPollDialog = false
@@ -969,6 +976,34 @@ fun ChatScreen(
         )
         return
     }
+
+    if (showCamera) {
+        ChatCameraScreen(
+            onClose = { showCamera = false },
+            onMediaPicked = { picked ->
+                val err = ChatMedia.validateMediaFile(picked.mimeType, picked.sizeBytes)
+                if (err != null) {
+                    Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                } else {
+                    // Misma vista previa con pie de siempre.
+                    mediaCaption = draft.text
+                    mediaPreviewBitmap = if (ChatMedia.mediaTypeFor(picked.mimeType) == "image") {
+                        MediaPicker.decodeBitmap(picked.bytes)
+                    } else {
+                        null
+                    }
+                    showCamera = false
+                    mediaPreview = picked
+                }
+            },
+            onOpenGallery = {
+                showCamera = false
+                mediaPickerLauncher.launch(arrayOf("image/*", "video/*"))
+            }
+        )
+        return
+    }
+
 
     Scaffold(
         topBar = {
@@ -1066,7 +1101,9 @@ fun ChatScreen(
                 // abiertos, el despeje crece lo que ocupan.
                 val floatingInputClearanceDp = CHAT_FLOATING_INPUT_CLEARANCE_DP +
                     (if (showEmojiPicker) EmojiData.PANEL_HEIGHT_DP.toFloat() + 8f else 0f) +
-                    (if (filterOpts.isNotEmpty()) 48f else 0f)
+                    (if (showClipMenu) CLIP_SHEET_CLEARANCE_DP else 0f) +
+                    (if (showMovePanel) MOVE_PANEL_CLEARANCE_DP else 0f) +
+                    (if (filterOpts.isNotEmpty() && !showMovePanel) 48f else 0f)
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
                     reverseLayout = true,
@@ -1124,38 +1161,31 @@ fun ChatScreen(
             // micrófono. Grabando o previsualizando, la caja
             // entera se sustituye por la de grabación flotante
             // (como el panel, que esconde la píldora y el botón).
-            // Tocar fuera del panel del rayito lo cierra (v2.4.8,
-            // como WhatsApp): capa transparente sobre los mensajes,
+            // Tocar fuera cierra la lista del rayito (dentro de la
+            // píldora crecida) o la hoja del clip (v2.4.9, como
+            // WhatsApp): capa transparente sobre los mensajes,
             // debajo de la columna de la caja de texto.
-            if (showMovePanel) {
+            if (showMovePanel || showClipMenu) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clickable { showMovePanel = false }
+                        .clickable {
+                            showMovePanel = false
+                            showClipMenu = false
+                        }
                 )
             }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
+                    .animateContentSize(animationSpec = tween(MOVE_PANEL_ANIM_MS))
             ) {
-                // Panel del rayito (v2.4.8): igualito al de
-                // "Respuestas rápidas" del video de WhatsApp de
-                // Hugo, pegado encima de la píldora de escribir,
-                // pero el contenido sigue siendo mover al cliente
-                // (Hugo lo confirmó: el rayito sigue moviendo,
-                // solo cambia el diseño).
-                if (showMovePanel) {
-                    MoveStepPanel(
-                        steps = flowSteps,
-                        currentStepId = chat?.currentStep,
-                        onClose = { showMovePanel = false },
-                        onPick = { step ->
-                            showMovePanel = false
-                            confirmMoveStep = step.id
-                        }
-                    )
-                }
+                // La lista del rayito ya NO va aquí como segundo
+                // módulo encima de la píldora (v2.4.8): desde la
+                // v2.4.9 vive DENTRO de la píldora de escribir,
+                // que crece hacia arriba para mostrarla y se
+                // encoge al cerrarla, como en el video de Hugo.
                 if (filterOpts.isNotEmpty() && !showMovePanel) {
                     Row(
                         modifier = Modifier
@@ -1286,14 +1316,16 @@ fun ChatScreen(
                     // micrófono/enviar va FUERA, como en la captura
                     // de referencia que mandó Hugo.
                     // La cara abre/cierra el selector de emojis de
-                    // la app (ya no solo enfoca la caja: en la
-                    // v2.4.0 al tocarla no pasaba nada útil). La
-                    // cámara abre el mismo selector de foto/video
-                    // que "Foto o video" del menú del clip. El rayo
-                    // ES "Mover": abre el mismo diálogo de mover al
-                    // cliente que abría el botón de la cabecera
-                    // (lista de pasos, confirmación, mismo endpoint
-                    // POST /api/crm/execute).
+                    // la app. La cámara abre la cámara DENTRO de la
+                    // app (v2.4.9, ChatCameraScreen, como el video).
+                    // El clip abre la hoja inferior en rejilla
+                    // (v2.4.9). El rayo ES "Mover": la píldora CRECE
+                    // hacia arriba y dentro de ella, arriba de la
+                    // fila de escribir, aparece la lista de pasos
+                    // (v2.4.9, como WhatsApp real: nada de segundo
+                    // módulo separado); al cerrarla se encoge. La
+                    // confirmación y el POST /api/crm/execute son
+                    // los de siempre.
                     // El placeholder es "Mensaje", como en WhatsApp
                     // real: el anterior no cabía en la píldora a
                     // 360 dp y se partía en dos líneas (ver
@@ -1309,22 +1341,42 @@ fun ChatScreen(
                                 // caja flota sobre el panel, con 8 dp
                                 // de aire; sin él, 16 dp del borde
                                 // inferior, como la píldora principal.
-                                bottom = if (showEmojiPicker) 8.dp else CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP.dp
+                                bottom = if (showEmojiPicker || showClipMenu) 8.dp else CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP.dp
                             ),
-                        verticalAlignment = Alignment.CenterVertically
+                        // El botón redondo se queda abajo cuando la
+                        // píldora crece, como en el video.
+                        verticalAlignment = Alignment.Bottom
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
-                                .background(CrmColors.ChatInputPillBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .animateContentSize(animationSpec = tween(MOVE_PANEL_ANIM_MS))
+                                .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))
+                                .background(CrmColors.ChatInputPillBackground, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))
+                                .clip(RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))
                         ) {
+                            if (showMovePanel) {
+                                MoveStepPanel(
+                                    steps = flowSteps,
+                                    currentStepId = chat?.currentStep,
+                                    onClose = { showMovePanel = false },
+                                    onPick = { step ->
+                                        showMovePanel = false
+                                        confirmMoveStep = step.id
+                                    }
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                             WaSmileIcon(
                                 color = CrmColors.ChatInputPillContent,
                                 modifier = Modifier.padding(8.dp).clickable {
                                     showMovePanel = false
+                                    showClipMenu = false
                                     if (showEmojiPicker) {
                                         showEmojiPicker = false
                                         inputFocus.requestFocus()
@@ -1356,26 +1408,35 @@ fun ChatScreen(
                                 color = CrmColors.ChatInputPillContent,
                                 modifier = Modifier.padding(8.dp).clickable {
                                     showMovePanel = false
-                                    showClipMenu = true
+                                    showEmojiPicker = false
+                                    keyboardController?.hide()
+                                    showClipMenu = !showClipMenu
                                 }
                             )
                             WaCameraIcon(
                                 color = CrmColors.ChatInputPillContent,
                                 modifier = Modifier.padding(8.dp).clickable {
-                                    mediaPickerLauncher.launch(arrayOf("image/*", "video/*"))
+                                    showMovePanel = false
+                                    showClipMenu = false
+                                    showEmojiPicker = false
+                                    showCamera = true
                                 }
                             )
                             if (onExecuteStep != null) {
                                 WaBoltIcon(
                                     color = CrmColors.ChatInputPillContent,
                                     modifier = Modifier.padding(8.dp).clickable {
-                                        // El rayito abre/cierra su panel
-                                        // estilo WhatsApp (v2.4.8) y
-                                        // sigue moviendo al cliente.
+                                        // El rayito hace crecer/encoger
+                                        // la píldora con la lista dentro
+                                        // (v2.4.9) y sigue moviendo al
+                                        // cliente.
                                         showEmojiPicker = false
+                                        showClipMenu = false
+                                        keyboardController?.hide()
                                         showMovePanel = !showMovePanel
                                     }
                                 )
+                            }
                             }
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1397,7 +1458,7 @@ fun ChatScreen(
                             shape = CircleShape,
                             contentPadding = PaddingValues(0.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = CrmColors.SendButtonBackground),
-                            modifier = Modifier.size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp).shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)
+                            modifier = Modifier.padding(bottom = 4.dp).size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp).shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)
                         ) {
                             if (chatSendButtonShowsPlane(draft.text)) {
                                 WaSendIcon(CrmColors.SendButtonContent)
@@ -1422,6 +1483,41 @@ fun ChatScreen(
                             draft = TextFieldValue(ins.text, TextRange(ins.cursor))
                         })
                     }
+                    // Hoja del clip (v2.4.9, video de Hugo): sube
+                    // desde abajo, debajo de la píldora, en el lugar
+                    // del teclado, con rejilla de 4 columnas. Se
+                    // cierra tocando fuera (capa sobre los mensajes),
+                    // deslizando el asa, con Atrás o tocando el clip
+                    // otra vez. Cada opción hace lo que hacía en el
+                    // menú de antes, con sus avisos honestos.
+                    if (showClipMenu) {
+                        ClipSheet(
+                            onClose = { showClipMenu = false },
+                            onPick = { label ->
+                                showClipMenu = false
+                                when (label) {
+                                    "Documento" -> docPickerLauncher.launch(arrayOf("*/*"))
+                                    "Catálogo" -> Toast.makeText(context, "El catálogo necesita la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no lo puede mostrar", Toast.LENGTH_LONG).show()
+                                    "Respuesta rápida" -> {
+                                        showEmojiPicker = false
+                                        showMovePanel = true
+                                    }
+                                    "Contacto" -> {
+                                        contactQuery = ""
+                                        onRequestContacts?.invoke()
+                                        showContactPicker = true
+                                    }
+                                    "Encuesta" -> showPollDialog = true
+                                    "Evento" -> Toast.makeText(context, "Los eventos necesitan la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no los puede crear", Toast.LENGTH_LONG).show()
+                                    "Foto o video" -> mediaPickerLauncher.launch(arrayOf("image/*", "video/*"))
+                                    "Sticker" -> stickerPickerLauncher.launch(arrayOf("image/*"))
+                                    "Audio" -> startRecording()
+                                    "Pedido" -> Toast.makeText(context, "Los pedidos necesitan la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no los puede crear", Toast.LENGTH_LONG).show()
+                                    "Cámara" -> showCamera = true
+                                }
+                            }
+                        )
+                    }
                 }
             }
             // Visor interno de la imagen tocada (v2.1.0).
@@ -1438,71 +1534,12 @@ fun ChatScreen(
     }
 
     // ------------------------------------------------- diálogos v2.3.0
-    // Menú del clip (chatInput.js toggleClipMenu/clipChoose: las 11
-    // opciones de WhatsApp). Evento / Catálogo / Pedido solo muestran
-    // el aviso del panel (necesitan la API oficial de WhatsApp
-    // Business; este bot se conecta por WhatsApp Web y no los puede
-    // crear): se muestran en el menú con su aviso, sin fingir que
-    // funcionan.
-    if (showClipMenu) {
-        AlertDialog(
-            onDismissRequest = { showClipMenu = false },
-            title = { Text(text = "Adjuntar", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    ClipMenuRow(Color(0xFFBF59CF), { c -> WaCameraIcon(c) }, "Foto o video") {
-                        showClipMenu = false
-                        mediaPickerLauncher.launch(arrayOf("image/*", "video/*"))
-                    }
-                    ClipMenuRow(Color(0xFF5157AE), { c -> WaDocIcon(c) }, "Documento") {
-                        showClipMenu = false
-                        docPickerLauncher.launch(arrayOf("*/*"))
-                    }
-                    ClipMenuRow(Color(0xFFF29900), { c -> WaMicIcon(c) }, "Audio") {
-                        showClipMenu = false
-                        startRecording()
-                    }
-                    ClipMenuRow(Color(0xFF00A884), { c -> WaContactIcon(c) }, "Contacto") {
-                        showClipMenu = false
-                        contactQuery = ""
-                        onRequestContacts?.invoke()
-                        showContactPicker = true
-                    }
-                    ClipMenuRow(Color(0xFFF2C500), { c -> WaPollIcon(c) }, "Encuesta") {
-                        showClipMenu = false
-                        showPollDialog = true
-                    }
-                    ClipMenuRow(Color(0xFFF15C6D), { c -> WaStickerIcon(c) }, "Sticker") {
-                        showClipMenu = false
-                        stickerPickerLauncher.launch(arrayOf("image/*"))
-                    }
-                    ClipMenuRow(Color(0xFF00A884), { c -> WaBoltIcon(c) }, "Respuestas rápidas") {
-                        showClipMenu = false
-                        showEmojiPicker = false
-                        showMovePanel = true
-                    }
-                    ClipMenuRow(Color(0xFF128C7E), { c -> WaCalendarIcon(c) }, "Evento") {
-                        showClipMenu = false
-                        Toast.makeText(context, "Los eventos necesitan la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no los puede crear", Toast.LENGTH_LONG).show()
-                    }
-                    ClipMenuRow(Color(0xFF7F6AC4), { c -> WaShopIcon(c) }, "Catálogo") {
-                        showClipMenu = false
-                        Toast.makeText(context, "El catálogo necesita la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no lo puede mostrar", Toast.LENGTH_LONG).show()
-                    }
-                    ClipMenuRow(Color(0xFF6B7C93), { c -> WaReceiptIcon(c) }, "Pedido") {
-                        showClipMenu = false
-                        Toast.makeText(context, "Los pedidos necesitan la API oficial de WhatsApp Business; este bot se conecta por WhatsApp Web y no los puede crear", Toast.LENGTH_LONG).show()
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showClipMenu = false }) {
-                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
-                }
-            }
-        )
-    }
+    // El menú del clip ya no es un diálogo (v2.4.9): es la hoja
+    // inferior en rejilla debajo de la píldora (ClipSheet, arriba),
+    // como en el video de Hugo. Evento / Catálogo / Pedido solo
+    // muestran el aviso de siempre (necesitan la API oficial de
+    // WhatsApp Business; este bot se conecta por WhatsApp Web y no
+    // los puede crear), sin fingir que funcionan.
 
     // Vista previa de foto/video con pie (mediaUi.js
     // showMediaPreviewModal/sendPendingMedia). El vídeo se
@@ -1703,10 +1740,10 @@ fun ChatScreen(
         )
     }
 
-    // Mover al cliente: ya NO es un AlertDialog (v2.4.8). Es el
-    // panel estilo "Respuestas rápidas" de WhatsApp pegado encima
-    // de la píldora de escribir (MoveStepPanel, ver la caja de
-    // texto), con la misma lista de pasos en orden LINEAL y el
+    // Mover al cliente: ya NO es un AlertDialog ni un panel
+    // separado (v2.4.9). La lista vive dentro de la píldora de
+    // escribir crecida (MoveStepPanel, ver la caja de texto), con
+    // la misma lista de pasos en orden LINEAL y el
     // paso actual marcado. Al tocar un paso sale la misma
     // confirmación de siempre y el mismo POST /api/crm/execute.
     // Confirmación de mover (chatWindow.js executeJump): al confirmar,
@@ -1770,20 +1807,22 @@ fun ChatScreen(
 }
 
 /**
- * Panel del rayito (v2.4.8), igualito al de "Respuestas rápidas"
- * del video de WhatsApp Business que mandó Hugo: panel redondeado
- * oscuro pegado encima de la píldora de escribir, título arriba
- * con su X para cerrar, separador fino y la lista de opciones en
- * filas, cada fila con su texto (paso + resumen en gris) y su
- * icono a la derecha. El contenido sigue siendo mover al cliente
- * (Hugo lo confirmó: el rayito sigue moviendo, solo cambia el
- * diseño): pasos del flujo en orden lineal, el actual marcado con
- * su punto verde y "actual", y al tocar un paso sale la misma
- * confirmación "Mover a <paso>" y el mismo POST /api/crm/execute
- * reactivando el bot si estaba pausado. Se cierra tocando fuera
- * (capa transparente en ChatScreen), con la X, con Atrás o
- * tocando el rayito otra vez. Negro con texto e iconos blancos
- * en los dos temas, como la píldora de escribir.
+ * Lista del rayito DENTRO de la píldora (v2.4.9): ya no es un
+ * segundo módulo separado encima de la píldora (así quedó en la
+ * v2.4.8 y Hugo corrigió que en WhatsApp real la píldora aumenta
+ * su altura). Esto es solo el CONTENIDO que la píldora muestra al
+ * crecer, arriba de la fila de escribir: título con su X,
+ * separador fino y la lista de opciones en filas, cada fila con
+ * su texto (paso + resumen en gris) y su icono a la derecha. El
+ * contenido sigue siendo mover al cliente (Hugo lo confirmó: el
+ * rayito sigue moviendo, solo cambia el diseño): pasos del flujo
+ * en orden lineal, el actual marcado con su punto verde y
+ * "actual", y al tocar un paso sale la misma confirmación "Mover
+ * a <paso>" y el mismo POST /api/crm/execute reactivando el bot
+ * si estaba pausado. Se cierra tocando fuera (capa transparente
+ * en ChatScreen), con la X, con Atrás o tocando el rayito otra
+ * vez, y la píldora se encoge a su altura normal. Sin fondo ni
+ * sombra propios: el fondo negro y la sombra son de la píldora.
  */
 @Composable
 private fun MoveStepPanel(
@@ -1792,18 +1831,7 @@ private fun MoveStepPanel(
     onClose: () -> Unit,
     onPick: (FlowStep) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp,
-                end = MOVE_PANEL_END_MARGIN_DP.dp,
-                bottom = 8.dp
-            )
-            .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(MOVE_PANEL_CORNER_DP.dp))
-            .background(CrmColors.MovePanelBackground, RoundedCornerShape(MOVE_PANEL_CORNER_DP.dp))
-            .clip(RoundedCornerShape(MOVE_PANEL_CORNER_DP.dp))
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1886,11 +1914,19 @@ private fun MoveStepPanel(
                 }
             }
         }
+        Divider(color = Color.White.copy(alpha = 0.12f))
     }
 }
 
 /**
- * Fila del menú del clip (v2.4.0): círculo de color con icono
+ * Hoja del clip (v2.4.9, video de Hugo): sube desde abajo, debajo
+ * de la píldora, en el lugar del teclado, como en WhatsApp real.
+ * Rejilla de 4 columnas (CLIP_OPTIONS): cada opción con su icono
+ * de color dentro de un óvalo con borde — así se ve en el video,
+ * no círculos rellenos — y su etiqueta debajo, sin emojis de
+ * interfaz. Asa arriba: deslizarla hacia abajo cierra la hoja;
+ * también se cierra tocando fuera, con Atrás o con el clip otra
+ * vez (lo maneja ChatScreen).
  * vectorial blanco + etiqueta, toda la fila es el botón, como la
  * hoja de adjuntos de WhatsApp. En la v2.3.0 el icono era un emoji
  * (clip, cámara, documento, micrófono, contacto, encuesta,
@@ -1899,24 +1935,121 @@ private fun MoveStepPanel(
  * (aproximación, no medidos píxel a píxel).
  */
 @Composable
-private fun ClipMenuRow(
-    bgColor: Color,
-    icon: @Composable (Color) -> Unit,
-    label: String,
-    onClick: () -> Unit
+private fun ClipSheet(
+    onClose: () -> Unit,
+    onPick: (String) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+    var dragOffsetPx by remember { mutableStateOf(0f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val dismissPx = with(density) { CLIP_SHEET_DISMISS_DRAG_DP.dp.toPx() }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .offset(y = with(density) { dragOffsetPx.toDp() })
+            .background(
+                CrmColors.Surface,
+                RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
+        // Asa: deslizar hacia abajo cierra la hoja, como WhatsApp.
         Box(
-            modifier = Modifier.size(40.dp).background(bgColor, CircleShape),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(24.dp)
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            if (dragOffsetPx > dismissPx) onClose()
+                            dragOffsetPx = 0f
+                        },
+                        onDragCancel = { dragOffsetPx = 0f }
+                    ) { _, dragAmount ->
+                        dragOffsetPx = (dragOffsetPx + dragAmount).coerceAtLeast(0f)
+                    }
+                },
             contentAlignment = Alignment.Center
         ) {
-            icon(Color.White)
+            Box(
+                modifier = Modifier
+                    .width(40.dp)
+                    .height(4.dp)
+                    .background(CrmColors.TextSecondary.copy(alpha = 0.55f), RoundedCornerShape(2.dp))
+            )
         }
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(text = label, fontSize = 16.sp, color = CrmColors.TextPrimary)
+        CLIP_OPTIONS.chunked(CLIP_SHEET_COLUMNS).forEach { rowLabels ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                rowLabels.forEach { label ->
+                    ClipSheetTile(
+                        label = label,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onPick(label) }
+                    )
+                }
+                repeat(CLIP_SHEET_COLUMNS - rowLabels.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
+/** Una opción de la hoja del clip: óvalo con borde e icono de
+ * color dentro, etiqueta debajo, como en el video. */
+@Composable
+private fun ClipSheetTile(
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val iconColor = when (label) {
+        "Documento" -> Color(0xFF7C5CFF)
+        "Catálogo" -> Color(0xFF5B8A9E)
+        "Respuesta rápida" -> Color(0xFFFFC107)
+        "Contacto" -> Color(0xFF2196F3)
+        "Encuesta" -> Color(0xFFFFB300)
+        "Evento" -> Color(0xFFE91E63)
+        "Foto o video" -> Color(0xFFBF59CF)
+        "Sticker" -> Color(0xFFF15C6D)
+        "Audio" -> Color(0xFFF29900)
+        "Pedido" -> Color(0xFF6B7C93)
+        else -> CrmColors.TextPrimary
+    }
+    Column(
+        modifier = modifier.clickable { onClick() }.padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.84f)
+                .height(CLIP_TILE_OVAL_HEIGHT_DP.dp)
+                .border(1.dp, CrmColors.Divider, RoundedCornerShape(50)),
+            contentAlignment = Alignment.Center
+        ) {
+            when (label) {
+                "Documento" -> WaDocIcon(iconColor)
+                "Catálogo" -> WaShopIcon(iconColor)
+                "Respuesta rápida" -> WaBoltIcon(iconColor)
+                "Contacto" -> WaContactIcon(iconColor)
+                "Encuesta" -> WaPollIcon(iconColor)
+                "Evento" -> WaCalendarIcon(iconColor)
+                "Foto o video" -> WaImageIcon(iconColor)
+                "Sticker" -> WaStickerIcon(iconColor)
+                "Audio" -> WaMicIcon(iconColor)
+                "Pedido" -> WaReceiptIcon(iconColor)
+                else -> WaCameraIcon(iconColor)
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            color = CrmColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
     }
 }
 

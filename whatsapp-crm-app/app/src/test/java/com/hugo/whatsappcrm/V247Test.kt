@@ -173,11 +173,11 @@ class V247Test {
         assertTrue("margen inferior", chat.contains("CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP.dp"))
         // Sombra en la píldora de texto y en el botón redondo.
         assertTrue("sombra de la píldora",
-            chat.contains(".shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))"))
+            chat.contains(".shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))"))
         assertTrue("sombra del botón",
             chat.contains(".shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)"))
         assertTrue("botón redondo de 48 dp",
-            chat.contains("Modifier.size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp)"))
+            chat.contains("Modifier.padding(bottom = 4.dp).size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp)"))
     }
 
     @Test
@@ -190,7 +190,7 @@ class V247Test {
             chat.contains("val floatingInputClearanceDp = CHAT_FLOATING_INPUT_CLEARANCE_DP +"))
         // Con emojis o botones del filtro abiertos, crece lo que ocupan.
         assertTrue(chat.contains("EmojiData.PANEL_HEIGHT_DP.toFloat()"))
-        assertTrue(chat.contains("if (filterOpts.isNotEmpty()) 48f else 0f"))
+        assertTrue(chat.contains("if (filterOpts.isNotEmpty() && !showMovePanel) 48f else 0f"))
         assertTrue("lista invertida como siempre", chat.contains("reverseLayout = true"))
     }
 
@@ -223,21 +223,23 @@ class V247Test {
         val chat = chatScreen()
         // Las dos filas (grabando y audio grabado) llevan la misma
         // píldora flotante con sombra que la caja de texto.
+        // v2.4.9: la píldora de texto usa otra esquina (crece); las
+        // 2 de audio conservan la esquina 28.
         assertEquals(2, chat.split(
             ".background(CrmColors.ChatInputPillBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))"
-        ).size - 1 - 1) // menos la píldora de texto: quedan las 2 de audio
+        ).size - 1)
         assertTrue(chat.contains("Grabando"))
         assertTrue(chat.contains("Descartar"))
     }
 
     // ------------------------------------------------------------- version
     @Test
-    fun `version 2_4_8 versionCode 19 y artefacto de Actions`() {
+    fun `version 2_4_9 versionCode 20 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 19"))
-        assertTrue(gradle.contains("versionName '2.4.8'"))
+        assertTrue(gradle.contains("versionCode 20"))
+        assertTrue(gradle.contains("versionName '2.4.9'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.8"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.8)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.9"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.9)"))
     }
 }

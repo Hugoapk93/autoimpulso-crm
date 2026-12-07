@@ -53,25 +53,25 @@ class V248Test {
     fun `las medidas del panel lo alinean con la pildora`() {
         assertEquals(24f, MOVE_PANEL_CORNER_DP, 0.01f)
         assertEquals(360f, MOVE_PANEL_MAX_HEIGHT_DP, 0.01f)
-        // Termina donde termina la píldora: 16 + 48 + 8 = 72 dp.
-        assertEquals(72f, MOVE_PANEL_END_MARGIN_DP, 0.01f)
-        assertEquals(MOVE_PANEL_END_MARGIN_DP, movePanelEndMarginDp(), 0.01f)
+        // v2.4.9: ya no hay margen de panel separado; la píldora
+        // crecida usa esquina 24 y la chica 28, con animación.
+        assertEquals(24f, chatPillCornerDp(true), 0.01f)
+        assertEquals(28f, chatPillCornerDp(false), 0.01f)
+        assertEquals(250, MOVE_PANEL_ANIM_MS)
     }
 
     @Test
     fun `el rayito abre el panel estilo WhatsApp y ya no un dialogo`() {
         val chat = chatScreen()
-        assertTrue("panel sobre la píldora", chat.contains("MoveStepPanel("))
+        assertTrue("lista dentro de la píldora", chat.contains("MoveStepPanel("))
+        assertTrue("la píldora crece y se encoge con animación (v2.4.9)",
+            chat.contains(".animateContentSize(animationSpec = tween(MOVE_PANEL_ANIM_MS))"))
         assertTrue("el rayito abre/cierra el panel", chat.contains("showMovePanel = !showMovePanel"))
         assertFalse("ya no es AlertDialog de mover", chat.contains("showMoveDialog"))
         val panel = mainSrc("AppScreens.kt").substringAfter("private fun MoveStepPanel(")
-            .substringBefore("private fun ClipMenuRow(")
-        assertTrue("panel negro redondeado",
-            panel.contains("CrmColors.MovePanelBackground, RoundedCornerShape(MOVE_PANEL_CORNER_DP.dp)"))
-        assertTrue("pegado encima de la píldora, alineado con ella",
-            panel.contains("start = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp") &&
-                panel.contains("end = MOVE_PANEL_END_MARGIN_DP.dp"))
-        assertTrue("sombra como la píldora", panel.contains(".shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp"))
+            .substringBefore("private fun ClipSheet(")
+        assertFalse("sin segundo módulo: sin fondo ni sombra propios",
+            panel.contains(".shadow(") || panel.contains("MovePanelBackground"))
         assertTrue("título arriba", panel.contains("text = \"Mover al cliente\""))
         assertTrue("X para cerrar", panel.contains("WaCloseIcon(") && panel.contains("onClose()"))
         assertTrue("separadores finos", panel.contains("Divider(color = Color.White.copy(alpha = 0.12f))"))
@@ -82,7 +82,7 @@ class V248Test {
     @Test
     fun `las filas llevan paso resumen e icono a la derecha y el actual marcado`() {
         val panel = mainSrc("AppScreens.kt").substringAfter("private fun MoveStepPanel(")
-            .substringBefore("private fun ClipMenuRow(")
+            .substringBefore("private fun ClipSheet(")
         assertTrue("paso en blanco", panel.contains("text = step.id") && panel.contains("color = Color.White"))
         assertTrue("resumen en gris", panel.contains("text = step.summary") && panel.contains("Color(0xFF8696A0)"))
         assertTrue("icono a la derecha", panel.contains("WaBoltIcon(color = Color.White.copy(alpha = 0.62f), iconSize = 20.dp)"))
@@ -103,15 +103,15 @@ class V248Test {
         val api = mainSrc("CrmApi.kt")
         assertTrue("POST /api/crm/execute", api.contains("/api/crm/execute"))
         assertTrue("el clip abre el mismo panel",
-            chat.contains("\"Respuestas rápidas\"") && chat.contains("showMovePanel = true"))
+            chat.contains("\"Respuesta rápida\"") && chat.contains("showMovePanel = true"))
     }
 
     @Test
     fun `el panel se cierra tocando fuera con atras o con el rayito`() {
         val chat = chatScreen()
         assertTrue("tocar fuera cierra",
-            chat.contains("if (showMovePanel) {") &&
-                chat.contains(".clickable { showMovePanel = false }"))
+            chat.contains("if (showMovePanel || showClipMenu) {") &&
+                chat.contains("showMovePanel = false"))
         assertTrue("Atrás cierra", chat.contains("showMovePanel -> showMovePanel = false"))
         assertTrue("emojis y panel no conviven",
             chat.contains("showEmojiPicker = false") && chat.contains("showMovePanel = false"))
@@ -124,12 +124,14 @@ class V248Test {
         assertEquals(2, theme.split("chatInputPillBackground = Color(0xFF000000)").size - 1)
         assertEquals(2, theme.split("chatInputPillContent = Color(0xFFFFFFFF)").size - 1)
         assertEquals(2, theme.split("chatInputPillPlaceholder = Color(0xFF8696A0)").size - 1)
-        assertEquals(2, theme.split("movePanelBackground = Color(0xFF000000)").size - 1)
         val chat = chatScreen()
-        // Texto, grabación y vista previa: las 3 píldoras negras.
-        assertEquals(3, chat.split(
+        // Grabación y vista previa: píldoras negras esquina 28; la
+        // de escribir usa la esquina según crezca o no (v2.4.9).
+        assertEquals(2, chat.split(
             ".background(CrmColors.ChatInputPillBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))"
         ).size - 1)
+        assertTrue("píldora de escribir negra, esquina según crecida",
+            chat.contains(".background(CrmColors.ChatInputPillBackground, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))"))
         assertTrue("cara, clip, cámara y rayito blancos",
             chat.split("color = CrmColors.ChatInputPillContent").size - 1 >= 4)
         assertTrue("texto blanco y cursor blanco",
@@ -156,7 +158,7 @@ class V248Test {
         assertTrue("avioncito negro con texto", chat.contains("WaSendIcon(CrmColors.SendButtonContent)"))
         assertTrue("micrófono negro sin texto", chat.contains("WaMicIcon(CrmColors.SendButtonContent)"))
         assertTrue("sigue flotante con sombra al lado de la píldora",
-            chat.contains("Modifier.size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp).shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)"))
+            chat.contains("Modifier.padding(bottom = 4.dp).size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp).shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)"))
     }
 
     @Test
@@ -239,12 +241,12 @@ class V248Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `version 2_4_8 versionCode 19 y artefacto de Actions`() {
+    fun `version 2_4_9 versionCode 20 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 19"))
-        assertTrue(gradle.contains("versionName '2.4.8'"))
+        assertTrue(gradle.contains("versionCode 20"))
+        assertTrue(gradle.contains("versionName '2.4.9'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.8"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.8)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.9"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.9)"))
     }
 }

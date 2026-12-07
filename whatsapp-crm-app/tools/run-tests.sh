@@ -56,11 +56,11 @@ FIREBASE_CP="$DEPS_DIR/firebase-messaging.jar:$DEPS_DIR/firebase-common.jar:$DEP
 
 KOTLINC_CP="$DEPS_DIR/kotlin-compiler-embeddable-1.7.20.jar:$DEPS_DIR/kotlin-stdlib-1.7.20.jar:$DEPS_DIR/kotlin-reflect-1.7.20.jar:$DEPS_DIR/trove4j-1.0.20200330.jar:$DEPS_DIR/annotations-13.0.jar"
 
-echo "== compilar fuentes de la app (sin MainActivity, AppScreens, CrmTheme, BottomBarIcons ni WaIcons: necesitan Compose; los cubre tools/check-compose-compile.sh; sin el servicio/receptor FCM: necesitan R + runtime Android; los cubre check-compose-compile.sh)"
+echo "== compilar fuentes de la app (sin MainActivity, AppScreens, ChatCamera, CrmTheme, BottomBarIcons ni WaIcons: necesitan Compose; los cubre tools/check-compose-compile.sh; sin el servicio/receptor FCM: necesitan R + runtime Android; los cubre check-compose-compile.sh)"
 rm -rf "$WORK"
 mkdir -p "$WORK/main-classes" "$WORK/test-classes"
 # shellcheck disable=SC2207
-MAIN_SRCS=($(find "$PROJECT_DIR/app/src/main/java" -name '*.kt' ! -name 'MainActivity.kt' ! -name 'AppScreens.kt' ! -name 'CrmTheme.kt' ! -name 'BottomBarIcons.kt' ! -name 'WaIcons.kt' ! -name 'MyFirebaseMessagingService.kt' ! -name 'FilterActionReceiver.kt' | sort))
+MAIN_SRCS=($(find "$PROJECT_DIR/app/src/main/java" -name '*.kt' ! -name 'MainActivity.kt' ! -name 'AppScreens.kt' ! -name 'ChatCamera.kt' ! -name 'CrmTheme.kt' ! -name 'BottomBarIcons.kt' ! -name 'WaIcons.kt' ! -name 'MyFirebaseMessagingService.kt' ! -name 'FilterActionReceiver.kt' | sort))
 "$JAVA" -Xmx768m -cp "$KOTLINC_CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -jvm-target 1.8 -no-stdlib \
   -cp "$ANDROID_JAR:$DEPS_DIR/core-3.5.2.jar:$DEPS_DIR/kotlin-stdlib-1.7.20.jar:$FIREBASE_CP" \

@@ -713,28 +713,65 @@ fun chatFloatingInputTopFromBottomDp(): Float =
 fun chatFloatingInputClearsLastMessage(clearanceDp: Float): Boolean =
     clearanceDp >= chatFloatingInputTopFromBottomDp() + 16f
 
-// Panel del rayito (v2.4.8, video de Hugo de WhatsApp Business
-// real): al presionar el rayito se abre un panel redondeado oscuro
-// pegado encima de la píldora de escribir, igualito al de
-// "Respuestas rápidas" de WhatsApp (título arriba, filas con texto
-// e icono a la derecha, separadores finos), pero el contenido
-// sigue siendo mover al cliente: la lista de pasos del flujo.
-// Hugo lo confirmó: el rayito sigue moviendo, solo cambia el
-// diseño. El panel se alinea con la píldora: empieza en su mismo
-// margen izquierdo (16 dp) y termina donde termina ella, antes
-// del botón redondo (16 + 48 de botón + 8 de separación = 72 dp
-// desde la derecha), como en el video.
-/** Esquina del panel del rayito, como el de WhatsApp. */
+// Panel del rayito INTEGRADO en la píldora (v2.4.9, video de Hugo
+// de WhatsApp real): en la v2.4.8 el panel era un segundo módulo
+// separado encima de la píldora y Hugo corrigió que en WhatsApp
+// real la píldora AUMENTA su altura: se hace grande para mostrar
+// la lista y chica al cerrarla, todo en la misma píldora. Ahora
+// la lista de pasos vive DENTRO de la píldora de escribir, arriba
+// de la fila de escribir, y la píldora crece/encoge con animación
+// de altura (animateContentSize). El contenido sigue siendo mover
+// al cliente (Hugo lo confirmó: el rayito sigue moviendo, solo
+// cambia el diseño): título, filas con icono a la derecha, actual
+// marcado, misma confirmación y mismo POST /api/crm/execute.
+/** Esquina de la píldora crecida, como el panel de WhatsApp. */
 const val MOVE_PANEL_CORNER_DP = 24f
-/** Alto máximo del panel; con más pasos, la lista hace scroll. */
+/** Alto máximo de la lista dentro de la píldora; con más pasos, scroll. */
 const val MOVE_PANEL_MAX_HEIGHT_DP = 360f
-/** Margen derecho del panel: alineado con la píldora, antes del botón. */
-const val MOVE_PANEL_END_MARGIN_DP = 72f
+/** Duración de la animación de crecer/encoger de la píldora. */
+const val MOVE_PANEL_ANIM_MS = 250
+/** Despeje extra de mensajes con la píldora crecida (título + lista). */
+const val MOVE_PANEL_CLEARANCE_DP = 400f
 
-/** 16 de margen + 48 del botón redondo + 8 de separación = 72 dp. */
-fun movePanelEndMarginDp(): Float =
-    CHAT_FLOATING_INPUT_SIDE_MARGIN_DP + CHAT_FLOATING_INPUT_BUTTON_SIZE_DP + 8f
+/** Esquina de la píldora de escribir: 28 dp chica (píldora
+ * perfecta), 24 dp crecida con la lista dentro, como WhatsApp. */
+fun chatPillCornerDp(expanded: Boolean): Float =
+    if (expanded) MOVE_PANEL_CORNER_DP else CHAT_FLOATING_INPUT_CORNER_DP
 
 /** Botón redondo del chat (v2.4.8, como WhatsApp): con texto va
  * el avioncito de enviar; sin texto, el micrófono. */
 fun chatSendButtonShowsPlane(draftText: String): Boolean = draftText.isNotBlank()
+
+// Hoja del clip (v2.4.9, video de Hugo): al tocar el clip ya no
+// sale un diálogo con filas; sube una hoja inferior con rejilla
+// de 4 columnas, cada opción con su icono de color dentro de un
+// óvalo con borde (así se ve en el video de WhatsApp real: no son
+// círculos rellenos) y su etiqueta debajo, con asa arriba. Se
+// cierra tocando fuera, deslizando el asa hacia abajo o con
+// Atrás. Las opciones son las de siempre (las 10 del menú) más
+// Cámara, que abre la cámara dentro de la app (en el video va en
+// la tira de abajo de la hoja): 11 en total. Evento/Catálogo/
+// Pedido conservan su aviso honesto de API oficial.
+/** Columnas de la rejilla del clip, como en el video. */
+const val CLIP_SHEET_COLUMNS = 4
+/** Alto del óvalo de cada opción del clip. */
+const val CLIP_TILE_OVAL_HEIGHT_DP = 44f
+/** Deslizamiento mínimo del asa para cerrar la hoja del clip. */
+const val CLIP_SHEET_DISMISS_DRAG_DP = 64f
+/** Despeje extra de mensajes con la hoja del clip abierta. */
+const val CLIP_SHEET_CLEARANCE_DP = 308f
+
+/** Opciones del clip en el orden de la rejilla: primero las que
+ * salen en el video de Hugo (Documento, Catálogo, Respuesta
+ * rápida, Contacto, Encuesta, Evento) y después las nuestras
+ * que no salen en su video (Foto o video, Sticker, Audio,
+ * Pedido, Cámara). */
+val CLIP_OPTIONS = listOf(
+    "Documento", "Catálogo", "Respuesta rápida", "Contacto",
+    "Encuesta", "Evento", "Foto o video", "Sticker",
+    "Audio", "Pedido", "Cámara"
+)
+
+/** Filas que ocupa la rejilla del clip con [count] opciones. */
+fun clipSheetRows(count: Int): Int =
+    if (count <= 0) 0 else (count + CLIP_SHEET_COLUMNS - 1) / CLIP_SHEET_COLUMNS

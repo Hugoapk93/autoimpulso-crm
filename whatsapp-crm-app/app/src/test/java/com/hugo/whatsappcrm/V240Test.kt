@@ -158,7 +158,7 @@ class V240Test {
         assertTrue("cámara dentro de la píldora", chat.contains("WaCameraIcon"))
         assertTrue("la píldora flotante es el fondo de entrada (v2.4.7: esquina 28 dp)", chat.contains("CrmColors.ChatInputPillBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp)"))
         assertTrue("la cara vuelve a enfocar la caja al cerrar el selector", chat.contains("inputFocus.requestFocus()"))
-        assertTrue("la cámara abre foto/video", chat.contains("mediaPickerLauncher.launch(arrayOf(\"image/*\", \"video/*\"))"))
+        assertTrue("la cámara abre la cámara dentro de la app (v2.4.9)", chat.contains("showCamera = true") && chat.contains("ChatCameraScreen("))
         assertTrue("micrófono si no hay texto", chat.contains("WaMicIcon(CrmColors.SendButtonContent)"))
         assertTrue("enviar si hay texto", chat.contains("WaSendIcon(CrmColors.SendButtonContent)"))
         assertFalse("sin emoji de clip", chat.contains("\"📎\""))
@@ -166,24 +166,24 @@ class V240Test {
     }
 
     @Test
-    fun `el menu del clip usa circulos de color con iconos vectoriales`() {
+    fun `la hoja del clip usa ovalos con iconos de color vectoriales`() {
         val src = mainSrc("AppScreens.kt")
         val chat = src.substringAfter("fun ChatScreen").substringBefore("fun MediaViewer")
         for (icon in listOf(
-            "WaCameraIcon(c)", "WaDocIcon(c)", "WaMicIcon(c)",
-            "WaContactIcon(c)", "WaPollIcon(c)", "WaStickerIcon(c)",
-            "WaBoltIcon(c)", "WaCalendarIcon(c)", "WaShopIcon(c)",
-            "WaReceiptIcon(c)"
+            "WaCameraIcon(iconColor)", "WaDocIcon(iconColor)", "WaMicIcon(iconColor)",
+            "WaContactIcon(iconColor)", "WaPollIcon(iconColor)", "WaStickerIcon(iconColor)",
+            "WaBoltIcon(iconColor)", "WaCalendarIcon(iconColor)", "WaShopIcon(iconColor)",
+            "WaReceiptIcon(iconColor)", "WaImageIcon(iconColor)"
         )) {
             assertTrue("falta $icon en el menú", chat.contains(icon))
         }
         for (label in listOf(
             "Foto o video", "Documento", "Audio", "Contacto", "Encuesta",
-            "Sticker", "Respuestas rápidas", "Evento", "Catálogo", "Pedido"
+            "Sticker", "Respuesta rápida", "Evento", "Catálogo", "Pedido", "Cámara"
         )) {
             assertTrue("falta la opción $label", chat.contains("\"$label\""))
         }
-        assertTrue("el círculo es de color", src.contains("background(bgColor, CircleShape)"))
+        assertTrue("el óvalo lleva borde e icono de color (video v2.4.9)", src.contains(".border(1.dp, CrmColors.Divider, RoundedCornerShape(50))"))
         assertTrue("los avisos siguen sin emoji", chat.contains("Los eventos necesitan la API oficial de WhatsApp Business"))
     }
 
@@ -297,13 +297,13 @@ class V240Test {
     }
 
     @Test
-    fun `version 2_4_8 versionCode 19 y artefacto de Actions`() {
+    fun `version 2_4_9 versionCode 20 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 19"))
-        assertTrue(gradle.contains("versionName '2.4.8'"))
+        assertTrue(gradle.contains("versionCode 20"))
+        assertTrue(gradle.contains("versionName '2.4.9'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("whatsapp-crm-2.4.8"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.8)"))
+        assertTrue(workflow.contains("whatsapp-crm-2.4.9"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.9)"))
     }
 
     @Test

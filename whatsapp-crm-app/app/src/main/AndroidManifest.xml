@@ -19,6 +19,13 @@
     <!-- Android 13+: sin este permiso no se muestran las notificaciones.
          Con targetSdk 30 el sistema lo concede solo al instalar. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- v2.4.9: solo para la tira de fotos recientes de la cámara
+         dentro de la app. Se pide al abrir la cámara, NO al arrancar;
+         si se niega, la tira no sale y la galería sigue con el
+         selector. maxSdk 32: en Android 13+ con targetSdk 30 el
+         sistema lo trata como acceso a medios heredado. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
 
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />

@@ -566,7 +566,7 @@ class V230Test {
         val chat = src.substringAfter("fun ChatScreen").substringBefore("fun MediaViewer")
         assertTrue("botón del clip", chat.contains("WaClipIcon"))
         assertTrue("menú del clip", chat.contains("showClipMenu"))
-        assertTrue("las 11 opciones del clip", chat.contains("Respuestas rápidas") && chat.contains("Catálogo") && chat.contains("Pedido"))
+        assertTrue("las 11 opciones del clip", chat.contains("Respuesta rápida") && chat.contains("Catálogo") && chat.contains("Pedido"))
         assertTrue("aviso de Evento", chat.contains("Los eventos necesitan la API oficial de WhatsApp Business"))
         assertTrue("micrófono", chat.contains("WaMicIcon"))
         assertTrue("botón de enviar", chat.contains("WaSendIcon"))
@@ -617,12 +617,12 @@ class V230Test {
     }
 
     @Test
-    fun `la version es 2_4_8 versionCode 19 y el artefacto es whatsapp-crm-2_4_8`() {
+    fun `la version es 2_4_8 versionCode 20 y el artefacto es whatsapp-crm-2_4_8`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 19"))
-        assertTrue(gradle.contains("versionName '2.4.8'"))
+        assertTrue(gradle.contains("versionCode 20"))
+        assertTrue(gradle.contains("versionName '2.4.9'"))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.8"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.8)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.9"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.9)"))
     }
 }

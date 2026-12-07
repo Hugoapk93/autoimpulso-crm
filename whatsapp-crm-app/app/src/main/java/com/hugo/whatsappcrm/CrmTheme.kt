@@ -91,12 +91,8 @@ data class CrmPalette(
      */
     val sendButtonBackground: Color,
     val sendButtonContent: Color,
-    /**
-     * Panel del rayito (v2.4.8): negro #000000 en los dos temas,
-     * como el panel de "Respuestas rápidas" del video, con texto
-     * blanco e iconos blancos a la derecha de cada fila.
-     */
-    val movePanelBackground: Color
+    // La lista del rayito (v2.4.9) vive DENTRO de la píldora de
+    // escribir crecida: usa su mismo fondo negro, sin color propio.
 )
 
 val LightPalette = CrmPalette(
@@ -128,8 +124,7 @@ val LightPalette = CrmPalette(
     chatInputPillContent = Color(0xFFFFFFFF),
     chatInputPillPlaceholder = Color(0xFF8696A0),
     sendButtonBackground = Color(0xFFFFFFFF),
-    sendButtonContent = Color(0xFF000000),
-    movePanelBackground = Color(0xFF000000)
+    sendButtonContent = Color(0xFF000000)
 )
 
 val DarkPalette = CrmPalette(
@@ -161,8 +156,7 @@ val DarkPalette = CrmPalette(
     chatInputPillContent = Color(0xFFFFFFFF),
     chatInputPillPlaceholder = Color(0xFF8696A0),
     sendButtonBackground = Color(0xFFFFFFFF),
-    sendButtonContent = Color(0xFF000000),
-    movePanelBackground = Color(0xFF000000)
+    sendButtonContent = Color(0xFF000000)
 )
 
 val LocalCrmPalette = staticCompositionLocalOf { LightPalette }
@@ -236,5 +230,4 @@ object CrmColors {
     val ChatInputPillPlaceholder: Color @Composable get() = LocalCrmPalette.current.chatInputPillPlaceholder
     val SendButtonBackground: Color @Composable get() = LocalCrmPalette.current.sendButtonBackground
     val SendButtonContent: Color @Composable get() = LocalCrmPalette.current.sendButtonContent
-    val MovePanelBackground: Color @Composable get() = LocalCrmPalette.current.movePanelBackground
 }
