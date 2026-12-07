@@ -218,7 +218,7 @@ class V243Test {
         assertTrue("título en una sola línea", list.contains("maxLines = 1"))
         assertTrue("buscador de 48 dp", list.contains(".height(CHAT_LIST_SEARCH_HEIGHT_DP.dp)"))
         assertTrue("aire vertical fuera de la píldora, sin recortarla", list.contains("vertical = CHAT_LIST_SEARCH_VERTICAL_PADDING_DP.dp"))
-        assertTrue("el buscador sigue filtrando", list.contains("\"Buscar chats\"") && list.contains("Models.filterChats"))
+        assertTrue("el buscador sigue filtrando", list.contains("\"Buscar chats\"") && list.contains("Models.filterChatIndex"))
     }
 
     @Test
@@ -232,12 +232,12 @@ class V243Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `la version es 2_4_11 versionCode 23 y el artefacto es whatsapp-crm-2_4_12`() {
+    fun `la version es 2_4_13 versionCode 24 y el artefacto es whatsapp-crm-2_4_13`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 23"))
-        assertTrue(gradle.contains("versionName '2.4.12'"))
+        assertTrue(gradle.contains("versionCode 24"))
+        assertTrue(gradle.contains("versionName '2.4.13'"))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.12"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.12)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.13"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.13)"))
     }
 }

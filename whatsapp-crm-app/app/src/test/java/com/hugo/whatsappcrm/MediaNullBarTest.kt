@@ -288,7 +288,7 @@ class MediaNullBarTest {
         val src = screens!!.readText()
         val list = src.substringAfter("fun ChatListScreen").substringBefore("fun ChatRow")
         assertTrue(list.contains("Buscar chats"))
-        assertTrue(list.contains("Models.filterChats"))
+        assertTrue(list.contains("Models.filterChatIndex"))
         assertFalse("la lista ya no llama a onRefresh", list.contains("onRefresh"))
         assertFalse("la lista ya no pinta el estado del bot", list.contains("statusText"))
         assertTrue("la barra usa las 5 secciones", src.contains("for (section in BOTTOM_SECTIONS)"))

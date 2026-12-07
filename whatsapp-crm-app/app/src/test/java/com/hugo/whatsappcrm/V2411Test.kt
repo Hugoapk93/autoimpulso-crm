@@ -116,7 +116,7 @@ class V2411Test {
         // El que queda va en la fila de arriba (cerrar/flash),
         // antes de la tira de recientes y de los controles.
         val flashIdx = cam.indexOf("WaFlashIcon(")
-        val recentsIdx = cam.indexOf("tira de recientes")
+        val recentsIdx = cam.indexOf("recentUris.isNotEmpty()") // v2.4.13: la tira pintada, no el comentario del permiso
         val shutterIdx = cam.indexOf("Botón grande de disparo")
         assertTrue("el flash que queda es el de arriba",
             flashIdx in 0 until recentsIdx && flashIdx < shutterIdx)
@@ -204,12 +204,12 @@ class V2411Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `version 2_4_11 versionCode 23 y artefacto de Actions`() {
+    fun `version 2_4_13 versionCode 24 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 23"))
-        assertTrue(gradle.contains("versionName '2.4.12'"))
+        assertTrue(gradle.contains("versionCode 24"))
+        assertTrue(gradle.contains("versionName '2.4.13'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.12"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.12)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.13"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.13)"))
     }
 }

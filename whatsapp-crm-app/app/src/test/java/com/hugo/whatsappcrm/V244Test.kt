@@ -268,7 +268,7 @@ class V244Test {
                 list.contains("vertical = CHAT_LIST_SEARCH_VERTICAL_PADDING_DP.dp")
         )
         assertTrue("texto centrado verticalmente en la píldora", list.contains("verticalAlignment = Alignment.CenterVertically"))
-        assertTrue("el buscador sigue filtrando", list.contains("Models.filterChats"))
+        assertTrue("el buscador sigue filtrando", list.contains("Models.filterChatIndex"))
     }
 
     @Test

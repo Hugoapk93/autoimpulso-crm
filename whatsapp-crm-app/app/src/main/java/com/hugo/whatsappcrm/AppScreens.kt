@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -427,7 +428,27 @@ fun ChatListScreen(
     // volver a primer plano, así que el botón no hacía falta.
     val botConnected = store.botConnected
     var query by remember { mutableStateOf("") }
-    val chats = Models.filterChats(store.chats, query)
+    // Buscador optimizado (v2.4.13, Hugo: "busca por letra escrita
+    // y eso gasta recursos y se mira lento"): el campo pinta lo
+    // escrito al instante, pero el filtrado espera una pausa corta
+    // tras dejar de escribir (SEARCH_DEBOUNCE_MS) en vez de filtrar
+    // en cada tecla; borrar la consulta filtra al instante. Y el
+    // índice con los textos ya normalizados se construye una sola
+    // vez por lista (remember(store.chats)), no en cada tecla ni en
+    // cada recomposición como antes.
+    var effectiveQuery by remember { mutableStateOf("") }
+    LaunchedEffect(query) {
+        if (query.isBlank()) {
+            effectiveQuery = query
+        } else {
+            delay(Models.SEARCH_DEBOUNCE_MS)
+            effectiveQuery = query
+        }
+    }
+    val searchIndex = remember(store.chats) { Models.chatSearchIndex(store.chats) }
+    val chats = remember(searchIndex, effectiveQuery) {
+        Models.filterChatIndex(searchIndex, effectiveQuery)
+    }
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val waQr = store.waQr
     LaunchedEffect(waQr) {
@@ -603,7 +624,7 @@ fun ChatListScreen(
             if (chats.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = if (query.isBlank()) "Sin chats todavía" else "Sin resultados para \"$query\"",
+                        text = if (effectiveQuery.isBlank()) "Sin chats todavía" else "Sin resultados para \"$effectiveQuery\"",
                         color = CrmColors.TextSecondary,
                         fontSize = 16.sp
                     )
@@ -1225,10 +1246,20 @@ fun ChatScreen(
             // como un bug. Ahora la altura de la píldora se anima
             // abajo con animateDpAsState y el contenido va pegado
             // al borde inferior: solo se mueve la parte de arriba.
+            // v2.4.13 (bug de Hugo): imePadding + adjustResize en
+            // el manifiesto. Sin windowSoftInputMode el sistema
+            // desplazaba la ventana al abrir el teclado y la
+            // píldora y el botón se ocultaban un momento detrás
+            // de él. Ahora la ventana se encoge al ritmo del
+            // teclado y esta columna sube pegada a él, al instante,
+            // también con el rayito desplegado; la hoja del clip y
+            // los emojis ocupan el lugar del teclado (se esconde al
+            // abrirlos), así que no se duplica el espacio.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
+                    .imePadding()
             ) {
                 // La lista del rayito ya NO va aquí como segundo
                 // módulo encima de la píldora (v2.4.8): desde la

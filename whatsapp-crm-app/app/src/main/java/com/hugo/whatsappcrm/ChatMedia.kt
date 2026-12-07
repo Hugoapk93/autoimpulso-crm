@@ -326,6 +326,87 @@ object ChatMedia {
     /** Nombre del vídeo grabado en la app. */
     fun cameraVideoFileName(timestampMs: Long): String = "video-$timestampMs.mp4"
 
+    // --------------------------------- apertura de la cámara (v2.4.13)
+    // BUG (Hugo, v2.4.12): al abrir la cámara por primera vez se
+    // cerraba sola, hasta dos veces; a la tercera abría normal.
+    // Causa en el código: ChatCameraScreen lanzaba DOS peticiones
+    // de permiso en paralelo al componer, cada una en su propio
+    // LaunchedEffect(Unit): la de CÁMARA (si faltaba) y la de
+    // ALMACENAMIENTO para la tira de recientes (la primera vez,
+    // storage_asked). Android solo muestra un diálogo de permiso
+    // a la vez: la petición que pierde devuelve false sin diálogo
+    // (cancelada), y el callback de cámara trataba ese false como
+    // "negado" y cerraba la pantalla con onClose() — el único
+    // onClose automático de la pantalla. Al reabrir ya no competía
+    // la de almacenamiento (storage_asked ya estaba puesto) y la
+    // cámara abría normal. Regla nueva, secuencial como la de
+    // arranque (v2.4.5): NUNCA dos diálogos a la vez. Primero la
+    // cámara; solo con la cámara concedida se pide el
+    // almacenamiento, y su respuesta jamás cierra la cámara.
+
+    /** Qué toca al abrir la cámara del chat (un solo diálogo a la vez). */
+    enum class CameraOpenAction {
+        /** Pedir el permiso de cámara y esperar SU respuesta. */
+        ASK_CAMERA,
+        /** Cámara concedida: pedir almacenamiento (tira de recientes). */
+        ASK_STORAGE,
+        /** Almacenamiento concedido: cargar la tira de recientes. */
+        LOAD_RECENTS,
+        /** Quedarse abierto sin tira (almacenamiento negado/ya pedido). */
+        STAY_OPEN,
+        /** Cámara negada de verdad: avisar y cerrar. */
+        CLOSE_DENIED
+    }
+
+    /**
+     * Primera acción al abrir la cámara. Sin permiso de cámara se
+     * pide SOLO la cámara: el almacenamiento ni se toca hasta que
+     * la cámara esté concedida (antes competían y la cancelada
+     * cerraba la pantalla).
+     */
+    fun cameraOpenFirstAction(
+        cameraGranted: Boolean,
+        storageGranted: Boolean,
+        storageAsked: Boolean
+    ): CameraOpenAction = when {
+        !cameraGranted -> CameraOpenAction.ASK_CAMERA
+        storageGranted -> CameraOpenAction.LOAD_RECENTS
+        !storageAsked -> CameraOpenAction.ASK_STORAGE
+        else -> CameraOpenAction.STAY_OPEN
+    }
+
+    /**
+     * Respuesta del diálogo de cámara. [callbackGranted] es lo que
+     * devolvió el sistema y [realGranted] el estado REAL re-leído
+     * con checkSelfPermission al volver: si el callback dijo false
+     * pero el permiso está concedido (petición cancelada por otra
+     * en paralelo, o concedido en Ajustes), la cámara se queda
+     * abierta y sigue el paso del almacenamiento. Solo se cierra
+     * si de verdad no hay permiso.
+     */
+    fun cameraPermissionResultAction(
+        callbackGranted: Boolean,
+        realGranted: Boolean,
+        storageGranted: Boolean,
+        storageAsked: Boolean
+    ): CameraOpenAction =
+        if (callbackGranted || realGranted) {
+            cameraOpenFirstAction(
+                cameraGranted = true,
+                storageGranted = storageGranted,
+                storageAsked = storageAsked
+            )
+        } else {
+            CameraOpenAction.CLOSE_DENIED
+        }
+
+    /**
+     * Respuesta del diálogo de almacenamiento: concedido carga la
+     * tira; negado se queda sin tira. Nunca cierra la cámara.
+     */
+    fun storagePermissionResultAction(granted: Boolean): CameraOpenAction =
+        if (granted) CameraOpenAction.LOAD_RECENTS else CameraOpenAction.STAY_OPEN
+
     /** Estados del flash que se ciclan al tocar el botón. */
     enum class FlashMode { OFF, ON, AUTO, TORCH }
 

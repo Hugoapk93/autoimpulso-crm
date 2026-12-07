@@ -36,11 +36,19 @@
         android:label="@string/app_name"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
+        <!-- adjustResize (v2.4.13, bug de Hugo): sin esto el modo
+             era el de por defecto (adjustUnspecified) y el sistema
+             desplazaba la ventana al abrir el teclado: la píldora
+             de escribir y el botón se ocultaban un momento detrás
+             del teclado y luego saltaban a su lugar. Con
+             adjustResize la ventana se encoge al ritmo del teclado
+             y la caja flotante sube pegada a él, al instante. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
-            android:screenOrientation="portrait">
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

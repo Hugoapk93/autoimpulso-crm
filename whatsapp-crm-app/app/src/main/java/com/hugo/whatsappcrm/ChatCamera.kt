@@ -60,6 +60,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -137,44 +140,127 @@ fun ChatCameraScreen(
         onDispose { controller.release() }
     }
 
-    // Permiso de cámara: ya se pide al arrancar (v2.4.5); si quedó
-    // negado, se vuelve a pedir aquí, en el momento de usarla.
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasCameraPermission = granted
-        if (!granted) {
-            Toast.makeText(context, "Sin permiso de cámara no se puede abrir la cámara", Toast.LENGTH_LONG).show()
-            onClose()
-        }
-    }
-    LaunchedEffect(Unit) {
-        if (!hasCameraPermission) cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-    }
-
-    // Tira de recientes: leer la galería pide READ_EXTERNAL_STORAGE
-    // (declarado en el Manifest solo para esto, no entra en la
-    // secuencia de arranque). Si se niega, la tira no sale y el
-    // botón de galería sigue funcionando con el selector.
+    // Permisos al abrir la cámara, SECUENCIALES (v2.4.13, bug de
+    // Hugo: la cámara se cerraba sola las primeras veces y a la
+    // tercera abría normal). Antes había DOS LaunchedEffect(Unit)
+    // lanzando en paralelo el diálogo de CÁMARA y el de
+    // ALMACENAMIENTO (tira de recientes, la primera vez): Android
+    // solo muestra un diálogo de permiso a la vez, la petición
+    // que pierde devuelve false sin diálogo y el callback de
+    // cámara lo tomaba como "negado" y cerraba la pantalla. Ahora
+    // un solo paso a la vez (ChatMedia.cameraOpenFirstAction):
+    // primero la cámara; solo con la cámara concedida se pide el
+    // almacenamiento, y su respuesta jamás cierra la cámara.
     var storageGranted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) ==
                 PackageManager.PERMISSION_GRANTED
         )
     }
+    // El paso del almacenamiento ya se hizo en esta apertura (se
+    // pidió o ya estaba concedido/pedido antes): no se repite al
+    // volver de Ajustes ni al recomponer.
+    var storageStepDone by remember { mutableStateOf(false) }
+
+    fun storageAskedBefore(): Boolean =
+        context.getSharedPreferences("chat_camera", Context.MODE_PRIVATE)
+            .getBoolean("storage_asked", false)
+
     val storageLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> storageGranted = granted }
-    LaunchedEffect(Unit) {
-        if (!storageGranted) {
-            // Solo se pide la primera vez que se abre la cámara; si
-            // se niega, no se insiste en cada apertura.
-            val prefs = context.getSharedPreferences("chat_camera", Context.MODE_PRIVATE)
-            if (!prefs.getBoolean("storage_asked", false)) {
-                prefs.edit().putBoolean("storage_asked", true).apply()
+    ) { granted ->
+        // Negar el almacenamiento solo deja la cámara sin tira de
+        // recientes; nunca la cierra (v2.4.13).
+        storageGranted = granted
+        storageStepDone = true
+    }
+
+    // Paso del almacenamiento, SOLO con la cámara ya concedida.
+    fun runStorageStep() {
+        if (storageStepDone) return
+        when (ChatMedia.cameraOpenFirstAction(
+            cameraGranted = true,
+            storageGranted = storageGranted,
+            storageAsked = storageAskedBefore()
+        )) {
+            ChatMedia.CameraOpenAction.ASK_STORAGE -> {
+                storageStepDone = true
+                // Solo se pide la primera vez que se abre la cámara;
+                // si se niega, no se insiste en cada apertura.
+                context.getSharedPreferences("chat_camera", Context.MODE_PRIVATE)
+                    .edit().putBoolean("storage_asked", true).apply()
                 storageLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
             }
+            else -> storageStepDone = true
         }
+    }
+
+    // Permiso de cámara: ya se pide al arrancar (v2.4.5); si quedó
+    // negado, se vuelve a pedir aquí, en el momento de usarla.
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        // Re-leer el estado REAL al volver: un false de callback
+        // con el permiso concedido (petición cancelada, o concedido
+        // en Ajustes) no cierra la cámara (v2.4.13).
+        val realGranted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        when (ChatMedia.cameraPermissionResultAction(
+            callbackGranted = granted,
+            realGranted = realGranted,
+            storageGranted = storageGranted,
+            storageAsked = storageAskedBefore()
+        )) {
+            ChatMedia.CameraOpenAction.CLOSE_DENIED -> {
+                hasCameraPermission = false
+                Toast.makeText(context, "Sin permiso de cámara no se puede abrir la cámara", Toast.LENGTH_LONG).show()
+                onClose()
+            }
+            else -> {
+                hasCameraPermission = true
+                runStorageStep()
+            }
+        }
+    }
+
+    // Un solo arranque secuencial: cámara primero; el
+    // almacenamiento espera a que la cámara esté concedida.
+    LaunchedEffect(Unit) {
+        when (ChatMedia.cameraOpenFirstAction(
+            cameraGranted = hasCameraPermission,
+            storageGranted = storageGranted,
+            storageAsked = storageAskedBefore()
+        )) {
+            ChatMedia.CameraOpenAction.ASK_CAMERA ->
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            else -> runStorageStep()
+        }
+    }
+
+    // Al volver de Ajustes se re-revisa el estado real (v2.4.13,
+    // estado adyacente): si Hugo activó la cámara o el
+    // almacenamiento a mano, se reconoce al regresar, sin cerrar
+    // ni quedarse con el estado viejo.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val camNow = ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+                if (camNow && !hasCameraPermission) {
+                    hasCameraPermission = true
+                    runStorageStep()
+                }
+                val storageNow = ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.READ_EXTERNAL_STORAGE
+                ) == PackageManager.PERMISSION_GRANTED
+                if (storageNow && !storageGranted) storageGranted = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(storageGranted) {
         if (!storageGranted) return@LaunchedEffect

@@ -15,8 +15,8 @@ android {
         applicationId 'com.hugo.whatsappcrm'
         minSdk 24
         targetSdk 30
-        versionCode 23
-        versionName '2.4.12'
+        versionCode 24
+        versionName '2.4.13'
     }
 
     buildTypes {
