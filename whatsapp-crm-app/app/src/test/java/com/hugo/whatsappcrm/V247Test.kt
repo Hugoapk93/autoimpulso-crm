@@ -49,21 +49,20 @@ class V247Test {
         // Sin rayos: ninguna línea sale del círculo.
         assertFalse("sin rayos de sol", gear.contains("drawLine"))
         // Una silueta de 6 dientes cortos integrados en el contorno.
-        assertTrue(gear.contains("val teeth = 6"))
-        assertTrue(gear.contains("val outerR = w * 0.41f"))
-        assertTrue(gear.contains("val valleyR = w * 0.33f"))
+        assertTrue(gear.contains("val teeth = 8"))
+        assertTrue(gear.contains("val outerR = w * 0.42f"))
+        assertTrue(gear.contains("val valleyR = w * 0.34f"))
         // El diente sobresale solo 0,08 del ancho (~2,2 dp a 28 dp).
-        assertEquals(0.08f, 0.41f - 0.33f, 0.001f)
+        assertEquals(0.08f, 0.42f - 0.34f, 0.001f)
         assertTrue("silueta de una pieza", gear.contains("gear.close()"))
-        assertTrue("hueco del centro", gear.contains("drawCircle(bg, w * 0.13f"))
-        assertTrue("relleno si activo", gear.contains("drawPath(gear, color)"))
-        assertTrue("contorno si inactivo", gear.contains("drawPath(gear, color, style = fineStroke(w))"))
+        assertTrue("círculo del centro", gear.contains("drawCircle(color, w * 0.14f"))
+        assertTrue("contorno como la imagen (v2.4.8)", gear.contains("drawPath(gear, color, style = fineStroke(w))"))
     }
 
     @Test
     fun `los 5 iconos son minimalistas de trazo muy fino blancos sobre negro`() {
         val icons = mainSrc("BottomBarIcons.kt")
-        assertTrue("trazo muy fino", icons.contains("Stroke(width = w * 0.05f"))
+        assertTrue("trazo fino como la imagen (v2.4.8)", icons.contains("Stroke(width = w * 0.055f"))
         assertFalse("ya no el trazo de la v2.4.6", icons.contains("0.065f"))
         assertFalse(icons.contains("0.075f"))
         assertFalse(icons.contains("0.085f"))
@@ -82,16 +81,18 @@ class V247Test {
     fun `chats es solo el globo sin lineas dentro`() {
         val chat = iconBlock(mainSrc("BottomBarIcons.kt"), "ChatBubbleIcon", "FlowIcon")
         assertFalse("sin líneas dentro del globo", chat.contains("drawLine"))
-        assertTrue(chat.contains("drawPath(bubble, color)"))
+        assertTrue(chat.contains("drawPath(bubble, color, style = fineStroke(w))"))
         assertTrue(chat.contains("style = fineStroke(w)"))
     }
 
     @Test
-    fun `preguntas es solo el signo sin circulo alrededor`() {
+    fun `preguntas es el signo dentro de un circulo como la imagen`() {
+        // v2.4.8: Hugo mandó la imagen de su escritorio y el icono
+        // de Preguntas es el signo DENTRO de un círculo.
         val faq = iconBlock(mainSrc("BottomBarIcons.kt"), "FaqIcon", "AgendaIcon")
+        assertTrue("círculo alrededor", faq.contains("drawCircle(color, w * 0.40f"))
         assertTrue(faq.contains("drawArc("))
-        assertFalse("sin el círculo de la v2.4.6", faq.contains("0.42f"))
-        assertTrue("punto del signo", faq.contains("drawCircle(color, w * 0.055f"))
+        assertTrue("punto del signo", faq.contains("drawCircle(color, w * 0.045f"))
     }
 
     @Test
@@ -101,8 +102,8 @@ class V247Test {
         assertFalse("sin puntos de días", agenda.contains("drawCircle"))
         assertTrue(agenda.contains("drawRoundRect"))
         val flow = iconBlock(icons, "FlowIcon", "FaqIcon")
-        assertTrue("nodos en círculos", flow.contains("drawCircle(color, w * 0.11f"))
-        assertEquals("dos líneas rectas", 2, flow.split("drawLine(color, top,").size - 1)
+        assertTrue("nodos en círculos", flow.contains("drawCircle(color, w * 0.12f"))
+        assertEquals("dos líneas rectas", 2, flow.split("drawLine(color, left,").size - 1)
         assertFalse("sin nodos cuadrados", flow.contains("drawRoundRect"))
     }
 
@@ -202,9 +203,9 @@ class V247Test {
         assertTrue("cara, clip, cámara y rayito dentro de la píldora",
             chat.contains("WaSmileIcon(") && chat.contains("WaClipIcon(") &&
                 chat.contains("WaCameraIcon(") && chat.contains("WaBoltIcon("))
-        assertTrue("el rayito sigue moviendo al cliente", chat.contains("showMoveDialog = true"))
+        assertTrue("el rayito sigue moviendo al cliente", chat.contains("showMovePanel = !showMovePanel"))
         assertTrue("micrófono sin texto, enviar con texto",
-            chat.contains("WaMicIcon(Color.White)") && chat.contains("WaSendIcon(Color.White)"))
+            chat.contains("WaMicIcon(CrmColors.SendButtonContent)") && chat.contains("WaSendIcon(CrmColors.SendButtonContent)"))
         assertTrue("selector de emojis sigue", chat.contains("EmojiPickerPanel("))
     }
 
@@ -223,7 +224,7 @@ class V247Test {
         // Las dos filas (grabando y audio grabado) llevan la misma
         // píldora flotante con sombra que la caja de texto.
         assertEquals(2, chat.split(
-            ".background(CrmColors.InputBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))"
+            ".background(CrmColors.ChatInputPillBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))"
         ).size - 1 - 1) // menos la píldora de texto: quedan las 2 de audio
         assertTrue(chat.contains("Grabando"))
         assertTrue(chat.contains("Descartar"))
@@ -231,12 +232,12 @@ class V247Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `version 2_4_7 versionCode 18 y artefacto de Actions`() {
+    fun `version 2_4_8 versionCode 19 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 18"))
-        assertTrue(gradle.contains("versionName '2.4.7'"))
+        assertTrue(gradle.contains("versionCode 19"))
+        assertTrue(gradle.contains("versionName '2.4.8'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.7"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.7)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.8"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.8)"))
     }
 }

@@ -712,3 +712,29 @@ fun chatFloatingInputTopFromBottomDp(): Float =
  * de aire: 88 dp. Menos que eso lo deja tapado o pegado. */
 fun chatFloatingInputClearsLastMessage(clearanceDp: Float): Boolean =
     clearanceDp >= chatFloatingInputTopFromBottomDp() + 16f
+
+// Panel del rayito (v2.4.8, video de Hugo de WhatsApp Business
+// real): al presionar el rayito se abre un panel redondeado oscuro
+// pegado encima de la píldora de escribir, igualito al de
+// "Respuestas rápidas" de WhatsApp (título arriba, filas con texto
+// e icono a la derecha, separadores finos), pero el contenido
+// sigue siendo mover al cliente: la lista de pasos del flujo.
+// Hugo lo confirmó: el rayito sigue moviendo, solo cambia el
+// diseño. El panel se alinea con la píldora: empieza en su mismo
+// margen izquierdo (16 dp) y termina donde termina ella, antes
+// del botón redondo (16 + 48 de botón + 8 de separación = 72 dp
+// desde la derecha), como en el video.
+/** Esquina del panel del rayito, como el de WhatsApp. */
+const val MOVE_PANEL_CORNER_DP = 24f
+/** Alto máximo del panel; con más pasos, la lista hace scroll. */
+const val MOVE_PANEL_MAX_HEIGHT_DP = 360f
+/** Margen derecho del panel: alineado con la píldora, antes del botón. */
+const val MOVE_PANEL_END_MARGIN_DP = 72f
+
+/** 16 de margen + 48 del botón redondo + 8 de separación = 72 dp. */
+fun movePanelEndMarginDp(): Float =
+    CHAT_FLOATING_INPUT_SIDE_MARGIN_DP + CHAT_FLOATING_INPUT_BUTTON_SIZE_DP + 8f
+
+/** Botón redondo del chat (v2.4.8, como WhatsApp): con texto va
+ * el avioncito de enviar; sin texto, el micrófono. */
+fun chatSendButtonShowsPlane(draftText: String): Boolean = draftText.isNotBlank()

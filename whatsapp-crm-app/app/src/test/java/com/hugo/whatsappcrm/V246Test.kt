@@ -269,7 +269,7 @@ class V246Test {
     @Test
     fun `los iconos nuevos son profesionales de trazo fino sin texto`() {
         val icons = mainSrc("BottomBarIcons.kt")
-        assertTrue("trazo minimalista muy fino (v2.4.7)", icons.contains("w * 0.05f"))
+        assertTrue("trazo minimalista muy fino (v2.4.7)", icons.contains("w * 0.055f"))
         assertTrue("uniones redondeadas", icons.contains("StrokeJoin.Round"))
         assertTrue("agenda en rectángulo redondeado minimalista", icons.contains("drawRoundRect"))
         val screens = mainSrc("AppScreens.kt")
@@ -279,12 +279,12 @@ class V246Test {
     }
 
     @Test
-    fun `version 2_4_7 versionCode 18 y artefacto de Actions`() {
+    fun `version 2_4_8 versionCode 19 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 18"))
-        assertTrue(gradle.contains("versionName '2.4.7'"))
+        assertTrue(gradle.contains("versionCode 19"))
+        assertTrue(gradle.contains("versionName '2.4.8'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.7"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.7)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.8"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.8)"))
     }
 }

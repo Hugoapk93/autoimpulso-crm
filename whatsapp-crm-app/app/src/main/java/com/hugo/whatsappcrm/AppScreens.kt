@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -779,7 +780,7 @@ fun ChatScreen(
     var showContactPicker by remember { mutableStateOf(false) }
     var contactQuery by remember { mutableStateOf("") }
     var showPollDialog by remember { mutableStateOf(false) }
-    var showMoveDialog by remember { mutableStateOf(false) }
+    var showMovePanel by remember { mutableStateOf(false) }
     // Pantalla de contacto (v2.4.6): se abre tocando la cabecera.
     var showContactProfile by remember { mutableStateOf(false) }
     var confirmMoveStep by remember { mutableStateOf<String?>(null) }
@@ -945,7 +946,7 @@ fun ChatScreen(
             showClipMenu -> showClipMenu = false
             showContactPicker -> showContactPicker = false
             showPollDialog -> showPollDialog = false
-            showMoveDialog -> showMoveDialog = false
+            showMovePanel -> showMovePanel = false
             recording -> {
                 voiceRecorder.cancel()
                 recording = false
@@ -1123,12 +1124,39 @@ fun ChatScreen(
             // micrófono. Grabando o previsualizando, la caja
             // entera se sustituye por la de grabación flotante
             // (como el panel, que esconde la píldora y el botón).
+            // Tocar fuera del panel del rayito lo cierra (v2.4.8,
+            // como WhatsApp): capa transparente sobre los mensajes,
+            // debajo de la columna de la caja de texto.
+            if (showMovePanel) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable { showMovePanel = false }
+                )
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
             ) {
-                if (filterOpts.isNotEmpty()) {
+                // Panel del rayito (v2.4.8): igualito al de
+                // "Respuestas rápidas" del video de WhatsApp de
+                // Hugo, pegado encima de la píldora de escribir,
+                // pero el contenido sigue siendo mover al cliente
+                // (Hugo lo confirmó: el rayito sigue moviendo,
+                // solo cambia el diseño).
+                if (showMovePanel) {
+                    MoveStepPanel(
+                        steps = flowSteps,
+                        currentStepId = chat?.currentStep,
+                        onClose = { showMovePanel = false },
+                        onPick = { step ->
+                            showMovePanel = false
+                            confirmMoveStep = step.id
+                        }
+                    )
+                }
+                if (filterOpts.isNotEmpty() && !showMovePanel) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1159,7 +1187,7 @@ fun ChatScreen(
                                 bottom = CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP.dp
                             )
                             .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
-                            .background(CrmColors.InputBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
+                            .background(CrmColors.ChatInputPillBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1172,7 +1200,7 @@ fun ChatScreen(
                         Text(
                             text = "Grabando ${ChatMedia.formatRecDuration(recSeconds)}",
                             fontSize = 16.sp,
-                            color = CrmColors.TextPrimary,
+                            color = CrmColors.ChatInputPillContent,
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = {
@@ -1205,7 +1233,7 @@ fun ChatScreen(
                                 bottom = CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP.dp
                             )
                             .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
-                            .background(CrmColors.InputBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
+                            .background(CrmColors.ChatInputPillBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1213,12 +1241,12 @@ fun ChatScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.weight(1f)
                         ) {
-                            WaAudioIcon(CrmColors.TextPrimary, iconSize = 20.dp)
+                            WaAudioIcon(CrmColors.ChatInputPillContent, iconSize = 20.dp)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Audio · ${ChatMedia.formatRecDuration(audioPreviewSeconds)}",
                                 fontSize = 16.sp,
-                                color = CrmColors.TextPrimary
+                                color = CrmColors.ChatInputPillContent
                             )
                         }
                         TextButton(onClick = toggleAudioPreview) {
@@ -1289,13 +1317,14 @@ fun ChatScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
-                                .background(CrmColors.InputBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
+                                .background(CrmColors.ChatInputPillBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
                                 .padding(horizontal = 4.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             WaSmileIcon(
-                                color = CrmColors.TextSecondary,
+                                color = CrmColors.ChatInputPillContent,
                                 modifier = Modifier.padding(8.dp).clickable {
+                                    showMovePanel = false
                                     if (showEmojiPicker) {
                                         showEmojiPicker = false
                                         inputFocus.requestFocus()
@@ -1309,9 +1338,11 @@ fun ChatScreen(
                             TextField(
                                 value = draft,
                                 onValueChange = { draft = it },
-                                placeholder = { Text("Mensaje", color = CrmColors.TextSecondary, maxLines = 1) },
+                                placeholder = { Text("Mensaje", color = CrmColors.ChatInputPillPlaceholder, maxLines = 1) },
                                 colors = TextFieldDefaults.textFieldColors(
                                     containerColor = Color.Transparent,
+                                    textColor = CrmColors.ChatInputPillContent,
+                                    cursorColor = CrmColors.ChatInputPillContent,
                                     focusedIndicatorColor = Color.Transparent,
                                     unfocusedIndicatorColor = Color.Transparent
                                 ),
@@ -1322,25 +1353,39 @@ fun ChatScreen(
                                     .onFocusChanged { if (it.isFocused) showEmojiPicker = false }
                             )
                             WaClipIcon(
-                                color = CrmColors.TextSecondary,
-                                modifier = Modifier.padding(8.dp).clickable { showClipMenu = true }
+                                color = CrmColors.ChatInputPillContent,
+                                modifier = Modifier.padding(8.dp).clickable {
+                                    showMovePanel = false
+                                    showClipMenu = true
+                                }
                             )
                             WaCameraIcon(
-                                color = CrmColors.TextSecondary,
+                                color = CrmColors.ChatInputPillContent,
                                 modifier = Modifier.padding(8.dp).clickable {
                                     mediaPickerLauncher.launch(arrayOf("image/*", "video/*"))
                                 }
                             )
                             if (onExecuteStep != null) {
                                 WaBoltIcon(
-                                    color = CrmColors.TextSecondary,
-                                    modifier = Modifier.padding(8.dp).clickable { showMoveDialog = true }
+                                    color = CrmColors.ChatInputPillContent,
+                                    modifier = Modifier.padding(8.dp).clickable {
+                                        // El rayito abre/cierra su panel
+                                        // estilo WhatsApp (v2.4.8) y
+                                        // sigue moviendo al cliente.
+                                        showEmojiPicker = false
+                                        showMovePanel = !showMovePanel
+                                    }
                                 )
                             }
                         }
                         Spacer(modifier = Modifier.width(8.dp))
+                        // Botón redondo como WhatsApp (v2.4.8):
+                        // círculo BLANCO con el avioncito negro si
+                        // hay texto y el micrófono negro si no hay,
+                        // flotante al lado de la píldora, con sombra.
                         Button(
                             onClick = {
+                                showMovePanel = false
                                 if (draft.text.isBlank()) {
                                     startRecording()
                                 } else {
@@ -1351,13 +1396,13 @@ fun ChatScreen(
                             },
                             shape = CircleShape,
                             contentPadding = PaddingValues(0.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen),
+                            colors = ButtonDefaults.buttonColors(containerColor = CrmColors.SendButtonBackground),
                             modifier = Modifier.size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp).shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)
                         ) {
-                            if (draft.text.isBlank()) {
-                                WaMicIcon(Color.White)
+                            if (chatSendButtonShowsPlane(draft.text)) {
+                                WaSendIcon(CrmColors.SendButtonContent)
                             } else {
-                                WaSendIcon(Color.White)
+                                WaMicIcon(CrmColors.SendButtonContent)
                             }
                         }
                     }
@@ -1433,7 +1478,8 @@ fun ChatScreen(
                     }
                     ClipMenuRow(Color(0xFF00A884), { c -> WaBoltIcon(c) }, "Respuestas rápidas") {
                         showClipMenu = false
-                        showMoveDialog = true
+                        showEmojiPicker = false
+                        showMovePanel = true
                     }
                     ClipMenuRow(Color(0xFF128C7E), { c -> WaCalendarIcon(c) }, "Evento") {
                         showClipMenu = false
@@ -1657,57 +1703,12 @@ fun ChatScreen(
         )
     }
 
-    // Mover al cliente (chatWindow.js askJump + el cajón de flujo):
-    // lista de pasos en orden LINEAL, con el paso actual marcado.
-    // Es la misma lista que "Respuestas rápidas" del clip.
-    if (showMoveDialog) {
-        AlertDialog(
-            onDismissRequest = { showMoveDialog = false },
-            title = { Text(text = "Mover al cliente", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
-            text = {
-                if (flowSteps.isEmpty()) {
-                    Text(text = "El flujo aún no cargó. Entra a Flujo y vuelve al chat.", fontSize = 15.sp, color = CrmColors.TextSecondary)
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().height(360.dp).verticalScroll(rememberScrollState())
-                    ) {
-                        flowSteps.forEach { step ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    showMoveDialog = false
-                                    confirmMoveStep = step.id
-                                }.padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(text = step.id, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(text = step.summary, fontSize = 13.sp, color = CrmColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                if (step.id == chat?.currentStep) {
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .background(CrmColors.BrandGreen, CircleShape)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(text = "actual", fontSize = 13.sp, color = CrmColors.BrandGreen, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showMoveDialog = false }) {
-                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
-                }
-            }
-        )
-    }
+    // Mover al cliente: ya NO es un AlertDialog (v2.4.8). Es el
+    // panel estilo "Respuestas rápidas" de WhatsApp pegado encima
+    // de la píldora de escribir (MoveStepPanel, ver la caja de
+    // texto), con la misma lista de pasos en orden LINEAL y el
+    // paso actual marcado. Al tocar un paso sale la misma
+    // confirmación de siempre y el mismo POST /api/crm/execute.
     // Confirmación de mover (chatWindow.js executeJump): al confirmar,
     // si el bot estaba pausado se vuelve a encender primero (lo hace
     // MainActivity con onExecuteStep(..., reactivar=true)).
@@ -1765,6 +1766,126 @@ fun ChatScreen(
                 }
             }
         )
+    }
+}
+
+/**
+ * Panel del rayito (v2.4.8), igualito al de "Respuestas rápidas"
+ * del video de WhatsApp Business que mandó Hugo: panel redondeado
+ * oscuro pegado encima de la píldora de escribir, título arriba
+ * con su X para cerrar, separador fino y la lista de opciones en
+ * filas, cada fila con su texto (paso + resumen en gris) y su
+ * icono a la derecha. El contenido sigue siendo mover al cliente
+ * (Hugo lo confirmó: el rayito sigue moviendo, solo cambia el
+ * diseño): pasos del flujo en orden lineal, el actual marcado con
+ * su punto verde y "actual", y al tocar un paso sale la misma
+ * confirmación "Mover a <paso>" y el mismo POST /api/crm/execute
+ * reactivando el bot si estaba pausado. Se cierra tocando fuera
+ * (capa transparente en ChatScreen), con la X, con Atrás o
+ * tocando el rayito otra vez. Negro con texto e iconos blancos
+ * en los dos temas, como la píldora de escribir.
+ */
+@Composable
+private fun MoveStepPanel(
+    steps: List<FlowStep>,
+    currentStepId: String?,
+    onClose: () -> Unit,
+    onPick: (FlowStep) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp,
+                end = MOVE_PANEL_END_MARGIN_DP.dp,
+                bottom = 8.dp
+            )
+            .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(MOVE_PANEL_CORNER_DP.dp))
+            .background(CrmColors.MovePanelBackground, RoundedCornerShape(MOVE_PANEL_CORNER_DP.dp))
+            .clip(RoundedCornerShape(MOVE_PANEL_CORNER_DP.dp))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Mover al cliente",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                modifier = Modifier.weight(1f)
+            )
+            WaCloseIcon(
+                color = Color.White,
+                iconSize = 20.dp,
+                modifier = Modifier.padding(6.dp).clickable { onClose() }
+            )
+        }
+        Divider(color = Color.White.copy(alpha = 0.12f))
+        if (steps.isEmpty()) {
+            Text(
+                text = "El flujo aún no cargó. Entra a Flujo y vuelve al chat.",
+                fontSize = 15.sp,
+                color = Color(0xFF8696A0),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+            )
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = MOVE_PANEL_MAX_HEIGHT_DP.dp)) {
+                items(steps) { step ->
+                    val isCurrent = step.id == currentStepId
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isCurrent) Color.White.copy(alpha = 0.10f) else Color.Transparent)
+                                .clickable { onPick(step) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = step.id,
+                                    fontSize = 16.sp,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = step.summary,
+                                    fontSize = 13.sp,
+                                    color = Color(0xFF8696A0),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            if (isCurrent) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(CrmColors.BrandGreen, CircleShape)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "actual",
+                                        fontSize = 13.sp,
+                                        color = CrmColors.BrandGreen,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            } else {
+                                WaBoltIcon(color = Color.White.copy(alpha = 0.62f), iconSize = 20.dp)
+                            }
+                        }
+                        Divider(
+                            color = Color.White.copy(alpha = 0.08f),
+                            modifier = Modifier.padding(start = 16.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -3740,13 +3861,16 @@ fun CrmBottomBar(
                         .semantics { contentDescription = section.title },
                     contentAlignment = Alignment.Center
                 ) {
+                    // Activo como el calendario de la imagen de
+                    // Hugo (v2.4.8): cuadrado redondeado translúcido
+                    // detrás del icono, que sigue en contorno blanco.
                     Box(
                         modifier = Modifier
+                            .size(44.dp)
                             .background(
                                 if (selected) CrmColors.SelectedIndicator else Color.Transparent,
-                                RoundedCornerShape(16.dp)
-                            )
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                                RoundedCornerShape(12.dp)
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         SectionIcon(section = section, selected = selected)

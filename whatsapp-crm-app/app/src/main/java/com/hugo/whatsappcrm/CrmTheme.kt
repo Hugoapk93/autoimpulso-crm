@@ -72,7 +72,31 @@ data class CrmPalette(
      */
     val floatingBarBackground: Color,
     /** Borde de 1 dp de la píldora (oscuro #2A3942; en claro no se ve). */
-    val floatingBarBorder: Color
+    val floatingBarBorder: Color,
+    /**
+     * Píldora de escribir del chat (v2.4.8, pedido de Hugo con
+     * video de WhatsApp real): NEGRA #000000 con los iconos y el
+     * texto en BLANCO y el placeholder "Mensaje" en gris claro,
+     * en los dos temas (en claro se distingue del fondo claro por
+     * contraste, como la píldora de navegación). La grabación y su
+     * vista previa usan la misma píldora negra.
+     */
+    val chatInputPillBackground: Color,
+    val chatInputPillContent: Color,
+    val chatInputPillPlaceholder: Color,
+    /**
+     * Botón redondo de enviar/micrófono (v2.4.8, como WhatsApp):
+     * círculo BLANCO con el avioncito o el micrófono en NEGRO, en
+     * los dos temas.
+     */
+    val sendButtonBackground: Color,
+    val sendButtonContent: Color,
+    /**
+     * Panel del rayito (v2.4.8): negro #000000 en los dos temas,
+     * como el panel de "Respuestas rápidas" del video, con texto
+     * blanco e iconos blancos a la derecha de cada fila.
+     */
+    val movePanelBackground: Color
 )
 
 val LightPalette = CrmPalette(
@@ -99,7 +123,13 @@ val LightPalette = CrmPalette(
     selectedIndicator = Color(0x29FFFFFF),
     errorRed = Color(0xFFB00020),
     floatingBarBackground = Color(0xFF000000),
-    floatingBarBorder = Color.Transparent
+    floatingBarBorder = Color.Transparent,
+    chatInputPillBackground = Color(0xFF000000),
+    chatInputPillContent = Color(0xFFFFFFFF),
+    chatInputPillPlaceholder = Color(0xFF8696A0),
+    sendButtonBackground = Color(0xFFFFFFFF),
+    sendButtonContent = Color(0xFF000000),
+    movePanelBackground = Color(0xFF000000)
 )
 
 val DarkPalette = CrmPalette(
@@ -126,7 +156,13 @@ val DarkPalette = CrmPalette(
     selectedIndicator = Color(0x29FFFFFF),
     errorRed = Color(0xFFF15C6D),
     floatingBarBackground = Color(0xFF000000),
-    floatingBarBorder = Color(0xFF2A3942)
+    floatingBarBorder = Color(0xFF2A3942),
+    chatInputPillBackground = Color(0xFF000000),
+    chatInputPillContent = Color(0xFFFFFFFF),
+    chatInputPillPlaceholder = Color(0xFF8696A0),
+    sendButtonBackground = Color(0xFFFFFFFF),
+    sendButtonContent = Color(0xFF000000),
+    movePanelBackground = Color(0xFF000000)
 )
 
 val LocalCrmPalette = staticCompositionLocalOf { LightPalette }
@@ -195,4 +231,10 @@ object CrmColors {
     val ErrorRed: Color @Composable get() = LocalCrmPalette.current.errorRed
     val FloatingBarBackground: Color @Composable get() = LocalCrmPalette.current.floatingBarBackground
     val FloatingBarBorder: Color @Composable get() = LocalCrmPalette.current.floatingBarBorder
+    val ChatInputPillBackground: Color @Composable get() = LocalCrmPalette.current.chatInputPillBackground
+    val ChatInputPillContent: Color @Composable get() = LocalCrmPalette.current.chatInputPillContent
+    val ChatInputPillPlaceholder: Color @Composable get() = LocalCrmPalette.current.chatInputPillPlaceholder
+    val SendButtonBackground: Color @Composable get() = LocalCrmPalette.current.sendButtonBackground
+    val SendButtonContent: Color @Composable get() = LocalCrmPalette.current.sendButtonContent
+    val MovePanelBackground: Color @Composable get() = LocalCrmPalette.current.movePanelBackground
 }

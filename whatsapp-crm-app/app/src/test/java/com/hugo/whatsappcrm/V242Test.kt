@@ -109,10 +109,10 @@ class V242Test {
     fun `los iconos son de 28 dp, trazo fino, rellenos si activos y en gris si no`() {
         val icons = mainSrc("BottomBarIcons.kt")
         assertTrue("tamaño 28 dp", icons.contains("Modifier.size(FLOATING_BAR_ICON_SIZE_DP.dp)"))
-        assertTrue("trazo minimalista muy fino (v2.4.7)", icons.contains("w * 0.05f"))
+        assertTrue("trazo minimalista muy fino (v2.4.7)", icons.contains("w * 0.055f"))
         assertTrue("activo blanco relleno", icons.contains("Color.White"))
         assertTrue("inactivo blanco atenuado", icons.contains("Color.White.copy(alpha = 0.62f)"))
-        assertTrue("el activo se rellena", icons.contains("filled: Boolean"))
+        assertFalse("contorno como la imagen, sin relleno (v2.4.8)", icons.contains("filled: Boolean"))
         assertTrue("los huecos se recortan con el fondo de la píldora", icons.contains("CrmColors.FloatingBarBackground"))
         for (name in listOf("ChatBubbleIcon", "FlowIcon", "FaqIcon", "AgendaIcon", "GearIcon")) {
             assertTrue("falta el icono $name", icons.contains(name))
@@ -170,6 +170,6 @@ class V242Test {
         assertTrue("el chat usa su pantalla con la barra de texto", chat.contains("ChatScreen("))
         val screens = mainSrc("AppScreens.kt")
         val chatScreen = screens.substringAfter("fun ChatScreen").substringBefore("fun MediaViewer")
-        assertTrue("la barra de texto sigue con el placeholder Mensaje", chatScreen.contains("Text(\"Mensaje\", color = CrmColors.TextSecondary, maxLines = 1)"))
+        assertTrue("la barra de texto sigue con el placeholder Mensaje", chatScreen.contains("Text(\"Mensaje\", color = CrmColors.ChatInputPillPlaceholder, maxLines = 1)"))
     }
 }

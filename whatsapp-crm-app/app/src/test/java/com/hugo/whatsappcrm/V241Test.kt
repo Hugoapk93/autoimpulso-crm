@@ -75,7 +75,7 @@ class V241Test {
         val src = mainSrc("AppScreens.kt")
         assertFalse("sin el placeholder viejo", src.contains("Escribe un mensaje"))
         val chat = src.substringAfter("fun ChatScreen").substringBefore("fun MediaViewer")
-        assertTrue("placeholder Mensaje en una línea", chat.contains("Text(\"Mensaje\", color = CrmColors.TextSecondary, maxLines = 1)"))
+        assertTrue("placeholder Mensaje en una línea", chat.contains("Text(\"Mensaje\", color = CrmColors.ChatInputPillPlaceholder, maxLines = 1)"))
     }
 
     // ---------------------------------------------------------- defecto 2
@@ -85,7 +85,7 @@ class V241Test {
         val chat = src.substringAfter("fun ChatScreen").substringBefore("fun MediaViewer")
         val header = chat.substringAfter("actions = {").substringBefore("colors = TopAppBarDefaults")
         assertFalse("sin botón Mover en la cabecera", header.contains("\"Mover\""))
-        assertFalse("la cabecera ya no abre el diálogo", header.contains("showMoveDialog"))
+        assertFalse("la cabecera ya no abre el diálogo", header.contains("showMovePanel"))
         assertTrue("el switch sigue solo en la cabecera", header.contains("Switch("))
         // El rayo va dentro de la píldora, después de la cámara.
         val pillStart = chat.indexOf("WaSmileIcon(")
@@ -94,12 +94,12 @@ class V241Test {
         val order = listOf("WaSmileIcon(", "WaClipIcon(", "WaCameraIcon(", "WaBoltIcon(").map { pill.indexOf(it) }
         assertTrue("cara, clip, cámara y rayo dentro de la píldora", order.all { it >= 0 })
         assertEquals("orden: cara, clip, cámara, rayo", order, order.sorted())
-        assertTrue("el rayo abre el diálogo", pill.contains("showMoveDialog = true"))
+        assertTrue("el rayo abre el diálogo", pill.contains("showMovePanel = !showMovePanel"))
         assertTrue("el rayo solo si se puede mover", pill.contains("if (onExecuteStep != null)"))
-        assertTrue("el micrófono sigue fuera de la píldora", chat.contains("WaMicIcon(Color.White)"))
+        assertTrue("el micrófono sigue fuera de la píldora", chat.contains("WaMicIcon(CrmColors.SendButtonContent)"))
         // El diálogo es EL MISMO: lista de pasos, confirmación,
         // mismo endpoint POST /api/crm/execute (onExecuteStep).
-        assertTrue(chat.contains("Text(text = \"Mover al cliente\""))
+        assertTrue(chat.contains("text = \"Mover al cliente\""))
         assertTrue(chat.contains("confirmMoveStep"))
         assertTrue(chat.contains("onExecuteStep?.invoke(moveStep, true)"))
     }
@@ -235,12 +235,12 @@ class V241Test {
 
     // ------------------------------------------------------------- versión
     @Test
-    fun `version 2_4_7 versionCode 18 y artefacto de Actions`() {
+    fun `version 2_4_8 versionCode 19 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 18"))
-        assertTrue(gradle.contains("versionName '2.4.7'"))
+        assertTrue(gradle.contains("versionCode 19"))
+        assertTrue(gradle.contains("versionName '2.4.8'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("whatsapp-crm-2.4.7"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.7)"))
+        assertTrue(workflow.contains("whatsapp-crm-2.4.8"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.8)"))
     }
 }

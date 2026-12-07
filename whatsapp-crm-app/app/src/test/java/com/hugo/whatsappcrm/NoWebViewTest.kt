@@ -89,8 +89,8 @@ class NoWebViewTest {
     @Test
     fun `la version es 2_4_5`() {
         val text = findProjectFile("app/build.gradle", "android/app/build.gradle").readText()
-        assertTrue(text.contains("versionCode 18"))
-        assertTrue(text.contains("versionName '2.4.7'"))
+        assertTrue(text.contains("versionCode 19"))
+        assertTrue(text.contains("versionName '2.4.8'"))
     }
 
     @Test

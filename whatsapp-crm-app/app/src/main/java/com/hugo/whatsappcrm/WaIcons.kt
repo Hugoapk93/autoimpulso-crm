@@ -114,16 +114,16 @@ fun WaCameraIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifi
     }
 }
 
-/** Micrófono (grabar audio): cápsula + arco + pie. */
+/** Micrófono (grabar audio): cápsula RELLENA + arco + pie, como
+ * el del botón blanco de WhatsApp (v2.4.8, video de Hugo). */
 @Composable
 fun WaMicIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
     WaCanvas(iconSize, modifier) {
         val w = size.width
         val h = size.height
         drawRoundRect(
-            color, topLeft = Offset(w * 0.375f, h * 0.10f), size = Size(w * 0.25f, h * 0.46f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.125f, w * 0.125f),
-            style = waStroke(w)
+            color, topLeft = Offset(w * 0.375f, h * 0.08f), size = Size(w * 0.25f, h * 0.48f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.125f, w * 0.125f)
         )
         drawArc(
             color, 0f, 180f, false,
@@ -135,17 +135,21 @@ fun WaMicIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier)
     }
 }
 
-/** Enviar: avión de papel relleno, como el botón verde de WhatsApp. */
+/** Enviar: avioncito de papel relleno, como el del botón blanco
+ * de WhatsApp (v2.4.8, video de Hugo: punta a la derecha y la
+ * muesca de abajo). */
 @Composable
 fun WaSendIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
     WaCanvas(iconSize, modifier) {
         val w = size.width
         val h = size.height
         waFilledPath(color) {
-            moveTo(w * 0.10f, h * 0.48f)
-            lineTo(w * 0.90f, h * 0.10f)
-            lineTo(w * 0.60f, h * 0.90f)
-            lineTo(w * 0.46f, h * 0.56f)
+            moveTo(w * 0.14f, h * 0.18f)
+            lineTo(w * 0.90f, h * 0.50f)
+            lineTo(w * 0.14f, h * 0.82f)
+            lineTo(w * 0.14f, h * 0.60f)
+            lineTo(w * 0.48f, h * 0.50f)
+            lineTo(w * 0.14f, h * 0.40f)
             close()
         }
     }
