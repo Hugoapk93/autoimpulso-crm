@@ -590,6 +590,23 @@ const val FLOATING_BAR_CORNER_DP = 32f
 const val FLOATING_BAR_SIDE_MARGIN_DP = 16f
 const val FLOATING_BAR_BOTTOM_MARGIN_DP = 16f
 const val FLOATING_BAR_ICON_SIZE_DP = 28f
+// Icono de Preguntas (v2.4.10, captura de Hugo): el signo dentro
+// de su círculo no se distinguía a 28 dp en la píldora negra — el
+// arco medía 0,22 del ancho con trazo de 0,055 (1,54 dp). Ahora el
+// signo es más grande (0,26 de ancho, de 0,37 a 0,63) y con trazo
+// propio más grueso (0,09 = 2,52 dp a 28 dp), el círculo crece a
+// 0,42 de radio y el punto a 0,055 de radio (3,08 dp de diámetro),
+// sin tocar los otros 4 iconos ni su trazo fino de 0,055.
+/** Radio del círculo del icono de Preguntas, fracción del ancho. */
+const val FAQ_ICON_CIRCLE_RADIUS_FRACTION = 0.42f
+/** Trazo del signo de interrogación, fracción del ancho (28 dp). */
+const val FAQ_ICON_GLYPH_STROKE_FRACTION = 0.09f
+/** Radio del punto del signo de interrogación, fracción del ancho. */
+const val FAQ_ICON_DOT_RADIUS_FRACTION = 0.055f
+
+/** Trazo del signo a [iconSizeDp] dp: 0,09 × 28 = 2,52 dp. */
+fun faqIconGlyphStrokeDp(iconSizeDp: Float): Float =
+    iconSizeDp * FAQ_ICON_GLYPH_STROKE_FRACTION
 /** Hueco vertical que la píldora ocupa desde el borde inferior. */
 const val FLOATING_BAR_FOOTPRINT_DP = 80f // 64 alto + 16 margen inferior
 /** Hasta dónde debe poder subir el último elemento (16 dp por encima de la píldora). */
@@ -703,6 +720,31 @@ const val CHAT_FLOATING_INPUT_BUTTON_SIZE_DP = 48f
 /** Despeje al final de los mensajes: 16 + 56 + 16 de aire = 88 dp. */
 const val CHAT_FLOATING_INPUT_CLEARANCE_DP = 88f
 
+/**
+ * Despeje total del espaciador al final de los mensajes.
+ *
+ * BUG v2.4.9 corregido en v2.4.10 (video de Hugo): al abrir el
+ * rayito, este despeje crecía 400 dp (MOVE_PANEL_CLEARANCE_DP) y,
+ * como la lista va en reverseLayout, el espaciador empujaba toda
+ * la conversación hacia arriba. En WhatsApp real la píldora crece
+ * POR ENCIMA de los mensajes sin moverlos. Por eso esta función
+ * NO recibe el estado del rayito: abrir/cerrar la lista de pasos
+ * no cambia el despeje ni mueve la lista; la píldora crecida es
+ * un overlay que tapa temporalmente lo que quede debajo, igual
+ * que en WhatsApp. Los botones del filtro tampoco dependen del
+ * rayito (antes su despeje desaparecía al abrirlo y la lista se
+ * movía 48 dp). Emojis y clip sí ocupan el lugar del teclado
+ * debajo de la píldora, como ya estaba.
+ */
+fun chatFloatingInputClearanceDp(
+    showEmojiPicker: Boolean,
+    showClipMenu: Boolean,
+    hasFilterOpts: Boolean
+): Float = CHAT_FLOATING_INPUT_CLEARANCE_DP +
+    (if (showEmojiPicker) EmojiData.PANEL_HEIGHT_DP.toFloat() + 8f else 0f) +
+    (if (showClipMenu) CLIP_SHEET_CLEARANCE_DP else 0f) +
+    (if (hasFilterOpts) 48f else 0f)
+
 /** Borde superior de la caja flotante desde el borde inferior: 16 + 56 = 72 dp. */
 fun chatFloatingInputTopFromBottomDp(): Float =
     CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP + CHAT_FLOATING_INPUT_PILL_HEIGHT_DP
@@ -730,8 +772,11 @@ const val MOVE_PANEL_CORNER_DP = 24f
 const val MOVE_PANEL_MAX_HEIGHT_DP = 360f
 /** Duración de la animación de crecer/encoger de la píldora. */
 const val MOVE_PANEL_ANIM_MS = 250
-/** Despeje extra de mensajes con la píldora crecida (título + lista). */
-const val MOVE_PANEL_CLEARANCE_DP = 400f
+// v2.4.10: ya no hay despeje extra de mensajes con la píldora
+// crecida (era MOVE_PANEL_CLEARANCE_DP = 400 dp): eso empujaba la
+// conversación hacia arriba al abrir el rayito, y en WhatsApp
+// real la píldora crece por encima sin mover los mensajes. Ver
+// chatFloatingInputClearanceDp.
 
 /** Esquina de la píldora de escribir: 28 dp chica (píldora
  * perfecta), 24 dp crecida con la lista dentro, como WhatsApp. */

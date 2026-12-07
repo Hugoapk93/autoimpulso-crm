@@ -135,12 +135,17 @@ class V249Test {
 
     @Test
     fun `la rotacion de la foto sale derecha en trasera y frontal`() {
-        // Trasera típica: sensor 90, pantalla vertical.
-        assertEquals(90, ChatMedia.cameraRotationDegrees(false, 90, 0))
-        // Frontal típica: sensor 270, pantalla vertical.
-        assertEquals(270, ChatMedia.cameraRotationDegrees(true, 270, 0))
-        assertEquals(0, ChatMedia.cameraRotationDegrees(false, 90, 90))
-        assertEquals(0, ChatMedia.cameraRotationDegrees(true, 270, 90))
+        // v2.4.10: vista previa y captura son rotaciones distintas.
+        // Trasera típica: sensor 90, pantalla vertical: 90 en ambas.
+        assertEquals(90, ChatMedia.cameraDisplayRotationDegrees(false, 90, 0))
+        assertEquals(90, ChatMedia.cameraCaptureRotationDegrees(false, 90, 0))
+        // Frontal típica: sensor 270, vertical. Vista previa 90 (con
+        // compensación del espejo; 270 lo dejaba de cabeza) y
+        // captura sin espejo 270 para el vídeo.
+        assertEquals(90, ChatMedia.cameraDisplayRotationDegrees(true, 270, 0))
+        assertEquals(270, ChatMedia.cameraCaptureRotationDegrees(true, 270, 0))
+        assertEquals(0, ChatMedia.cameraDisplayRotationDegrees(false, 90, 90))
+        assertEquals(0, ChatMedia.cameraDisplayRotationDegrees(true, 270, 90))
     }
 
     @Test
@@ -312,12 +317,12 @@ class V249Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `version 2_4_9 versionCode 20 y artefacto de Actions`() {
+    fun `version 2_4_10 versionCode 21 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 20"))
-        assertTrue(gradle.contains("versionName '2.4.9'"))
+        assertTrue(gradle.contains("versionCode 21"))
+        assertTrue(gradle.contains("versionName '2.4.10'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.9"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.9)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.10"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.10)"))
     }
 }

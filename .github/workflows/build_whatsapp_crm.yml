@@ -1,4 +1,4 @@
-# Compila la app WhatsApp CRM NATIVA v2.4.9 (Jetpack Compose, sin WebView)
+# Compila la app WhatsApp CRM NATIVA v2.4.10 (Jetpack Compose, sin WebView)
 # y deja la APK como artefacto para descargar. La app vive en la subcarpeta
 # whatsapp-crm-app/ del repo Hugoapk93/autoimpulso-crm.
 #
@@ -8,7 +8,7 @@
 #   codifica con: base64 -w0 google-services.json).
 # El archivo NUNCA se commitea: el workflow lo escribe en
 # whatsapp-crm-app/app/google-services.json antes de compilar.
-name: Build WhatsApp CRM Nativa (2.4.9)
+name: Build WhatsApp CRM Nativa (2.4.10)
 
 on:
   push:
@@ -54,5 +54,5 @@ jobs:
       - name: Subir APK
         uses: actions/upload-artifact@v4
         with:
-          name: whatsapp-crm-2.4.9
+          name: whatsapp-crm-2.4.10
           path: whatsapp-crm-app/app/build/outputs/apk/debug/app-debug.apk

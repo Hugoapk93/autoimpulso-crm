@@ -347,13 +347,43 @@ object ChatMedia {
         }
 
     /**
-     * Rotación para mostrar/guardar la foto derecha (fórmula
+     * Rotación de la VISTA PREVIA (setDisplayOrientation, fórmula
      * oficial de Camera1): [sensorOrientation] es el del
      * CameraInfo y [displayRotationDegrees] el de la pantalla
-     * (0/90/180/270). La app va en vertical, así que normalmente
-     * es 0 y la trasera típica (sensor 90) queda en 90.
+     * (0/90/180/270).
+     *
+     * BUG v2.4.9 corregido en v2.4.10 (video de Hugo: con la
+     * frontal aparecía de cabeza): faltaba la compensación del
+     * espejo de la frontal. La fórmula oficial es, para frontal,
+     * (360 - ((sensor + pantalla) % 360)) % 360; sin ese paso la
+     * frontal típica (sensor 270, pantalla vertical) daba 270 en
+     * vez de 90: exactamente 180° de más, de cabeza. La trasera
+     * típica (sensor 90, vertical) sigue en 90, como ya se veía
+     * bien en el video.
      */
-    fun cameraRotationDegrees(
+    fun cameraDisplayRotationDegrees(
+        frontFacing: Boolean,
+        sensorOrientation: Int,
+        displayRotationDegrees: Int
+    ): Int {
+        return if (frontFacing) {
+            (360 - ((sensorOrientation + displayRotationDegrees) % 360)) % 360
+        } else {
+            (sensorOrientation - displayRotationDegrees + 360) % 360
+        }
+    }
+
+    /**
+     * Rotación de la CAPTURA sin espejo: la que necesita el
+     * vídeo grabado (MediaRecorder.setOrientationHint) para
+     * reproducirse derecho. No lleva la compensación del espejo
+     * de la vista previa, porque el archivo no va espejado: la
+     * frontal típica (sensor 270, vertical) pide 270 y la
+     * trasera típica (sensor 90) pide 90. Es la fórmula que ya
+     * usaba la v2.4.9 para todo; el error era usarla también
+     * para la vista previa y para la foto espejada.
+     */
+    fun cameraCaptureRotationDegrees(
         frontFacing: Boolean,
         sensorOrientation: Int,
         displayRotationDegrees: Int

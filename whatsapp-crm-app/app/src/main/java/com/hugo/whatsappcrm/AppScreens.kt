@@ -1097,13 +1097,18 @@ fun ChatScreen(
                 // primer ítem queda ABAJO, debajo del último
                 // mensaje): 88 dp, para que el último mensaje se
                 // lea completo 16 dp por encima de la caja. Con el
-                // selector de emojis o los botones del filtro
-                // abiertos, el despeje crece lo que ocupan.
-                val floatingInputClearanceDp = CHAT_FLOATING_INPUT_CLEARANCE_DP +
-                    (if (showEmojiPicker) EmojiData.PANEL_HEIGHT_DP.toFloat() + 8f else 0f) +
-                    (if (showClipMenu) CLIP_SHEET_CLEARANCE_DP else 0f) +
-                    (if (showMovePanel) MOVE_PANEL_CLEARANCE_DP else 0f) +
-                    (if (filterOpts.isNotEmpty() && !showMovePanel) 48f else 0f)
+                // selector de emojis o la hoja del clip abiertos,
+                // el despeje crece lo que ocupan debajo de la
+                // píldora. Con el rayito NO crece (v2.4.10, bug del
+                // video de Hugo): la píldora crecida flota por
+                // encima de los mensajes como en WhatsApp real, sin
+                // empujar la conversación hacia arriba; por eso
+                // chatFloatingInputClearanceDp ni recibe ese estado.
+                val floatingInputClearanceDp = chatFloatingInputClearanceDp(
+                    showEmojiPicker = showEmojiPicker,
+                    showClipMenu = showClipMenu,
+                    hasFilterOpts = filterOpts.isNotEmpty()
+                )
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
                     reverseLayout = true,

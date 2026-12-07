@@ -89,10 +89,11 @@ class V247Test {
     fun `preguntas es el signo dentro de un circulo como la imagen`() {
         // v2.4.8: Hugo mandó la imagen de su escritorio y el icono
         // de Preguntas es el signo DENTRO de un círculo.
+        // v2.4.10: signo más grande y grueso para que se distinga.
         val faq = iconBlock(mainSrc("BottomBarIcons.kt"), "FaqIcon", "AgendaIcon")
-        assertTrue("círculo alrededor", faq.contains("drawCircle(color, w * 0.40f"))
-        assertTrue(faq.contains("drawArc("))
-        assertTrue("punto del signo", faq.contains("drawCircle(color, w * 0.045f"))
+        assertTrue("círculo alrededor", faq.contains("FAQ_ICON_CIRCLE_RADIUS_FRACTION"))
+        assertTrue(faq.contains("drawPath(") && faq.contains("FAQ_ICON_GLYPH_STROKE_FRACTION"))
+        assertTrue("punto del signo", faq.contains("FAQ_ICON_DOT_RADIUS_FRACTION"))
     }
 
     @Test
@@ -186,11 +187,13 @@ class V247Test {
         assertTrue("espaciador de despeje en la lista invertida",
             chat.contains("item(key = \"floating-input-clearance\")"))
         assertTrue(chat.contains("Spacer(modifier = Modifier.height(floatingInputClearanceDp.dp))"))
-        assertTrue("despeje base de 88 dp",
-            chat.contains("val floatingInputClearanceDp = CHAT_FLOATING_INPUT_CLEARANCE_DP +"))
-        // Con emojis o botones del filtro abiertos, crece lo que ocupan.
-        assertTrue(chat.contains("EmojiData.PANEL_HEIGHT_DP.toFloat()"))
-        assertTrue(chat.contains("if (filterOpts.isNotEmpty() && !showMovePanel) 48f else 0f"))
+        assertTrue("despeje por la función pura (v2.4.10: el rayito no lo cambia)",
+            chat.contains("val floatingInputClearanceDp = chatFloatingInputClearanceDp("))
+        // Con emojis o botones del filtro abiertos, crece lo que ocupan
+        // (dentro de la función pura, en Models).
+        val models = mainSrc("Models.kt")
+        assertTrue(models.contains("EmojiData.PANEL_HEIGHT_DP.toFloat()"))
+        assertTrue(models.contains("if (hasFilterOpts) 48f else 0f"))
         assertTrue("lista invertida como siempre", chat.contains("reverseLayout = true"))
     }
 
@@ -234,12 +237,12 @@ class V247Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `version 2_4_9 versionCode 20 y artefacto de Actions`() {
+    fun `version 2_4_10 versionCode 21 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 20"))
-        assertTrue(gradle.contains("versionName '2.4.9'"))
+        assertTrue(gradle.contains("versionCode 21"))
+        assertTrue(gradle.contains("versionName '2.4.10'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.9"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.9)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.10"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.10)"))
     }
 }

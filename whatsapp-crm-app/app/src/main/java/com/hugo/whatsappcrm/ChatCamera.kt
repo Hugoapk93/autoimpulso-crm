@@ -680,7 +680,7 @@ class ChatCameraController(
                 rec.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
                 if (withAudio) rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             }
-            rec.setOrientationHint(rotationDegrees())
+            rec.setOrientationHint(captureRotationDegrees())
             rec.setOutputFile(file.absolutePath)
             rec.setPreviewDisplay(Surface(surfaceTexture))
             // Tope por debajo del límite de 50 MB del bot.
@@ -873,33 +873,72 @@ class ChatCameraController(
             }
             if (flashModes.contains(wantedFlash)) params.flashMode = wantedFlash
             cam.parameters = params
-            cam.setDisplayOrientation(rotationDegrees())
+            cam.setDisplayOrientation(displayRotationDegreesForCamera())
             updatePreviewTransform()
         } catch (e: Exception) {
             // Parámetros no aceptados: la cámara sigue con los suyos.
         }
     }
 
-    private fun rotationDegrees(): Int {
+    /** ¿La cámara abierta es de verdad la frontal? (puede haber
+     * caído a la trasera si el teléfono no tiene frontal). */
+    private fun actualFrontFacing(): Boolean {
+        if (cameraId < 0) return frontFacing
+        val info = Camera.CameraInfo()
+        Camera.getCameraInfo(cameraId, info)
+        return info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT
+    }
+
+    /**
+     * Rotación de la vista previa (setDisplayOrientation), con la
+     * compensación del espejo en frontal (v2.4.10: sin ella Hugo
+     * aparecía de cabeza con la frontal, 270° en vez de 90°).
+     */
+    private fun displayRotationDegreesForCamera(): Int {
         if (cameraId < 0) return 90
         val info = Camera.CameraInfo()
         Camera.getCameraInfo(cameraId, info)
-        return ChatMedia.cameraRotationDegrees(
+        return ChatMedia.cameraDisplayRotationDegrees(
             frontFacing = info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT,
             sensorOrientation = info.orientation,
             displayRotationDegrees = displayRotationDegrees
         )
     }
 
-    /** Gira la foto JPEG para que quede derecha (y espejo en frontal,
-     * como se vio en la vista previa). */
+    /**
+     * Rotación de la captura sin espejo, para el
+     * setOrientationHint del vídeo: el archivo no va espejado y
+     * necesita su propia rotación (frontal típica 270°) para
+     * reproducirse derecho. No es la de la vista previa.
+     */
+    private fun captureRotationDegrees(): Int {
+        if (cameraId < 0) return 90
+        val info = Camera.CameraInfo()
+        Camera.getCameraInfo(cameraId, info)
+        return ChatMedia.cameraCaptureRotationDegrees(
+            frontFacing = info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT,
+            sensorOrientation = info.orientation,
+            displayRotationDegrees = displayRotationDegrees
+        )
+    }
+
+    /**
+     * Gira la foto JPEG para que quede derecha (y espejo en
+     * frontal, como se vio en la vista previa). El orden importa
+     * (v2.4.10): primero el espejo y después girar con la
+     * rotación DE LA VISTA PREVIA (frontal típica 90°). Con la
+     * rotación de captura (270°) tras el espejo, la foto frontal
+     * salía de cabeza igual que la vista previa de la v2.4.9.
+     * En trasera ambas rotaciones coinciden (90°) y no cambia.
+     */
     private fun rotatePhoto(data: ByteArray): PickedFile? {
         val src = BitmapFactory.decodeByteArray(data, 0, data.size) ?: return null
-        val rotation = rotationDegrees()
+        val front = actualFrontFacing()
+        val rotation = displayRotationDegreesForCamera()
         val matrix = Matrix()
-        if (frontFacing) matrix.postScale(-1f, 1f)
+        if (front) matrix.postScale(-1f, 1f)
         if (rotation != 0) matrix.postRotate(rotation.toFloat())
-        val out = if (rotation == 0 && !frontFacing) {
+        val out = if (rotation == 0 && !front) {
             src
         } else {
             Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
@@ -971,7 +1010,7 @@ class ChatCameraController(
         val viewWidth = view.width
         val viewHeight = view.height
         if (viewWidth == 0 || viewHeight == 0 || previewWidth == 0 || previewHeight == 0) return
-        val rotated = rotationDegrees() % 180 != 0
+        val rotated = displayRotationDegreesForCamera() % 180 != 0
         val pw = if (rotated) previewHeight.toFloat() else previewWidth.toFloat()
         val ph = if (rotated) previewWidth.toFloat() else previewHeight.toFloat()
         val scale = maxOf(viewWidth / pw, viewHeight / ph)

@@ -107,22 +107,40 @@ private fun FaqIcon(color: Color, bg: Color, modifier: Modifier) {
         val w = size.width
         val h = size.height
         // Signo de interrogación dentro de un círculo, como el de
-        // la imagen.
-        drawCircle(color, w * 0.40f, Offset(w * 0.50f, h * 0.50f), style = fineStroke(w))
-        drawArc(
-            color = color,
-            startAngle = -210f,
-            sweepAngle = 230f,
-            useCenter = false,
-            topLeft = Offset(w * 0.39f, h * 0.26f),
-            size = Size(w * 0.22f, h * 0.22f),
-            style = Stroke(width = w * 0.055f, cap = StrokeCap.Round)
+        // la imagen, pero bien definido (v2.4.10, captura de
+        // Hugo: no se distinguía qué icono era). El signo ya no
+        // es un arco pequeño de trazo fino: es un trazo propio
+        // más grande y más grueso (0,09 del ancho = 2,52 dp a
+        // 28 dp, ver FAQ_ICON_GLYPH_STROKE_FRACTION), con la curva
+        // arriba, la bajada al centro y el punto grande debajo;
+        // el círculo crece a 0,42 de radio. Los otros 4 iconos
+        // conservan su trazo fino de 0,055.
+        drawCircle(
+            color, w * FAQ_ICON_CIRCLE_RADIUS_FRACTION,
+            Offset(w * 0.50f, h * 0.50f), style = fineStroke(w)
         )
-        drawLine(
-            color, Offset(w * 0.50f, h * 0.48f), Offset(w * 0.50f, h * 0.56f),
-            strokeWidth = w * 0.055f, cap = StrokeCap.Round
+        val glyph = Path().apply {
+            moveTo(w * 0.375f, h * 0.365f)
+            cubicTo(
+                w * 0.385f, h * 0.255f,
+                w * 0.615f, h * 0.255f,
+                w * 0.625f, h * 0.365f
+            )
+            cubicTo(
+                w * 0.630f, h * 0.450f,
+                w * 0.500f, h * 0.475f,
+                w * 0.500f, h * 0.565f
+            )
+            lineTo(w * 0.500f, h * 0.600f)
+        }
+        drawPath(
+            glyph, color,
+            style = Stroke(
+                width = w * FAQ_ICON_GLYPH_STROKE_FRACTION,
+                cap = StrokeCap.Round, join = StrokeJoin.Round
+            )
         )
-        drawCircle(color, w * 0.045f, Offset(w * 0.50f, h * 0.69f))
+        drawCircle(color, w * FAQ_ICON_DOT_RADIUS_FRACTION, Offset(w * 0.50f, h * 0.720f))
     }
 }
 
