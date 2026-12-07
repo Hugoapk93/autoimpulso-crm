@@ -239,7 +239,7 @@ class V244Test {
         assertEquals(46.1f, 121f / (945f / 360f), 0.5f)
         assertEquals(48f, CHAT_LIST_SEARCH_HEIGHT_DP, 0.01f)
         assertEquals(0f, CHAT_LIST_SEARCH_VERTICAL_PADDING_DP, 0.01f)
-        assertEquals(96f, chatListHeaderTotalDp(), 0.01f)
+        assertEquals(88f, chatListHeaderTotalDp(), 0.01f) // v2.4.7: buscador subido 8 dp
         val list = screenBlock(mainSrc("AppScreens.kt"), "fun ChatListScreen", "fun ChatRow")
         assertTrue("píldora perfecta: radio 24 dp = alto / 2", list.contains("RoundedCornerShape(24.dp)"))
     }

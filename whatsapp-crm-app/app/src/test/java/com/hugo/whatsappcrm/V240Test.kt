@@ -156,7 +156,7 @@ class V240Test {
         assertTrue("cara dentro de la píldora", chat.contains("WaSmileIcon"))
         assertTrue("clip dentro de la píldora", chat.contains("WaClipIcon"))
         assertTrue("cámara dentro de la píldora", chat.contains("WaCameraIcon"))
-        assertTrue("la píldora es el fondo de entrada", chat.contains("CrmColors.InputBackground, RoundedCornerShape(24.dp)"))
+        assertTrue("la píldora flotante es el fondo de entrada (v2.4.7: esquina 28 dp)", chat.contains("CrmColors.InputBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp)"))
         assertTrue("la cara vuelve a enfocar la caja al cerrar el selector", chat.contains("inputFocus.requestFocus()"))
         assertTrue("la cámara abre foto/video", chat.contains("mediaPickerLauncher.launch(arrayOf(\"image/*\", \"video/*\"))"))
         assertTrue("micrófono si no hay texto", chat.contains("WaMicIcon(Color.White)"))
@@ -297,13 +297,13 @@ class V240Test {
     }
 
     @Test
-    fun `version 2_4_6 versionCode 17 y artefacto de Actions`() {
+    fun `version 2_4_7 versionCode 18 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 17"))
-        assertTrue(gradle.contains("versionName '2.4.6'"))
+        assertTrue(gradle.contains("versionCode 18"))
+        assertTrue(gradle.contains("versionName '2.4.7'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("whatsapp-crm-2.4.6"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.6)"))
+        assertTrue(workflow.contains("whatsapp-crm-2.4.7"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.7)"))
     }
 
     @Test

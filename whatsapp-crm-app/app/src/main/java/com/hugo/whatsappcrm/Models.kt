@@ -608,13 +608,24 @@ const val FLOATING_BAR_FAB_LIFT_DP = FLOATING_BAR_FOOTPRINT_DP
 // --------------------------------- cabecera compacta lista de chats (v2.4.3)
 // Defecto 3: la cabecera + buscador de la lista de chats medían
 // ~136 dp (TopAppBar 64 dp + buscador ~56 dp con 8 dp arriba y
-// abajo). Ahora miden 96 dp: cabecera propia de 48 dp + buscador
-// de 48 dp (v2.4.4: la de WhatsApp real, ~46 dp medida en la
-// captura de Hugo, redondeada a 48 dp; antes 40 dp, aplastada).
-// Solo la lista de chats:
-// SectionTopBar y la cabecera del chat no se tocan.
-/** Alto de la cabecera compacta de la lista de chats (antes 64 dp del TopAppBar). */
-const val CHAT_LIST_HEADER_HEIGHT_DP = 48f
+// abajo). En la v2.4.3 quedaron en 96 dp: cabecera propia de 48 dp
+// + buscador de 48 dp (v2.4.4: la de WhatsApp real, ~46 dp medida
+// en la captura de Hugo, redondeada a 48 dp; antes 40 dp,
+// aplastada).
+//
+// v2.4.7 (captura de Hugo): el buscador se SUBE un poco hacia la
+// cabecera, porque todavía tenía espacio arriba. La cabecera baja
+// de 48 a 40 dp (el título de 20 sp cabe en una línea sin
+// cortarse), así que el borde superior del buscador pasa de 48 dp
+// a 40 dp desde arriba de la cabecera: sube 8 dp. El buscador NO
+// cambia: sigue midiendo 48 dp y con su mismo color. Total ahora
+// 88 dp (40 + 48), antes 96 dp, y el primer chat empieza 8 dp más
+// arriba y se ve completo debajo del buscador, sin taparse (el
+// buscador va en la columna, encima de la lista, no es overlay).
+// Solo la lista de chats: SectionTopBar y la cabecera del chat no
+// se tocan.
+/** Alto de la cabecera compacta de la lista de chats (v2.4.7: 40 dp; antes 48 dp, y 64 dp el TopAppBar). */
+const val CHAT_LIST_HEADER_HEIGHT_DP = 40f
 /** Alto del buscador de la lista de chats (v2.4.4: 48 dp, la de
  * WhatsApp real medida en la captura; antes 40 dp, aplastada, y
  * con el TextField de Material3 el texto no se veía: su
@@ -651,7 +662,53 @@ fun floatingBarListClearsPill(listBottomPaddingDp: Float): Boolean =
     listBottomPaddingDp >= FLOATING_BAR_CONTENT_CLEARANCE_DP
 
 /** Alto total de cabecera + buscador en la lista de chats, con sus
- * paddings: 48 + (0 + 48 + 0) = 96 dp, antes ~136 dp (v2.4.3). */
+ * paddings: 40 + (0 + 48 + 0) = 88 dp (v2.4.7; antes 96 dp, y
+ * ~136 dp en la v2.4.2). */
 fun chatListHeaderTotalDp(): Float =
     CHAT_LIST_HEADER_HEIGHT_DP + CHAT_LIST_SEARCH_HEIGHT_DP +
         CHAT_LIST_SEARCH_VERTICAL_PADDING_DP * 2f
+
+/** Borde superior del buscador desde arriba de la cabecera: es el
+ * alto de la cabecera (el buscador va pegado debajo, sin padding
+ * vertical). v2.4.7: 40 dp; antes 48 dp, subió 8 dp. */
+fun chatListSearchTopDp(): Float = CHAT_LIST_HEADER_HEIGHT_DP
+
+// -------------------------------- caja de texto flotante del chat (v2.4.7)
+//
+// Pedido de Hugo con la captura del chat: que la caja de texto
+// para escribir y el botón de enviar/micrófono sean FLOTANTES,
+// como la píldora de la pantalla principal. Ya NO es la barra
+// inferior del Scaffold (bottomBar, que reserva un hueco y pega
+// la caja al borde): es un OVERLAY por encima de los mensajes,
+// con los mismos márgenes y sombra que la píldora principal
+// (16 dp a los lados, 16 dp abajo, sombra de 8 dp). Los mensajes
+// reservan el despeje al final de la lista invertida (un
+// espaciador como primer ítem, que en reverseLayout queda abajo)
+// para que el último mensaje se lea completo por encima de la
+// caja: despeje 88 dp = 16 de margen inferior + 56 de alto de la
+// píldora de texto + 16 de aire hasta el último mensaje. Dentro
+// del chat sigue sin aparecer la píldora de navegación.
+/** Margen lateral de la caja flotante del chat, como la píldora principal. */
+const val CHAT_FLOATING_INPUT_SIDE_MARGIN_DP = 16f
+/** Margen inferior de la caja flotante del chat, como la píldora principal. */
+const val CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP = 16f
+/** Sombra de la caja flotante y del botón redondo, como la píldora principal. */
+const val CHAT_FLOATING_INPUT_SHADOW_DP = 8f
+/** Esquina de la píldora de texto flotante (alto ~56 dp, píldora perfecta). */
+const val CHAT_FLOATING_INPUT_CORNER_DP = 28f
+/** Alto aproximado de la píldora de texto (el TextField de una línea). */
+const val CHAT_FLOATING_INPUT_PILL_HEIGHT_DP = 56f
+/** Diámetro del botón redondo de micrófono/enviar. */
+const val CHAT_FLOATING_INPUT_BUTTON_SIZE_DP = 48f
+/** Despeje al final de los mensajes: 16 + 56 + 16 de aire = 88 dp. */
+const val CHAT_FLOATING_INPUT_CLEARANCE_DP = 88f
+
+/** Borde superior de la caja flotante desde el borde inferior: 16 + 56 = 72 dp. */
+fun chatFloatingInputTopFromBottomDp(): Float =
+    CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP + CHAT_FLOATING_INPUT_PILL_HEIGHT_DP
+
+/** ¿El despeje deja el último mensaje entero por encima de la caja
+ * flotante, con aire? Hacen falta los 72 dp de la caja más 16 dp
+ * de aire: 88 dp. Menos que eso lo deja tapado o pegado. */
+fun chatFloatingInputClearsLastMessage(clearanceDp: Float): Boolean =
+    clearanceDp >= chatFloatingInputTopFromBottomDp() + 16f

@@ -109,7 +109,7 @@ class V242Test {
     fun `los iconos son de 28 dp, trazo fino, rellenos si activos y en gris si no`() {
         val icons = mainSrc("BottomBarIcons.kt")
         assertTrue("tamaño 28 dp", icons.contains("Modifier.size(FLOATING_BAR_ICON_SIZE_DP.dp)"))
-        assertTrue("trazo fino profesional", icons.contains("w * 0.065f"))
+        assertTrue("trazo minimalista muy fino (v2.4.7)", icons.contains("w * 0.05f"))
         assertTrue("activo blanco relleno", icons.contains("Color.White"))
         assertTrue("inactivo blanco atenuado", icons.contains("Color.White.copy(alpha = 0.62f)"))
         assertTrue("el activo se rellena", icons.contains("filled: Boolean"))

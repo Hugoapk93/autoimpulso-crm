@@ -17,26 +17,29 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Iconos de la píldora flotante (v2.4.6): Hugo pidió la píldora de
- * la pantalla principal NEGRA con los iconos en BLANCO, y otros
- * iconos que se miren más profesionales. Rediseño completo, trazo
- * fino y elegante (w * 0,065, más fino que el 0,075 anterior),
- * puntas y uniones redondeadas, geometría redondeada tipo
- * WhatsApp/Instagram, Canvas vectorial sin librerías ni emojis:
+ * Iconos de la píldora flotante (v2.4.7): Hugo probó la v2.4.6
+ * ("Quedó muy bien") pero los iconos siguen sin gustarle: el de
+ * Configuración, la "tuerquita", parece un sol. Rediseño
+ * MINIMALISTA de verdad, formas básicas y trazo muy fino
+ * (w * 0,05, ~1,4 dp a 28 dp), sin detalles innecesarios,
+ * blancos sobre la píldora negra como ya estaba, Canvas
+ * vectorial sin librerías ni emojis:
  *
- *  - Chats: globo redondeado con cola curva y dos líneas.
- *  - Flujo: nodos en cuadrados redondeados unidos en árbol.
- *  - Preguntas: círculo de ayuda con signo de interrogación.
- *  - Agenda: calendario redondeado con anillas y puntos de días.
- *  - Configuración: engranaje de 8 dientes cortos y centro hueco.
+ *  - Chats: solo el globo con su cola, sin líneas dentro.
+ *  - Flujo: tres círculos pequeños unidos por dos líneas rectas.
+ *  - Preguntas: solo el signo de interrogación, sin círculo.
+ *  - Agenda: rectángulo redondeado, línea superior y dos
+ *    anillas, sin puntos de días.
+ *  - Configuración: engranaje/tuerca de 6 dientes CORTOS
+ *    integrados en el contorno (silueta de una sola pieza, con
+ *    el hueco del centro), NO rayos largos alrededor de un
+ *    círculo: ya no parece un sol.
  *
  * La píldora es negra en los dos temas (FloatingBarBackground =
- * #000000); en claro también, como la de Instagram, y se distingue
- * del fondo blanco por contraste. Activo: icono BLANCO RELLENO +
- * píldora blanca translúcida detrás (SelectedIndicator); inactivo:
- * icono blanco en contorno al 62 % de opacidad. Solo iconos, sin
- * texto, como ya estaba. Los huecos de los rellenos se recortan
- * con el negro de la píldora.
+ * #000000). Activo: icono BLANCO RELLENO + píldora blanca
+ * translúcida detrás (SelectedIndicator); inactivo: icono blanco
+ * en contorno al 62 % de opacidad. Solo iconos, sin texto. Los
+ * huecos de los rellenos se recortan con el negro de la píldora.
  */
 
 @Composable
@@ -54,34 +57,32 @@ fun SectionIcon(section: Section, selected: Boolean, modifier: Modifier = Modifi
     }
 }
 
-/** Trazo fino profesional: ~1,8 dp a 28 dp, uniones redondeadas. */
+/** Trazo minimalista: muy fino (~1,4 dp a 28 dp), uniones redondeadas. */
 private fun fineStroke(w: Float): Stroke =
-    Stroke(width = w * 0.065f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    Stroke(width = w * 0.05f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
 @Composable
 private fun ChatBubbleIcon(color: Color, filled: Boolean, bg: Color, modifier: Modifier) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        // Globo redondeado con cola curva abajo a la izquierda.
+        // Solo el globo con su cola abajo a la izquierda, sin
+        // líneas dentro: la forma básica y nada más.
         val bubble = Path().apply {
-            moveTo(w * 0.24f, h * 0.10f)
-            lineTo(w * 0.76f, h * 0.10f)
-            quadraticBezierTo(w * 0.90f, h * 0.10f, w * 0.90f, h * 0.24f)
-            lineTo(w * 0.90f, h * 0.56f)
-            quadraticBezierTo(w * 0.90f, h * 0.70f, w * 0.76f, h * 0.70f)
-            lineTo(w * 0.38f, h * 0.70f)
-            quadraticBezierTo(w * 0.28f, h * 0.84f, w * 0.16f, h * 0.90f)
-            quadraticBezierTo(w * 0.18f, h * 0.78f, w * 0.18f, h * 0.68f)
-            quadraticBezierTo(w * 0.10f, h * 0.66f, w * 0.10f, h * 0.56f)
-            lineTo(w * 0.10f, h * 0.24f)
-            quadraticBezierTo(w * 0.10f, h * 0.10f, w * 0.24f, h * 0.10f)
+            moveTo(w * 0.26f, h * 0.12f)
+            lineTo(w * 0.74f, h * 0.12f)
+            quadraticBezierTo(w * 0.88f, h * 0.12f, w * 0.88f, h * 0.26f)
+            lineTo(w * 0.88f, h * 0.54f)
+            quadraticBezierTo(w * 0.88f, h * 0.68f, w * 0.74f, h * 0.68f)
+            lineTo(w * 0.40f, h * 0.68f)
+            quadraticBezierTo(w * 0.30f, h * 0.82f, w * 0.16f, h * 0.88f)
+            quadraticBezierTo(w * 0.19f, h * 0.76f, w * 0.19f, h * 0.66f)
+            quadraticBezierTo(w * 0.12f, h * 0.64f, w * 0.12f, h * 0.54f)
+            lineTo(w * 0.12f, h * 0.26f)
+            quadraticBezierTo(w * 0.12f, h * 0.12f, w * 0.26f, h * 0.12f)
             close()
         }
-        val lineColor = if (filled) bg else color
         if (filled) drawPath(bubble, color) else drawPath(bubble, color, style = fineStroke(w))
-        drawLine(lineColor, Offset(w * 0.28f, h * 0.32f), Offset(w * 0.72f, h * 0.32f), strokeWidth = w * 0.065f, cap = StrokeCap.Round)
-        drawLine(lineColor, Offset(w * 0.28f, h * 0.50f), Offset(w * 0.56f, h * 0.50f), strokeWidth = w * 0.065f, cap = StrokeCap.Round)
     }
 }
 
@@ -90,35 +91,21 @@ private fun FlowIcon(color: Color, filled: Boolean, bg: Color, modifier: Modifie
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        // Árbol de flujo: nodo superior unido a dos nodos inferiores,
-        // cada nodo un cuadrado redondeado (más profesional que círculos).
-        val node = w * 0.30f
-        val topLeft = Offset(w * 0.35f, h * 0.08f)
-        val leftLeft = Offset(w * 0.08f, h * 0.62f)
-        val rightLeft = Offset(w * 0.62f, h * 0.62f)
-        val corner = CornerRadius(w * 0.09f, w * 0.09f)
-        // Conectores en codo redondeado desde el nodo superior.
-        val elbow = Path().apply {
-            moveTo(w * 0.50f, h * 0.38f)
-            lineTo(w * 0.50f, h * 0.50f)
-            quadraticBezierTo(w * 0.50f, h * 0.56f, w * 0.42f, h * 0.56f)
-            lineTo(w * 0.28f, h * 0.56f)
-            quadraticBezierTo(w * 0.23f, h * 0.56f, w * 0.23f, h * 0.62f)
-        }
-        val elbow2 = Path().apply {
-            moveTo(w * 0.50f, h * 0.50f)
-            quadraticBezierTo(w * 0.50f, h * 0.56f, w * 0.58f, h * 0.56f)
-            lineTo(w * 0.72f, h * 0.56f)
-            quadraticBezierTo(w * 0.77f, h * 0.56f, w * 0.77f, h * 0.62f)
-        }
-        drawPath(elbow, color, style = fineStroke(w))
-        drawPath(elbow2, color, style = fineStroke(w))
-        for (tl in listOf(topLeft, leftLeft, rightLeft)) {
+        // Tres círculos pequeños unidos por dos líneas rectas: el
+        // árbol del flujo en su forma más simple.
+        val top = Offset(w * 0.50f, h * 0.22f)
+        val left = Offset(w * 0.24f, h * 0.78f)
+        val right = Offset(w * 0.76f, h * 0.78f)
+        drawLine(color, top, left, strokeWidth = w * 0.05f, cap = StrokeCap.Round)
+        drawLine(color, top, right, strokeWidth = w * 0.05f, cap = StrokeCap.Round)
+        for (center in listOf(top, left, right)) {
             if (filled) {
-                drawRoundRect(color, topLeft = tl, size = Size(node, node), cornerRadius = corner)
-                drawCircle(bg, w * 0.045f, Offset(tl.x + node / 2f, tl.y + node / 2f))
+                drawCircle(color, w * 0.11f, center)
             } else {
-                drawRoundRect(color, topLeft = tl, size = Size(node, node), cornerRadius = corner, style = fineStroke(w))
+                // Fondo de la píldora dentro del círculo para que
+                // la línea no se vea cruzándolo.
+                drawCircle(bg, w * 0.11f, center)
+                drawCircle(color, w * 0.11f, center, style = fineStroke(w))
             }
         }
     }
@@ -129,29 +116,23 @@ private fun FaqIcon(color: Color, filled: Boolean, bg: Color, modifier: Modifier
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        // Círculo de ayuda con interrogación, como los iconos
-        // profesionales de soporte.
-        val center = Offset(w * 0.50f, h * 0.50f)
-        val markColor = if (filled) bg else color
-        if (filled) {
-            drawCircle(color, w * 0.42f, center)
-        } else {
-            drawCircle(color, w * 0.42f, center, style = fineStroke(w))
-        }
+        // Solo el signo de interrogación, sin el círculo alrededor.
+        // Activo e inactivo se distinguen por el blanco pleno
+        // contra el blanco al 62 % y la píldora de detrás.
         drawArc(
-            color = markColor,
+            color = color,
             startAngle = -210f,
             sweepAngle = 230f,
             useCenter = false,
-            topLeft = Offset(w * 0.36f, h * 0.24f),
-            size = Size(w * 0.28f, h * 0.28f),
-            style = Stroke(width = w * 0.075f, cap = StrokeCap.Round)
+            topLeft = Offset(w * 0.32f, h * 0.12f),
+            size = Size(w * 0.36f, h * 0.36f),
+            style = Stroke(width = w * 0.055f, cap = StrokeCap.Round)
         )
         drawLine(
-            markColor, Offset(w * 0.50f, h * 0.50f), Offset(w * 0.50f, h * 0.58f),
-            strokeWidth = w * 0.075f, cap = StrokeCap.Round
+            color, Offset(w * 0.50f, h * 0.48f), Offset(w * 0.50f, h * 0.60f),
+            strokeWidth = w * 0.055f, cap = StrokeCap.Round
         )
-        drawCircle(markColor, w * 0.05f, Offset(w * 0.50f, h * 0.72f))
+        drawCircle(color, w * 0.055f, Offset(w * 0.50f, h * 0.80f))
     }
 }
 
@@ -160,23 +141,20 @@ private fun AgendaIcon(color: Color, filled: Boolean, bg: Color, modifier: Modif
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val frame = Offset(w * 0.12f, h * 0.18f)
-        val frameSize = Size(w * 0.76f, h * 0.72f)
-        val detailColor = if (filled) bg else color
+        // Rectángulo redondeado, línea superior y dos anillas, sin
+        // puntos de días.
+        val frame = Offset(w * 0.16f, h * 0.20f)
+        val frameSize = Size(w * 0.68f, h * 0.64f)
+        val corner = CornerRadius(w * 0.10f, w * 0.10f)
         if (filled) {
-            drawRoundRect(color, topLeft = frame, size = frameSize, cornerRadius = CornerRadius(w * 0.12f, w * 0.12f))
+            drawRoundRect(color, topLeft = frame, size = frameSize, cornerRadius = corner)
+            drawLine(bg, Offset(w * 0.16f, h * 0.42f), Offset(w * 0.84f, h * 0.42f), strokeWidth = w * 0.05f, cap = StrokeCap.Round)
         } else {
-            drawRoundRect(color, topLeft = frame, size = frameSize, cornerRadius = CornerRadius(w * 0.12f, w * 0.12f), style = fineStroke(w))
+            drawRoundRect(color, topLeft = frame, size = frameSize, cornerRadius = corner, style = fineStroke(w))
+            drawLine(color, Offset(w * 0.16f, h * 0.42f), Offset(w * 0.84f, h * 0.42f), strokeWidth = w * 0.05f, cap = StrokeCap.Round)
         }
-        drawLine(detailColor, Offset(w * 0.12f, h * 0.40f), Offset(w * 0.88f, h * 0.40f), strokeWidth = w * 0.065f, cap = StrokeCap.Round)
-        drawLine(detailColor, Offset(w * 0.32f, h * 0.08f), Offset(w * 0.32f, h * 0.28f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
-        drawLine(detailColor, Offset(w * 0.68f, h * 0.08f), Offset(w * 0.68f, h * 0.28f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
-        for (cx in listOf(0.32f, 0.50f, 0.68f)) {
-            drawCircle(detailColor, w * 0.045f, Offset(w * cx, h * 0.60f))
-        }
-        for (cx in listOf(0.32f, 0.50f)) {
-            drawCircle(detailColor, w * 0.045f, Offset(w * cx, h * 0.76f))
-        }
+        drawLine(color, Offset(w * 0.36f, h * 0.10f), Offset(w * 0.36f, h * 0.30f), strokeWidth = w * 0.055f, cap = StrokeCap.Round)
+        drawLine(color, Offset(w * 0.64f, h * 0.10f), Offset(w * 0.64f, h * 0.30f), strokeWidth = w * 0.055f, cap = StrokeCap.Round)
     }
 }
 
@@ -187,27 +165,38 @@ private fun GearIcon(color: Color, filled: Boolean, bg: Color, modifier: Modifie
         val h = size.height
         val cx = w / 2f
         val cy = h / 2f
-        // 8 dientes cortos y simétricos alrededor del anillo.
-        for (i in 0 until 8) {
-            val angle = (i * 45f + 22.5f) * (Math.PI / 180.0)
-            val r1 = w * 0.34f
-            val r2 = w * 0.44f
-            val dx = cos(angle).toFloat()
-            val dy = sin(angle).toFloat()
-            drawLine(
-                color,
-                Offset(cx + dx * r1, cy + dy * r1),
-                Offset(cx + dx * r2, cy + dy * r2),
-                strokeWidth = w * 0.085f,
-                cap = StrokeCap.Round
+        // Engranaje/tuerca minimalista: UNA silueta de 6 dientes
+        // cortos integrados en el contorno (radio exterior 0,41 y
+        // valle 0,33: el diente sobresale solo 0,08 del ancho,
+        // ~2,2 dp), con el hueco del centro. Sin líneas que salgan
+        // del círculo: no es un sol.
+        val teeth = 6
+        val outerR = w * 0.41f
+        val valleyR = w * 0.33f
+        val gear = Path()
+        for (i in 0 until teeth) {
+            val centerAngle = -90.0 + i * (360.0 / teeth)
+            // Valle, diente (borde ancho, no punta) y valle.
+            val points = listOf(
+                centerAngle - 26.0 to valleyR,
+                centerAngle - 14.0 to outerR,
+                centerAngle + 14.0 to outerR,
+                centerAngle + 26.0 to valleyR
             )
+            for ((index, point) in points.withIndex()) {
+                val angle = point.first * (Math.PI / 180.0)
+                val x = cx + cos(angle).toFloat() * point.second
+                val y = cy + sin(angle).toFloat() * point.second
+                if (i == 0 && index == 0) gear.moveTo(x, y) else gear.lineTo(x, y)
+            }
         }
+        gear.close()
         if (filled) {
-            drawCircle(color, w * 0.27f, Offset(cx, cy))
-            drawCircle(bg, w * 0.12f, Offset(cx, cy))
+            drawPath(gear, color)
+            drawCircle(bg, w * 0.13f, Offset(cx, cy))
         } else {
-            drawCircle(color, w * 0.27f, Offset(cx, cy), style = fineStroke(w))
-            drawCircle(color, w * 0.10f, Offset(cx, cy), style = fineStroke(w))
+            drawPath(gear, color, style = fineStroke(w))
+            drawCircle(color, w * 0.13f, Offset(cx, cy), style = fineStroke(w))
         }
     }
 }

@@ -49,7 +49,7 @@ class V221Test {
         // v2.3.0: el "Pausar" que aparece ahora es el de pausar la
         // reproducción del audio grabado (barra inferior), no un botón
         // de pausa del bot. Se comprueba solo la cabecera.
-        val header = chat.substringBefore("bottomBar = {")
+        val header = chat.substringBefore("// Caja de texto FLOTANTE") // v2.4.7: ya no hay bottomBar
         assertFalse(header.contains("Pausar"))
         assertFalse(header.contains("Reanudar"))
         assertFalse(header.contains("⏸"))

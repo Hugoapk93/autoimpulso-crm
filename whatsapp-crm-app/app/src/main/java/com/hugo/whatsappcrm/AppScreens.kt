@@ -445,8 +445,11 @@ fun ChatListScreen(
 
     Scaffold(
         topBar = {
-            // Cabecera compacta propia (v2.4.3, defecto 3): 48 dp
-            // de alto en vez de los 64 dp del TopAppBar. Mismo
+            // Cabecera compacta propia (v2.4.3, defecto 3): 40 dp
+            // de alto en la v2.4.7 (48 dp en la v2.4.3, 64 dp el
+            // TopAppBar): al bajar la cabecera, el buscador SUBE
+            // 8 dp hacia ella, como pidió Hugo con su captura, y
+            // el primer chat se ve completo debajo. Mismo
             // color (HeaderGreen) y mismo título "WhatsApp CRM" en
             // blanco, sin cortar el texto (una sola línea). Solo la
             // lista de chats: SectionTopBar y la cabecera del chat
@@ -472,8 +475,10 @@ fun ChatListScreen(
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             // Buscador nativo (v2.1.0): filtra por nombre, teléfono o
             // último mensaje, en vivo al escribir, como en WhatsApp real.
-            // Compacto (v2.4.3, defecto 3): cabecera + buscador 96 dp
-            // en total, antes ~136 dp.
+            // Compacto (v2.4.3, defecto 3): cabecera + buscador
+            // 88 dp en total en la v2.4.7 (96 dp antes, ~136 dp en
+            // la v2.4.2). El buscador subió 8 dp; su alto (48 dp) y
+            // su color no cambian.
             //
             // v2.4.4 (video de Hugo, 2026-12-06): el texto NO SE VEÍA
             // (ni el placeholder "Buscar chats" ni lo escrito; solo
@@ -1031,26 +1036,104 @@ fun ChatScreen(
                 colors = TopAppBarDefaults.smallTopAppBarColors(containerColor = CrmColors.HeaderGreen)
             )
         },
-        bottomBar = {
-            // Barra inferior (v2.3.0): encima de la píldora van los
-            // botones del filtro (si el paso actual es filtro); la
-            // fila es [clip] [texto] [micrófono/enviar]. Con texto el
-            // botón es Enviar (como en WhatsApp y como en el panel,
-            // donde el micrófono se convierte en enviar); sin texto
-            // es el micrófono. Grabando o previsualizando, la barra
-            // entera se sustituye por la de grabación (como el panel,
-            // que esconde la píldora y el botón principal).
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .background(CrmColors.ChatBackground)
+        ) {
+            // Fondo con el patrón tenue de garabatos de WhatsApp
+            // (v2.4.0, vectores, sin imagen externa).
+            WaDoodleBackground(Modifier.fillMaxSize())
+            if (messages.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(text = "Sin historial reciente", color = CrmColors.TextSecondary, fontSize = 15.sp)
+                }
+            } else {
+                // reverseLayout: la lista nace al final (último mensaje)
+                // sin repasar de arriba a abajo, como se arregló en el panel.
+                val displayItems = remember(messages) { buildDisplayItems(messages) }
+                // Despeje para la caja flotante (v2.4.7): la caja es
+                // un overlay y el Scaffold ya no reserva hueco, así
+                // que la lista reserva el espacio ella misma con un
+                // espaciador como primer ítem (en reverseLayout el
+                // primer ítem queda ABAJO, debajo del último
+                // mensaje): 88 dp, para que el último mensaje se
+                // lea completo 16 dp por encima de la caja. Con el
+                // selector de emojis o los botones del filtro
+                // abiertos, el despeje crece lo que ocupan.
+                val floatingInputClearanceDp = CHAT_FLOATING_INPUT_CLEARANCE_DP +
+                    (if (showEmojiPicker) EmojiData.PANEL_HEIGHT_DP.toFloat() + 8f else 0f) +
+                    (if (filterOpts.isNotEmpty()) 48f else 0f)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                    reverseLayout = true,
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                ) {
+                    item(key = "floating-input-clearance") {
+                        Spacer(modifier = Modifier.height(floatingInputClearanceDp.dp))
+                    }
+                    items(displayItems.reversed(), key = { it.key }) { item ->
+                        when (item) {
+                            is DisplayItem.Day -> {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = item.label,
+                                        fontSize = 13.sp,
+                                        color = CrmColors.TextPrimary,
+                                        modifier = Modifier
+                                            .background(CrmColors.DayChipBackground, RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            is DisplayItem.Msg -> MessageBubble(
+                                msg = item.msg,
+                                serverUrl = serverUrl,
+                                deviceToken = deviceToken,
+                                onViewImage = { viewerMsg = it }
+                            )
+                        }
+                    }
+                }
+            }
+            // Caja de texto FLOTANTE (v2.4.7, captura de Hugo): la
+            // píldora de escribir y el botón redondo de
+            // micrófono/enviar flotan por encima de los mensajes,
+            // como la píldora de la pantalla principal: overlay
+            // alineado abajo, márgenes de 16 dp a los lados y
+            // abajo y sombra de 8 dp, separados del borde
+            // inferior. Ya NO es el bottomBar del Scaffold (que
+            // reservaba un hueco y pegaba la caja al borde, con
+            // fondo de barra de lado a lado): el Scaffold del chat
+            // ya no reserva nada abajo y los mensajes reservan el
+            // despeje al final de la lista (ver el espaciador
+            // "floating-input-clearance") para que el último se
+            // lea completo por encima de la caja. Dentro del chat
+            // sigue sin aparecer la píldora de navegación.
+            // Encima de la píldora van los botones del filtro (si
+            // el paso actual es filtro); la fila es [texto]
+            // [micrófono/enviar]. Con texto el botón es Enviar
+            // (como en WhatsApp y como en el panel, donde el
+            // micrófono se convierte en enviar); sin texto es el
+            // micrófono. Grabando o previsualizando, la caja
+            // entera se sustituye por la de grabación flotante
+            // (como el panel, que esconde la píldora y el botón).
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(CrmColors.InputBarBackground)
+                    .align(Alignment.BottomCenter)
             ) {
                 if (filterOpts.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         filterOpts.forEach { opt ->
@@ -1069,7 +1152,15 @@ fun ChatScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(
+                                start = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp,
+                                end = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp,
+                                top = 8.dp,
+                                bottom = CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP.dp
+                            )
+                            .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
+                            .background(CrmColors.InputBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -1107,7 +1198,15 @@ fun ChatScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(
+                                start = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp,
+                                end = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp,
+                                top = 8.dp,
+                                bottom = CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP.dp
+                            )
+                            .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
+                            .background(CrmColors.InputBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
@@ -1174,13 +1273,23 @@ fun ChatScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                            .padding(
+                                start = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp,
+                                end = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp,
+                                top = 8.dp,
+                                // Con el selector de emojis abierto la
+                                // caja flota sobre el panel, con 8 dp
+                                // de aire; sin él, 16 dp del borde
+                                // inferior, como la píldora principal.
+                                bottom = if (showEmojiPicker) 8.dp else CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP.dp
+                            ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .background(CrmColors.InputBackground, RoundedCornerShape(24.dp))
+                                .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
+                                .background(CrmColors.InputBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
                                 .padding(horizontal = 4.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1243,7 +1352,7 @@ fun ChatScreen(
                             shape = CircleShape,
                             contentPadding = PaddingValues(0.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen),
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp).shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)
                         ) {
                             if (draft.text.isBlank()) {
                                 WaMicIcon(Color.White)
@@ -1267,57 +1376,6 @@ fun ChatScreen(
                             )
                             draft = TextFieldValue(ins.text, TextRange(ins.cursor))
                         })
-                    }
-                }
-            }
-        }
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .background(CrmColors.ChatBackground)
-        ) {
-            // Fondo con el patrón tenue de garabatos de WhatsApp
-            // (v2.4.0, vectores, sin imagen externa).
-            WaDoodleBackground(Modifier.fillMaxSize())
-            if (messages.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(text = "Sin historial reciente", color = CrmColors.TextSecondary, fontSize = 15.sp)
-                }
-            } else {
-                // reverseLayout: la lista nace al final (último mensaje)
-                // sin repasar de arriba a abajo, como se arregló en el panel.
-                val displayItems = remember(messages) { buildDisplayItems(messages) }
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                    reverseLayout = true,
-                    contentPadding = PaddingValues(vertical = 8.dp)
-                ) {
-                    items(displayItems.reversed(), key = { it.key }) { item ->
-                        when (item) {
-                            is DisplayItem.Day -> {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = item.label,
-                                        fontSize = 13.sp,
-                                        color = CrmColors.TextPrimary,
-                                        modifier = Modifier
-                                            .background(CrmColors.DayChipBackground, RoundedCornerShape(8.dp))
-                                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                            is DisplayItem.Msg -> MessageBubble(
-                                msg = item.msg,
-                                serverUrl = serverUrl,
-                                deviceToken = deviceToken,
-                                onViewImage = { viewerMsg = it }
-                            )
-                        }
                     }
                 }
             }
