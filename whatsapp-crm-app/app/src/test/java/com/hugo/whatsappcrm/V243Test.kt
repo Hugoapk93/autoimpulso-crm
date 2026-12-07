@@ -123,55 +123,57 @@ class V243Test {
 
     // ------------------------------------------- 2. orden de los permisos
     @Test
-    fun `el orden de peticion es notificaciones primero y camara despues en Android 13`() {
+    fun `el orden de peticion es camara notificaciones y microfono en Android 13`() {
+        // v2.4.5: cámara -> escáner QR -> notificaciones -> micrófono.
         assertEquals(
-            listOf("android.permission.POST_NOTIFICATIONS", "android.permission.CAMERA"),
+            listOf("android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS", "android.permission.RECORD_AUDIO"),
             AppPermissions.permissionRequestOrder(33)
         )
-        assertEquals(listOf("android.permission.CAMERA"), AppPermissions.permissionRequestOrder(30))
-        assertEquals(listOf("android.permission.CAMERA"), AppPermissions.permissionRequestOrder(24))
+        assertEquals(listOf("android.permission.CAMERA", "android.permission.RECORD_AUDIO"), AppPermissions.permissionRequestOrder(30))
+        assertEquals(listOf("android.permission.CAMERA", "android.permission.RECORD_AUDIO"), AppPermissions.permissionRequestOrder(24))
     }
 
     @Test
-    fun `la puerta pide los permisos de uno en uno y explica notificaciones primero`() {
+    fun `sin puerta la secuencia pide de uno en uno en el orden nuevo`() {
         val src = mainSrc("AppScreens.kt")
-        val gate = screenBlock(src, "fun PermissionsGateScreen", "// ------------------------------------------------------------ lista de chats")
-        assertTrue("pide de uno en uno", gate.contains("RequestPermission()"))
-        assertFalse("nada de pedir los dos juntos", gate.contains("RequestMultiplePermissions"))
-        assertTrue("el orden lo manda permissionRequestOrder", gate.contains("AppPermissions.permissionRequestOrder()"))
-        assertTrue(
-            "la explicación lee notificaciones antes que cámara",
-            gate.indexOf("NOTIFICATIONS_LINE") < gate.indexOf("CAMERA_LINE")
-        )
+        assertFalse("la puerta se eliminó", src.contains("fun PermissionsGateScreen"))
+        val host = screenBlock(src, "fun StartupPermissionSequenceHost", "// ------------------------------------------------------------ lista de chats")
+        assertTrue("pide de uno en uno", host.contains("RequestPermission()"))
+        assertFalse("nada de pedirlos juntos", host.contains("RequestMultiplePermissions"))
+        assertTrue("el orden lo manda permissionRequestOrder", host.contains("AppPermissions.permissionRequestOrder()"))
         val perms = mainSrc("AppPermissions.kt")
-        val body = perms.substringAfter("EXPLANATION_BODY =").substringBefore("const val CAMERA_LINE")
+        val order = perms.substringAfter("fun permissionRequestOrder")
         assertTrue(
-            "el cuerpo explica notificaciones antes que cámara",
-            body.indexOf("notificaciones") < body.indexOf("cámara")
+            "cámara antes que notificaciones y micrófono al final",
+            order.indexOf("CAMERA") < order.indexOf("POST_NOTIFICATIONS") &&
+                order.indexOf("POST_NOTIFICATIONS") < order.indexOf("RECORD_AUDIO")
         )
     }
 
     @Test
-    fun `el escaner no arranca la camara solo al componer, solo con el boton o el marco`() {
+    fun `el escaner abre la camara en la secuencia y tambien con boton o marco`() {
+        // v2.4.5: paso 1 = diálogo de cámara y abrir el escáner QR.
         val src = mainSrc("AppScreens.kt")
-        val scanner = screenBlock(src, "fun ScannerScreen", "// ------------------------------------------------------- puerta de permisos")
-        assertFalse("sin auto-arranque al componer", scanner.contains("LaunchedEffect(hasCameraPermission)"))
-        assertTrue("botón claro para abrir la cámara", scanner.contains("Abrir cámara para escanear"))
-        assertTrue("la apertura es un estado del usuario", scanner.contains("var cameraOpened by remember"))
+        val scanner = screenBlock(src, "fun ScannerScreen", "// ------------------------------------------- secuencia de permisos v2.4.5")
+        assertTrue("apertura automática de la secuencia", scanner.contains("autoOpenCamera"))
+        assertTrue("re-chequeo al volver de Ajustes", scanner.contains("permissionRefreshTick"))
+        assertTrue("botón claro para reintentar", scanner.contains("Abrir cámara para escanear"))
+        assertTrue("la apertura es un estado", scanner.contains("var cameraOpened by remember"))
         assertTrue("el botón solo sale si aún no se abrió", scanner.contains("if (!cameraOpened)"))
         assertTrue("el marco también abre la cámara", scanner.contains(".clickable { if (!cameraOpened) openCamera() }"))
         val start = scanner.substringAfter("LaunchedEffect(cameraOpened")
-        assertTrue("solo arranca cuando el usuario la abrió", start.contains("controller.start()"))
-        assertFalse("sin pedir el permiso solo al componer", scanner.contains("LaunchedEffect(Unit)"))
+        assertTrue("arranca cuando la cámara se abrió", start.contains("controller.start()"))
     }
 
     @Test
-    fun `onResume solo reanuda el escaner si el usuario ya abrio la camara en esta sesion`() {
+    fun `onResume re-revisa permisos y solo reanuda el escaner ya abierto`() {
         val activity = mainSrc("MainActivity.kt")
-        assertTrue(activity.contains("private var scannerOpenedByUser = false"))
+        assertTrue(activity.contains("private var scannerOpenedByUser by mutableStateOf(false)"))
         val resume = screenBlock(activity, "override fun onResume()", "override fun onPause()")
+        assertTrue("onResume sube el tick de re-chequeo", resume.contains("permissionRefreshTick++"))
         assertTrue("onResume mira la bandera", resume.contains("scannerOpenedByUser"))
-        assertTrue("solo reanuda si ya se abrió", resume.contains("if (scannerOpenedByUser) scannerController.start()"))
+        assertTrue("re-chequea el permiso real de cámara", resume.contains("Manifest.permission.CAMERA"))
+        assertTrue("reanuda si ya se abrió y hay permiso", resume.contains("scannerController.start()"))
         assertTrue(
             "el escáner avisa cuando el usuario abre la cámara",
             activity.contains("onCameraOpened = { scannerOpenedByUser = true }")
@@ -186,7 +188,7 @@ class V243Test {
     @Test
     fun `la cabecera mide 48 dp y el buscador 48 dp, 96 dp en total antes 136 dp`() {
         assertEquals(48f, CHAT_LIST_HEADER_HEIGHT_DP, 0.01f)
-        // v2.4.4: el buscador mide 48 dp, la altura de la píldora
+        // v2.4.5: el buscador mide 48 dp, la altura de la píldora
         // "Buscar..." de WhatsApp real medida en la captura de Hugo
         // (121 px en 360 dp = ~46 dp); antes 40 dp, aplastada.
         assertEquals(48f, CHAT_LIST_SEARCH_HEIGHT_DP, 0.01f)
@@ -224,12 +226,12 @@ class V243Test {
 
     // ------------------------------------------------------------- version
     @Test
-    fun `la version es 2_4_4 versionCode 15 y el artefacto es whatsapp-crm-2_4_4`() {
+    fun `la version es 2_4_5 versionCode 16 y el artefacto es whatsapp-crm-2_4_5`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 15"))
-        assertTrue(gradle.contains("versionName '2.4.4'"))
+        assertTrue(gradle.contains("versionCode 16"))
+        assertTrue(gradle.contains("versionName '2.4.5'"))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.4"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.4)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.4.5"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.5)"))
     }
 }

@@ -313,63 +313,61 @@ class V220Test {
 
     // ------------------------------------------------------ 4. permisos
     @Test
-    fun `en Android 13 se piden camara y notificaciones, antes solo camara`() {
+    fun `en Android 13 se piden camara notificaciones y microfono, antes camara y microfono`() {
+        // v2.4.5: orden cámara -> notificaciones -> micrófono.
         assertEquals(
-            listOf("android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS"),
+            listOf("android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS", "android.permission.RECORD_AUDIO"),
             AppPermissions.requiredPermissions(33)
         )
-        assertEquals(listOf("android.permission.CAMERA"), AppPermissions.requiredPermissions(30))
-        assertEquals(listOf("android.permission.CAMERA"), AppPermissions.requiredPermissions(24))
+        assertEquals(listOf("android.permission.CAMERA", "android.permission.RECORD_AUDIO"), AppPermissions.requiredPermissions(30))
+        assertEquals(listOf("android.permission.CAMERA", "android.permission.RECORD_AUDIO"), AppPermissions.requiredPermissions(24))
     }
 
     @Test
-    fun `el orden de peticion es notificaciones primero y camara despues en Android 13, solo camara antes`() {
-        // v2.4.3: se piden DE UNO EN UNO, primero NOTIFICACIONES y
-        // después CÁMARA (antes se pedían las dos juntas y al
-        // permitir la cámara el escáner arrancaba solo). En SDK
-        // menor no existe el permiso de notificaciones.
+    fun `el orden de peticion es camara notificaciones y microfono en Android 13`() {
+        // v2.4.5 (pedido de Hugo): primero CÁMARA y abre el escáner
+        // QR, después NOTIFICACIONES en automático y luego
+        // MICRÓFONO. En SDK menor no hay permiso de notificaciones.
         assertEquals(
-            listOf("android.permission.POST_NOTIFICATIONS", "android.permission.CAMERA"),
+            listOf("android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS", "android.permission.RECORD_AUDIO"),
             AppPermissions.permissionRequestOrder(33)
         )
         assertEquals(
-            listOf("android.permission.CAMERA"),
+            listOf("android.permission.CAMERA", "android.permission.RECORD_AUDIO"),
             AppPermissions.permissionRequestOrder(30)
         )
         assertEquals(
-            listOf("android.permission.CAMERA"),
+            listOf("android.permission.CAMERA", "android.permission.RECORD_AUDIO"),
             AppPermissions.permissionRequestOrder(24)
         )
-        // requiredPermissions() sigue siendo el CONJUNTO (lo usa
-        // anyMissing); el orden de petición lo manda la función nueva.
         assertEquals(
-            setOf("android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS"),
+            setOf("android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS", "android.permission.RECORD_AUDIO"),
             AppPermissions.requiredPermissions(33).toSet()
         )
     }
 
     @Test
     fun `anyMissing detecta el permiso que falta`() {
-        assertFalse(AppPermissions.anyMissing(setOf("android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS"), 33))
-        assertTrue(AppPermissions.anyMissing(setOf("android.permission.CAMERA"), 33))
-        assertFalse(AppPermissions.anyMissing(setOf("android.permission.CAMERA"), 30))
+        assertFalse(AppPermissions.anyMissing(setOf("android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS", "android.permission.RECORD_AUDIO"), 33))
+        assertTrue(AppPermissions.anyMissing(setOf("android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS"), 33))
+        assertFalse(AppPermissions.anyMissing(setOf("android.permission.CAMERA", "android.permission.RECORD_AUDIO"), 30))
     }
 
     @Test
-    fun `la puerta de permisos va antes del escaner y no bloquea si se niega`() {
+    fun `ya no hay puerta de permisos y la secuencia no bloquea si se niega`() {
+        // v2.4.5: Hugo eliminó la pantalla principal de permisos.
         val activity = mainSrc("MainActivity.kt")
-        assertTrue(activity.contains("AppScreen.PermissionsGate"))
-        assertTrue(activity.contains("store.permissionsAsked"))
-        assertTrue(activity.contains("PermissionsGateScreen"))
-        val gate = mainSrc("AppScreens.kt").substringAfter("fun PermissionsGateScreen").substringBefore("// ------------------------------------------------------------ lista de chats")
-        assertTrue(gate.contains("Continuar sin permisos"))
-        // v2.4.3: se piden DE UNO EN UNO (RequestPermission, no
-        // RequestMultiplePermissions), primero notificaciones y
-        // después cámara, según permissionRequestOrder().
-        assertTrue(gate.contains("RequestPermission()"))
-        assertFalse("ya no se piden los dos juntos", gate.contains("RequestMultiplePermissions"))
-        assertTrue(gate.contains("AppPermissions.permissionRequestOrder()"))
-        assertTrue(gate.contains("Permitir"))
+        assertFalse(activity.contains("AppScreen.PermissionsGate"))
+        assertFalse(activity.contains("PermissionsGateScreen"))
+        assertTrue(activity.contains("StartupPermissionSequenceHost"))
+        assertTrue(activity.contains("store.startupPermissionSequenceDone"))
+        val host = mainSrc("AppScreens.kt").substringAfter("fun StartupPermissionSequenceHost").substringBefore("// ------------------------------------------------------------ lista de chats")
+        assertFalse(host.contains("Continuar sin permisos"))
+        // De uno en uno (RequestPermission, no RequestMultiplePermissions).
+        assertTrue(host.contains("RequestPermission()"))
+        assertFalse("no se piden juntos", host.contains("RequestMultiplePermissions"))
+        assertTrue(host.contains("AppPermissions.permissionRequestOrder()"))
+        assertFalse("sin pantalla previa ni botón Permitir", host.contains("\"Permitir\""))
     }
 
     @Test

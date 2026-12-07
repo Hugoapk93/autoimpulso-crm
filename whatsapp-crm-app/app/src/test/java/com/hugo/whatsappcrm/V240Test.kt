@@ -197,12 +197,13 @@ class V240Test {
     }
 
     @Test
-    fun `buscador permisos visor y editor usan iconos vectoriales`() {
+    fun `buscador visor y editor usan iconos vectoriales`() {
+        // v2.4.5: la puerta de permisos (con sus iconos de cámara y
+        // campana) se eliminó; el resto sigue vectorial, sin emojis.
         val src = mainSrc("AppScreens.kt")
         assertTrue("lupa del buscador", src.contains("WaSearchIcon(CrmColors.TextSecondary"))
         assertTrue("cierre del buscador", src.contains("WaCloseIcon(CrmColors.TextSecondary"))
-        assertTrue("cámara de permisos", src.contains("WaCameraIcon(CrmColors.TextPrimary"))
-        assertTrue("campana de permisos", src.contains("WaBellIcon(CrmColors.TextPrimary"))
+        assertFalse("sin puerta de permisos", src.contains("PermissionsGateScreen"))
         assertTrue("cierre del visor", src.contains("WaCloseIcon("))
         assertTrue("cierre del editor de opciones", src.contains("WaCloseIcon(") && src.contains("color = CrmColors.ErrorRed"))
         assertTrue("atrás del chat", src.contains("WaBackIcon("))
@@ -296,13 +297,13 @@ class V240Test {
     }
 
     @Test
-    fun `version 2_4_4 versionCode 15 y artefacto de Actions`() {
+    fun `version 2_4_5 versionCode 16 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 15"))
-        assertTrue(gradle.contains("versionName '2.4.4'"))
+        assertTrue(gradle.contains("versionCode 16"))
+        assertTrue(gradle.contains("versionName '2.4.5'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("whatsapp-crm-2.4.4"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.4)"))
+        assertTrue(workflow.contains("whatsapp-crm-2.4.5"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.5)"))
     }
 
     @Test

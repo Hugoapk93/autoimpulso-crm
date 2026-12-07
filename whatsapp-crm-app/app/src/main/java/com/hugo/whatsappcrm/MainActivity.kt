@@ -1,10 +1,13 @@
 package com.hugo.whatsappcrm
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.getValue
@@ -13,14 +16,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import kotlin.concurrent.thread
 
 /**
  * Actividad única de la app NATIVA v2.2.0.
  *
- *  - Primer arranque: puerta de permisos (cámara + notificaciones en
- *    Android 13+), con explicación en español, antes del escáner o de
- *    la lista. Si se niegan, la app sigue.
+ *  - Arranque (v2.4.5): SIN pantalla previa de permisos. La
+ *    secuencia nueva fuerza los diálogos del sistema en orden:
+ *    cámara -> abre la cámara del escáner QR (sin vínculo) ->
+ *    notificaciones en automático -> micrófono. Si se niega uno,
+ *    la app sigue en lo que pueda.
  *  - Sin vínculo guardado: escáner QR a pantalla completa (Camera1+ZXing).
  *  - Con vínculo: lista de chats nativa (Compose) y chat nativo con
  *    burbujas, palomitas, envío por POST /send-message y pausa del bot
@@ -59,7 +65,7 @@ class MainActivity : ComponentActivity() {
 
     private val scannerController = QrScannerController { text -> onQrRead(text) }
 
-    private var screen by mutableStateOf<AppScreen>(AppScreen.PermissionsGate)
+    private var screen by mutableStateOf<AppScreen>(AppScreen.Scanner(null))
     private var uiTick by mutableStateOf(0)
     private var linking by mutableStateOf(false)
     private var botToggling by mutableStateOf(false)
@@ -74,11 +80,23 @@ class MainActivity : ComponentActivity() {
     /** Deep link del chat que pidió una notificación FCM (teléfono). */
     private var fcmPhone: String? = null
 
-    /** La cámara del escáner solo se abre si el usuario la abrió
-     * (botón o marco) en esta sesión (v2.4.3, defecto 2): onResume
-     * solo la reanuda si esta bandera está puesta, nunca sola al
-     * arrancar. Se apaga cada vez que se entra al escáner. */
-    private var scannerOpenedByUser = false
+    /** La cámara del escáner está abierta en esta sesión (paso 1 de
+     * la secuencia v2.4.5, botón o marco): onResume la reanuda y el
+     * escáner la abre en automático si el permiso está concedido.
+     * Se apaga al volver al escáner por fallo de red/desvinculación
+     * fuera de la secuencia. Es estado Compose para que el escáner
+     * reaccione al ponerse en la secuencia. */
+    private var scannerOpenedByUser by mutableStateOf(false)
+
+    /** Secuencia de permisos v2.4.5 ya corrida (clave nueva en
+     * SecureStore: tras actualizar desde la puerta eliminada corre
+     * una vez). Mientras sea false, el anfitrión secuencial vive
+     * como overlay sobre la pantalla actual, sin pantalla previa. */
+    private var startupPermissionSequenceDone by mutableStateOf(true)
+
+    /** Sube en cada onResume: fuerza el re-chequeo de permisos al
+     * volver de Ajustes (escáner y secuencia). */
+    private var permissionRefreshTick by mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,28 +108,48 @@ class MainActivity : ComponentActivity() {
         lastConnError = store.loadLastConnectionError()
         flowViewMode = store.flowViewMode
 
-        // Puerta de permisos solo en el primer arranque: después se
-        // entra directo (el escáner y la vinculación vuelven a pedir
-        // cada permiso cuando toque usarlo).
-        screen = if (store.permissionsAsked) {
-            AppScreen.Scanner(null)
-        } else {
-            AppScreen.PermissionsGate
-        }
-        if (store.permissionsAsked) enterApp()
+        // v2.4.5: sin pantalla previa de permisos. Se entra directo
+        // (lista si hay vínculo, escáner si no) y, si la secuencia
+        // nueva aún no corrió, el anfitrión secuencial fuerza los
+        // diálogos del sistema en orden sobre esa pantalla:
+        // cámara -> escáner QR -> notificaciones -> micrófono.
+        startupPermissionSequenceDone = store.startupPermissionSequenceDone
+        enterApp()
 
         setContent {
             // Tema claro/oscuro según el teléfono (v2.1.0).
             CrmTheme {
-                key(uiTick) {
-                    CrmApp()
+                Box(modifier = Modifier.fillMaxSize()) {
+                    key(uiTick) {
+                        CrmApp()
+                    }
+                    // Overlay SIN pantalla propia y FUERA de key(uiTick)
+                    // para que un refresco de datos no reinicie la
+                    // secuencia ni pierda la respuesta de un diálogo.
+                    if (!startupPermissionSequenceDone) {
+                        StartupPermissionSequenceHost(
+                            openScannerAfterCamera = !store.isLinked,
+                            permissionRefreshTick = permissionRefreshTick,
+                            onOpenScanner = {
+                                if (!store.isLinked) {
+                                    scannerOpenedByUser = true
+                                    screen = AppScreen.Scanner(null)
+                                }
+                            },
+                            onDone = {
+                                store.setStartupPermissionSequenceDone()
+                                store.setPermissionsAsked()
+                                startupPermissionSequenceDone = true
+                            }
+                        )
+                    }
                 }
             }
         }
     }
 
-    /** Entrada normal a la app (tras la puerta de permisos, o directa
-     * si ya se pidió antes): escáner si no hay vínculo, lista si lo hay. */
+    /** Entrada normal a la app, directa y sin pantalla de permisos:
+     * escáner si no hay vínculo, lista si lo hay. */
     private fun enterApp() {
         if (store.isLinked) {
             screen = AppScreen.Main(Section.CHATS)
@@ -136,7 +174,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (screen is AppScreen.PermissionsGate) return
+        // v2.4.5: re-revisar permisos al volver (p. ej. de Ajustes,
+        // donde Hugo activó Cámara/Micrófono/Notificaciones a mano):
+        // el escáner y la secuencia leen el estado REAL, nunca el
+        // viejo de "bloqueado/sin pedir" de la puerta eliminada.
+        permissionRefreshTick++
         if (store.isLinked) {
             // Refresco REST al volver a primer plano (red de seguridad del
             // socket) + comprobación del vínculo.
@@ -144,10 +186,15 @@ class MainActivity : ComponentActivity() {
             val open = chatStore.openPhone
             if (open != null) socketClient?.emitJoinChat(open)
         } else if (screen is AppScreen.Scanner) {
-            // v2.4.3 (defecto 2): la cámara solo se reanuda si el
-            // usuario ya la abrió en esta sesión; nunca sola al
-            // arrancar o al volver a primer plano.
-            if (scannerOpenedByUser) scannerController.start()
+            // La cámara se reanuda si ya se abrió en esta sesión
+            // (secuencia de arranque, botón o marco) Y el permiso
+            // está concedido AHORA (re-chequeo tras Ajustes).
+            if (scannerOpenedByUser &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                scannerController.start()
+            }
         }
     }
 
@@ -167,19 +214,16 @@ class MainActivity : ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun CrmApp() {
         when (val s = screen) {
-            is AppScreen.PermissionsGate -> PermissionsGateScreen { _ ->
-                store.setPermissionsAsked()
-                enterApp()
-            }
             is AppScreen.Scanner -> ScannerScreen(
                 controller = scannerController,
                 message = s.message,
                 linking = linking,
                 onQrRead = { text -> onQrRead(text) },
-                // v2.4.3 (defecto 2): avisa cuando el usuario abre
-                // la cámara, para que onResume solo la reanude si
-                // ya se abrió en esta sesión.
-                onCameraOpened = { scannerOpenedByUser = true }
+                onCameraOpened = { scannerOpenedByUser = true },
+                // Paso 1 de la secuencia v2.4.5: tras el diálogo de
+                // cámara, la cámara del QR se abre en automático.
+                autoOpenCamera = scannerOpenedByUser,
+                permissionRefreshTick = permissionRefreshTick
             )
             is AppScreen.Main -> androidx.compose.foundation.layout.Box(
                 modifier = Modifier.fillMaxSize()

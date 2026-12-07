@@ -32,11 +32,14 @@ import org.junit.Test
  *     y la píldora a #23282C (medidos en la foto real); en claro
  *     no cambia nada.
  *
+ * NOTA v2.4.5: la puerta de permisos del punto 1 se ELIMINÓ a
+ * pedido de Hugo (no pedía los permisos y su estado quedaba viejo
+ * tras Ajustes). Las pruebas de ese punto se actualizaron a la
+ * secuencia nueva cámara -> escáner -> notificaciones -> micrófono
+ * sin pantalla previa; el detalle vive en V245Test.
  * Lo que NO se comprueba aquí (queda en vivo, con la APK de
- * Actions): que al tocar Permitir salga primero el diálogo de
- * notificaciones (o el resumen con "Ir a Ajustes" si ya están
- * bloqueadas), que el texto del buscador se vea en el teléfono y
- * que el negro se vea como en la captura real.
+ * Actions): los diálogos del sistema en el teléfono, que el texto
+ * del buscador se vea y que el negro se vea como en la captura.
  */
 class V244Test {
 
@@ -57,9 +60,11 @@ class V244Test {
         src.substringAfter(start).substringBefore(end)
 
     private fun gateBlock(): String =
+        // v2.4.5: ya no hay puerta; el bloque es el anfitrión de la
+        // secuencia de arranque sin pantalla previa.
         screenBlock(
             mainSrc("AppScreens.kt"),
-            "fun PermissionsGateScreen",
+            "fun StartupPermissionSequenceHost",
             "// ------------------------------------------------------------ lista de chats"
         )
 
@@ -72,188 +77,152 @@ class V244Test {
         return m.groupValues[1].uppercase()
     }
 
-    // ------------------------------------------ 1. puerta de permisos
+    // --------------------------------- 1. permisos (actualizado v2.4.5)
     @Test
-    fun `la maquina nace en espera y nada se lanza antes de tocar Permitir`() {
-        val machine = PermissionGateMachine(
-            listOf(AppPermissions.POST_NOTIFICATIONS, Manifest.permission.CAMERA)
+    fun `la maquina nace en espera y el primer dialogo es el de la camara`() {
+        val machine = StartupPermissionMachine(
+            AppPermissions.permissionRequestOrder(33),
+            openScannerAfterCamera = true
         )
-        assertEquals(GatePhase.WAITING, machine.phase)
+        assertEquals(StartupPhase.IDLE, machine.phase)
         assertEquals(
-            mapOf(
-                AppPermissions.POST_NOTIFICATIONS to GatePermissionState.PENDING,
-                Manifest.permission.CAMERA to GatePermissionState.PENDING
-            ),
-            machine.states
+            StartupAction.Launch(Manifest.permission.CAMERA),
+            machine.start { false }
         )
-        assertTrue("el primer start arranca", machine.start({ false }, { false }) != null)
-        assertEquals("el segundo start se ignora", null, machine.start({ false }, { false }))
-        // La puerta ya no tiene auto-arranque: ningún LaunchedEffect
-        // en el cuerpo (el comentario de arriba lo nombra, pero el
-        // screenBlock empieza en "fun PermissionsGateScreen").
-        val gate = gateBlock()
-        assertFalse("sin auto-arranque al componer", gate.contains("LaunchedEffect"))
-        assertFalse("sin el índice de la secuencia vieja", gate.contains("var index by remember"))
-        assertTrue("la secuencia la arranca machine.start", gate.contains("machine.start("))
+        assertEquals("el segundo start se ignora", null, machine.start { false })
+        // Sin puerta ni botón Permitir: la secuencia arranca sola.
+        val host = gateBlock()
+        assertTrue("arranca al montar el anfitrión", host.contains("LaunchedEffect(Unit)"))
+        assertTrue(host.contains("machine.start"))
+        assertFalse("sin pantalla previa", mainSrc("AppScreens.kt").contains("fun PermissionsGateScreen"))
     }
 
     @Test
-    fun `el orden es notificaciones primero y camara despues, con un solo lanzador secuencial`() {
-        val machine = PermissionGateMachine(
-            listOf(AppPermissions.POST_NOTIFICATIONS, Manifest.permission.CAMERA)
+    fun `el orden es camara escaner notificaciones y microfono con un solo lanzador`() {
+        val machine = StartupPermissionMachine(
+            AppPermissions.permissionRequestOrder(33),
+            openScannerAfterCamera = true
         )
-        // Tocar "Permitir": solo sale el diálogo de notificaciones.
         assertEquals(
-            GateAction.Launch(AppPermissions.POST_NOTIFICATIONS),
-            machine.start(isGranted = { false }, showRationale = { false })
+            StartupAction.Launch(Manifest.permission.CAMERA),
+            machine.start { false }
         )
-        assertEquals(GatePhase.ASKING, machine.phase)
-        // Sin la respuesta del primero NO hay segundo lanzamiento:
-        // la máquina no ofrece ninguna otra acción hasta
-        // onPermissionResult; un segundo start se ignora.
-        assertEquals(null, machine.start(isGranted = { false }, showRationale = { false }))
-        // Respuesta del primero: ahora sí sale el de la cámara.
+        // Tras la cámara se abre el escáner QR, antes de notificaciones.
         assertEquals(
-            GateAction.Launch(Manifest.permission.CAMERA),
-            machine.onPermissionResult(AppPermissions.POST_NOTIFICATIONS, true, false)
+            StartupAction.OpenScanner,
+            machine.onPermissionResult(Manifest.permission.CAMERA, true)
         )
-        // Respuesta del segundo: todo concedido, se entra directo.
         assertEquals(
-            GateAction.EnterApp,
-            machine.onPermissionResult(Manifest.permission.CAMERA, true, false)
+            StartupAction.Launch(AppPermissions.POST_NOTIFICATIONS),
+            machine.onScannerOpened()
         )
-        assertEquals(GatePhase.DONE, machine.phase)
         assertEquals(
-            setOf(AppPermissions.POST_NOTIFICATIONS, Manifest.permission.CAMERA),
-            machine.granted
+            StartupAction.Launch(AppPermissions.RECORD_AUDIO),
+            machine.onPermissionResult(AppPermissions.POST_NOTIFICATIONS, true)
         )
-        // Un solo lanzador en la puerta (el de la secuencia).
-        val gate = gateBlock()
-        assertEquals(1, gate.split("= rememberLauncherForActivityResult(").size - 1)
-        assertEquals(1, gate.split("launcher.launch(action.permission)").size - 1)
-        assertTrue("pide de uno en uno", gate.contains("RequestPermission()"))
-        assertFalse("nada de pedir los dos juntos", gate.contains("RequestMultiplePermissions"))
+        assertEquals(
+            StartupAction.Done,
+            machine.onPermissionResult(AppPermissions.RECORD_AUDIO, true)
+        )
+        assertEquals(StartupPhase.DONE, machine.phase)
+        val host = gateBlock()
+        assertEquals(1, host.split("= rememberLauncherForActivityResult(").size - 1)
+        assertEquals(1, host.split("launcher.launch(action.permission)").size - 1)
+        assertTrue(host.contains("RequestPermission()"))
+        assertFalse(host.contains("RequestMultiplePermissions"))
     }
 
     @Test
-    fun `el boton Permitir queda deshabilitado mientras se espera una respuesta`() {
-        val gate = gateBlock()
-        assertTrue(
-            "Permitir solo habilitado en espera",
-            gate.contains("enabled = (phase == GatePhase.WAITING)")
+    fun `sin respuesta del dialogo anterior no hay siguiente lanzamiento`() {
+        val machine = StartupPermissionMachine(
+            AppPermissions.permissionRequestOrder(33),
+            openScannerAfterCamera = true
         )
-        val machine = PermissionGateMachine(listOf(AppPermissions.POST_NOTIFICATIONS))
-        machine.start(isGranted = { false }, showRationale = { false })
-        // Callback tardío tras salir de ASKING: se ignora.
-        machine.onContinue()
-        assertEquals(null, machine.onPermissionResult(AppPermissions.POST_NOTIFICATIONS, true, false))
+        machine.start { false }
+        assertEquals(null, machine.start { false })
+        assertEquals("callback de otro permiso se ignora", null,
+            machine.onPermissionResult(AppPermissions.POST_NOTIFICATIONS, true))
+        assertEquals(StartupPhase.ASKING, machine.phase)
     }
 
     @Test
-    fun `el aviso de negado solo existe en el resumen, nunca durante la secuencia`() {
-        val gate = gateBlock()
-        val summary = gate.substringAfter("if (phase == GatePhase.SUMMARY) {")
-        assertTrue("el aviso rojo está en el resumen", summary.contains("Algún permiso quedó negado"))
-        assertTrue("el resumen muestra el estado por permiso", summary.contains("\"concedido\""))
-        assertTrue(summary.contains("\"negado\""))
-        assertTrue(summary.contains("\"bloqueado\""))
-        assertTrue("el resumen tiene botón Continuar", summary.contains("\"Continuar\""))
-        assertFalse(
-            "antes del resumen no hay aviso rojo",
-            gate.substringBefore("if (phase == GatePhase.SUMMARY) {").contains("Algún permiso quedó negado")
+    fun `no hay aviso rojo ni resumen de permisos en ninguna pantalla`() {
+        val screens = mainSrc("AppScreens.kt")
+        assertFalse(screens.contains("Algún permiso quedó negado"))
+        assertFalse(screens.contains("Permisos para que la app funcione"))
+        assertFalse(gateBlock().contains("Ir a Ajustes"))
+    }
+
+    @Test
+    fun `el falso silencioso de un negado permanente no bloquea la secuencia`() {
+        // Negado permanente: el sistema devuelve false sin diálogo.
+        // La secuencia sigue: escáner, notificaciones, micrófono.
+        val machine = StartupPermissionMachine(
+            AppPermissions.permissionRequestOrder(33),
+            openScannerAfterCamera = true
+        )
+        machine.start { false }
+        assertEquals(
+            StartupAction.OpenScanner,
+            machine.onPermissionResult(Manifest.permission.CAMERA, false)
+        )
+        assertEquals(
+            StartupPermissionState.DENIED,
+            machine.states[Manifest.permission.CAMERA]
+        )
+        assertEquals(
+            StartupAction.Launch(AppPermissions.POST_NOTIFICATIONS),
+            machine.onScannerOpened()
+        )
+        assertEquals(
+            StartupAction.Launch(AppPermissions.RECORD_AUDIO),
+            machine.onPermissionResult(AppPermissions.POST_NOTIFICATIONS, false)
+        )
+        assertEquals(
+            StartupAction.Done,
+            machine.onPermissionResult(AppPermissions.RECORD_AUDIO, false)
         )
     }
 
     @Test
-    fun `el caso bloqueado no se relanza y ofrece ir a Ajustes`() {
-        // Decisión pura: pedido antes y sin rationale = BLOQUEADO.
+    fun `el negado sigue con el siguiente y el concedido se salta en silencio`() {
+        val machine = StartupPermissionMachine(
+            AppPermissions.permissionRequestOrder(33),
+            openScannerAfterCamera = false
+        )
+        machine.start { it == AppPermissions.POST_NOTIFICATIONS }
+        // Cámara negada: sigue, notificaciones ya concedidas se saltan.
         assertEquals(
-            GateDecision.BLOCKED,
-            PermissionGateMachine.decide(isGranted = false, askedBefore = true, showRationale = false)
+            StartupAction.Launch(AppPermissions.RECORD_AUDIO),
+            machine.onPermissionResult(Manifest.permission.CAMERA, false)
         )
         assertEquals(
-            "con rationale sí se puede volver a pedir",
-            GateDecision.LAUNCH,
-            PermissionGateMachine.decide(isGranted = false, askedBefore = true, showRationale = true)
-        )
-        assertEquals(
-            GateDecision.SKIP_GRANTED,
-            PermissionGateMachine.decide(isGranted = true, askedBefore = false, showRationale = false)
-        )
-        assertEquals(
-            GateDecision.LAUNCH,
-            PermissionGateMachine.decide(isGranted = false, askedBefore = false, showRationale = false)
-        )
-        // El video de Hugo: notificaciones ya bloqueadas -> falso
-        // silencioso (false + rationale false) -> resumen, NO el
-        // diálogo de la cámara.
-        val machine = PermissionGateMachine(
-            listOf(AppPermissions.POST_NOTIFICATIONS, Manifest.permission.CAMERA)
-        )
-        machine.start(isGranted = { false }, showRationale = { false })
-        assertEquals(
-            GateAction.ShowSummary,
-            machine.onPermissionResult(AppPermissions.POST_NOTIFICATIONS, false, false)
-        )
-        assertEquals(GatePhase.SUMMARY, machine.phase)
-        assertEquals(
-            GatePermissionState.BLOCKED,
+            StartupPermissionState.GRANTED,
             machine.states[AppPermissions.POST_NOTIFICATIONS]
         )
         assertEquals(
-            "la cámara queda sin pedir: se pedirá en el escáner",
-            GatePermissionState.PENDING,
-            machine.states[Manifest.permission.CAMERA]
+            StartupAction.Done,
+            machine.onPermissionResult(AppPermissions.RECORD_AUDIO, true)
         )
-        val gate = gateBlock()
-        assertTrue("el resumen ofrece ir a Ajustes", gate.contains("Ir a Ajustes"))
-        assertTrue(gate.contains("ACTION_APPLICATION_DETAILS_SETTINGS"))
-        assertTrue("explica que el sistema ya no muestra el diálogo", gate.contains("ya no muestra el diálogo"))
     }
 
     @Test
-    fun `el negado normal sigue con el siguiente permiso y el concedido se salta en silencio`() {
-        val machine = PermissionGateMachine(
-            listOf(AppPermissions.POST_NOTIFICATIONS, Manifest.permission.CAMERA)
-        )
-        machine.start(isGranted = { false }, showRationale = { false })
-        // "No" normal (rationale true: el sistema lo volvería a
-        // mostrar): DENIED y se sigue con la cámara.
-        assertEquals(
-            GateAction.Launch(Manifest.permission.CAMERA),
-            machine.onPermissionResult(AppPermissions.POST_NOTIFICATIONS, false, true)
-        )
-        assertEquals(GatePermissionState.DENIED, machine.states[AppPermissions.POST_NOTIFICATIONS])
-        // Cámara ya concedida de antes: se salta y se entra directo.
-        val machine2 = PermissionGateMachine(
-            listOf(AppPermissions.POST_NOTIFICATIONS, Manifest.permission.CAMERA)
-        )
-        machine2.start(isGranted = { it == Manifest.permission.CAMERA }, showRationale = { false })
-        assertEquals(
-            "la cámara concedida no se lanza",
-            GateAction.EnterApp,
-            machine2.onPermissionResult(AppPermissions.POST_NOTIFICATIONS, true, false)
-        )
-        assertEquals(GatePermissionState.GRANTED, machine2.states[Manifest.permission.CAMERA])
-    }
-
-    @Test
-    fun `MainActivity ya no tiene el segundo camino para pedir notificaciones`() {
+    fun `MainActivity ya no tiene puerta ni segundo camino de notificaciones`() {
         val activity = mainSrc("MainActivity.kt")
+        assertFalse(activity.contains("PermissionsGate"))
         assertFalse(activity.contains("requestNotificationPermissionIfNeeded"))
         assertFalse(activity.contains("REQ_NOTIFICATIONS"))
         assertFalse("sin requestPermissions de la API vieja", activity.contains("requestPermissions("))
+        assertTrue(activity.contains("StartupPermissionSequenceHost"))
     }
 
     @Test
-    fun `la puerta no abre la camara, el escaner sigue siendo solo por boton`() {
-        val gate = gateBlock()
-        assertFalse("la puerta no toca el escáner", gate.contains("cameraOpened"))
-        assertFalse(gate.contains("QrScanner"))
+    fun `el escaner se abre en la secuencia y el boton queda para reintentar`() {
         val src = mainSrc("AppScreens.kt")
-        val scanner = screenBlock(src, "fun ScannerScreen", "// ------------------------------------------------------- puerta de permisos")
-        assertFalse("sin auto-arranque al componer", scanner.contains("LaunchedEffect(Unit)"))
-        assertTrue("el botón sigue siendo el que abre la cámara", scanner.contains("Abrir cámara para escanear"))
+        val scanner = screenBlock(src, "fun ScannerScreen", "// ------------------------------------------- secuencia de permisos v2.4.5")
+        assertTrue("apertura automática tras la cámara", scanner.contains("autoOpenCamera"))
+        assertTrue("el botón sigue para reintentar sin permiso", scanner.contains("Abrir cámara para escanear"))
+        assertTrue("re-chequeo al volver de Ajustes", scanner.contains("permissionRefreshTick"))
     }
 
     // ------------------------------------------------------- 2. buscador

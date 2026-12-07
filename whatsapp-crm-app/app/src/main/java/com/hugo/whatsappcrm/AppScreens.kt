@@ -1,13 +1,9 @@
 package com.hugo.whatsappcrm
 
 import android.Manifest
-import android.app.Activity
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.MediaPlayer
-import android.net.Uri
-import android.provider.Settings
 import android.view.SurfaceView
 import android.widget.Toast
 import android.widget.VideoView
@@ -113,8 +109,11 @@ import kotlinx.coroutines.withContext
 // Compose) para que las pruebas unitarias puedan comprobar la barra
 // sin inflar Compose.
 sealed class AppScreen {
-    /** Puerta de permisos del primer arranque (v2.2.0, pedido 4). */
-    object PermissionsGate : AppScreen()
+    // v2.4.5: ya NO hay pantalla previa de permisos (la puerta
+    // de permisos previa se eliminó). Los permisos
+    // se piden con los diálogos del sistema en secuencia al
+    // arrancar: cámara -> escáner QR -> notificaciones -> micrófono
+    // (ver StartupPermissionSequenceHost).
     data class Scanner(val message: String?) : AppScreen()
     data class Main(val section: Section) : AppScreen()
     data class Chat(val phone: String) : AppScreen()
@@ -148,14 +147,17 @@ fun InitialsAvatar(phone: String, name: String, sizeDp: Int = 48) {
 
 // -------------------------------------------------------------- escáner QR
 /**
- * Escáner QR (v2.4.3, defecto 2): la cámara ya NO arranca sola al
- * componer. Antes el LaunchedEffect la arrancaba en automático al
- * tener permiso (y onResume también), sin dar chance a las
- * notificaciones. Ahora se abre solo cuando el usuario toca el
- * botón "Abrir cámara para escanear" o el marco del escáner; si
- * falta el permiso de cámara, se pide ahí mismo. onCameraOpened
- * avisa a MainActivity para que onResume solo la reanude si el
- * usuario ya la abrió en esta sesión.
+ * Escáner QR (v2.4.5): en el primer paso de la secuencia de
+ * arranque la cámara se abre en automático tras el diálogo de
+ * permiso de cámara ([autoOpenCamera] = true, sin vínculo). Fuera
+ * de esa secuencia se abre con el botón "Abrir cámara para
+ * escanear" o tocando el marco; si falta el permiso, se pide ahí
+ * mismo. El permiso se VUELVE A REVISAR cada vez que cambia
+ * [permissionRefreshTick] (MainActivity lo sube en onResume): si el
+ * usuario activó la cámara en Ajustes, al volver se reconoce y la
+ * cámara arranca, sin estado viejo de "bloqueado/sin pedir" como
+ * en el video de Hugo. onCameraOpened avisa a MainActivity para
+ * que onResume solo la reanude si ya se abrió en esta sesión.
  */
 @Composable
 fun ScannerScreen(
@@ -163,7 +165,9 @@ fun ScannerScreen(
     message: String?,
     linking: Boolean,
     onQrRead: (String) -> Unit,
-    onCameraOpened: () -> Unit = {}
+    onCameraOpened: () -> Unit = {},
+    autoOpenCamera: Boolean = false,
+    permissionRefreshTick: Int = 0
 ) {
     val context = LocalContext.current
     var error by remember { mutableStateOf<String?>(null) }
@@ -175,7 +179,8 @@ fun ScannerScreen(
     }
     // El controlador lo crea MainActivity (necesita reanudarlo tras un QR
     // malo); aquí solo se monta su SurfaceView y se arranca/para.
-    // La cámara solo se abre por acción del usuario (botón o marco):
+    // La cámara se abre en automático en el paso 1 de la secuencia
+    // (autoOpenCamera) o por acción del usuario (botón o marco):
     // al conceder el permiso aquí, también se marca como abierta.
     var cameraOpened by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -202,8 +207,27 @@ fun ScannerScreen(
     DisposableEffect(Unit) {
         onDispose { controller.release() }
     }
-    // Arranca el controlador solo cuando el usuario ya abrió la
-    // cámara, nunca al componer: sin cameraOpened no hay start().
+    // Re-chequeo al volver de Ajustes (v2.4.5) y apertura en
+    // automático del paso 1: cada vez que MainActivity sube
+    // permissionRefreshTick en onResume se vuelve a leer el permiso
+    // REAL; si ahora está concedido y la cámara debía estar abierta
+    // (secuencia de arranque o el usuario ya la abrió), se abre.
+    LaunchedEffect(autoOpenCamera, permissionRefreshTick) {
+        val grantedNow = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        hasCameraPermission = grantedNow
+        if (grantedNow) {
+            error = null
+            if (autoOpenCamera && !cameraOpened) {
+                cameraOpened = true
+                onCameraOpened()
+            }
+        }
+    }
+    // Arranca el controlador solo cuando la cámara ya se abrió
+    // (secuencia de arranque, botón o marco): sin cameraOpened no
+    // hay start().
     LaunchedEffect(cameraOpened, hasCameraPermission) {
         if (cameraOpened && hasCameraPermission) {
             if (!controller.hasBackCamera()) {
@@ -278,246 +302,91 @@ fun ScannerScreen(
     }
 }
 
-// ------------------------------------------------------- puerta de permisos
+// ------------------------------------------- secuencia de permisos v2.4.5
 /**
- * Puerta de permisos del primer arranque (v2.2.0, pedido 4): explica
- * en español qué se pide y por qué, y lo pide ANTES de llegar al
- * escáner o a la lista. Si el usuario niega, la app sigue (onDone se
- * llama igual) y se le vuelve a pedir el permiso cuando toque usarlo
- * (cámara en el escáner, notificaciones al vincular).
+ * Anfitrión de la secuencia de permisos de arranque (v2.4.5): SIN
+ * pantalla previa. No pinta nada propio; solo lanza los diálogos
+ * del sistema en orden, uno esperando la respuesta del anterior:
  *
- * Orden (v2.4.3, defecto 2): DE UNO EN UNO, primero NOTIFICACIONES
- * (Android 13+) y después CÁMARA, según AppPermissions
- * .permissionRequestOrder(). Antes se pedían los dos juntos de una
- * vez y al permitir la cámara el escáner arrancaba solo sin dar
- * chance a las notificaciones. Si se niega uno, se sigue con el
- * siguiente sin crashear y sin abrir la cámara; al final se entra
- * a la app igual que antes.
+ *  1. CÁMARA (diálogo del sistema; si ya está concedida, se salta).
+ *  2. Abrir la cámara del escáner QR ([onOpenScanner], solo sin
+ *     vínculo) y avisar a la máquina con onScannerOpened().
+ *  3. NOTIFICACIONES en automático, sin esperar un cliente nuevo.
+ *  4. MICRÓFONO en automático.
  *
- * v2.4.4 (video de Hugo, 2026-12-06): la secuencia ya NO arranca
- * sola al componer — antes un LaunchedEffect(Unit) ponía index = 0
- * en cuanto aparecía la pantalla, así que el diálogo de
- * notificaciones se lanzaba mientras Hugo leía y, como en su
- * teléfono las notificaciones ya estaban negadas de forma
- * permanente, RequestPermission devolvía false AL INSTANTE sin
- * mostrar diálogo y la puerta avanzaba a la cámara en menos de
- * 0,5 s (el primer diálogo visible era el de la cámara, con el
- * texto rojo ya pintado por debajo). Ahora manda
- * PermissionGateMachine (AppPermissions.kt, Kotlin puro): nada se
- * lanza antes de tocar "Permitir"; un solo lanzador secuencial que
- * espera la respuesta de cada permiso antes de pedir el siguiente;
- * el botón "Permitir" queda deshabilitado mientras se espera
- * respuesta; un permiso ya concedido se salta en silencio; un
- * falso silencioso (false con rationale false) es BLOQUEADO: la
- * secuencia se detiene y se muestra el resumen con "Ir a Ajustes"
- * en vez de disparar el siguiente diálogo; y el aviso rojo solo
- * existe en el resumen, nunca mientras un diálogo está arriba.
+ * Un permiso ya concedido no se vuelve a pedir. Negar uno no
+ * bloquea: se sigue con el siguiente y al terminar se llama
+ * [onDone]. Sin resumen, sin texto rojo y sin encimar nada sobre
+ * los diálogos del sistema. [permissionRefreshTick] (sube en
+ * onResume) re-revisa el estado real al volver de Ajustes.
  */
 @Composable
-fun PermissionsGateScreen(onDone: (Set<String>) -> Unit) {
+fun StartupPermissionSequenceHost(
+    openScannerAfterCamera: Boolean,
+    permissionRefreshTick: Int,
+    onOpenScanner: () -> Unit,
+    onDone: () -> Unit
+) {
     val context = LocalContext.current
-    val activity = context as? Activity
-    val order = remember { AppPermissions.permissionRequestOrder() }
-    val machine = remember { PermissionGateMachine(order) }
-    var phase by remember { mutableStateOf(GatePhase.WAITING) }
-    var states by remember { mutableStateOf(machine.states) }
-    var waitingForResponse by remember { mutableStateOf(false) }
+    val machine = remember {
+        StartupPermissionMachine(
+            AppPermissions.permissionRequestOrder(),
+            openScannerAfterCamera
+        )
+    }
     var currentPermission by remember { mutableStateOf<String?>(null) }
+    var finished by remember { mutableStateOf(false) }
 
     fun isGranted(permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) ==
             PackageManager.PERMISSION_GRANTED
 
-    fun showRationale(permission: String): Boolean =
-        activity?.shouldShowRequestPermissionRationale(permission) ?: false
-
-    fun openAppSettings() {
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.fromParts("package", context.packageName, null)
-        }
-        context.startActivity(intent)
-    }
-
-    // El lanzador se guarda en una var porque applyAction (que lo
-    // usa) se declara antes que él y su callback llama a
-    // applyAction: así no hay referencia hacia adelante.
     lateinit var launcher: ManagedActivityResultLauncher<String, Boolean>
 
-    fun applyAction(action: GateAction) {
-        states = machine.states
+    fun applyAction(action: StartupAction) {
         when (action) {
-            is GateAction.Launch -> {
+            is StartupAction.Launch -> {
                 currentPermission = action.permission
-                waitingForResponse = true
-                phase = GatePhase.ASKING
                 launcher.launch(action.permission)
             }
-            GateAction.ShowSummary -> {
-                phase = GatePhase.SUMMARY
-                waitingForResponse = false
-                currentPermission = null
+            StartupAction.OpenScanner -> {
+                onOpenScanner()
+                val next = machine.onScannerOpened()
+                if (next != null) applyAction(next)
             }
-            GateAction.EnterApp -> {
-                phase = GatePhase.DONE
-                onDone(machine.granted)
+            StartupAction.Done -> {
+                if (!finished) {
+                    finished = true
+                    onDone()
+                }
             }
         }
     }
 
     // Un solo lanzador secuencial: cada respuesta decide el paso
-    // siguiente (lanzar el que sigue, resumen o entrar). Nada se
-    // lanza al componer: solo applyAction (desde "Permitir" o desde
-    // aquí) dispara launcher.launch().
+    // siguiente. Nada se pide en paralelo.
     launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { isGrantedResult ->
-        val permission = currentPermission
-        if (permission == null || machine.phase != GatePhase.ASKING) return@rememberLauncherForActivityResult
-        waitingForResponse = false
+    ) { granted ->
+        val permission = currentPermission ?: return@rememberLauncherForActivityResult
         currentPermission = null
-        val action = machine.onPermissionResult(
-            permission,
-            isGrantedResult,
-            showRationale(permission)
-        )
-        if (action != null) applyAction(action)
+        val next = machine.onPermissionResult(permission, granted)
+        if (next != null) applyAction(next)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(CrmColors.Surface)
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = AppPermissions.EXPLANATION_TITLE,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = CrmColors.TextPrimary,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = AppPermissions.EXPLANATION_BODY,
-            fontSize = 16.sp,
-            color = CrmColors.TextSecondary,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        // Notificaciones primero, cámara después: mismo orden en
-        // que se piden (v2.4.3).
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            WaBellIcon(CrmColors.TextPrimary, iconSize = 20.dp)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(text = AppPermissions.NOTIFICATIONS_LINE, fontSize = 15.sp, color = CrmColors.TextPrimary)
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            WaCameraIcon(CrmColors.TextPrimary, iconSize = 20.dp)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(text = AppPermissions.CAMERA_LINE, fontSize = 15.sp, color = CrmColors.TextPrimary)
-        }
-        if (phase == GatePhase.ASKING && currentPermission != null) {
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = if (currentPermission == AppPermissions.POST_NOTIFICATIONS) {
-                    "Pidiendo permiso de notificaciones…"
-                } else {
-                    "Pidiendo permiso de cámara…"
-                },
-                fontSize = 14.sp,
-                color = CrmColors.TextSecondary,
-                textAlign = TextAlign.Center
-            )
-        }
-        if (phase == GatePhase.SUMMARY) {
-            Spacer(modifier = Modifier.height(16.dp))
-            for ((permission, state) in states) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (permission == AppPermissions.POST_NOTIFICATIONS) "Notificaciones: " else "Cámara: ",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CrmColors.TextPrimary
-                    )
-                    Text(
-                        text = when (state) {
-                            GatePermissionState.GRANTED -> "concedido"
-                            GatePermissionState.DENIED -> "negado"
-                            GatePermissionState.BLOCKED -> "bloqueado"
-                            GatePermissionState.PENDING -> "sin pedir"
-                        },
-                        fontSize = 15.sp,
-                        color = CrmColors.TextPrimary
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-            val blocked = states.filterValues { it == GatePermissionState.BLOCKED }.keys
-            if (blocked.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                for (permission in blocked) {
-                    Text(
-                        text = if (permission == AppPermissions.POST_NOTIFICATIONS) {
-                            "Las notificaciones están bloqueadas: el sistema ya no muestra el diálogo. Ve a Ajustes para activarlas."
-                        } else {
-                            "La cámara está bloqueada: el sistema ya no muestra el diálogo. Ve a Ajustes para activarla."
-                        },
-                        fontSize = 14.sp,
-                        color = CrmColors.TextSecondary,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-                Button(
-                    onClick = { openAppSettings() },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
-                ) {
-                    Text(text = "Ir a Ajustes", color = Color.White, fontSize = 16.sp)
-                }
-            }
-            if (states.values.any { it == GatePermissionState.DENIED || it == GatePermissionState.BLOCKED }) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "Algún permiso quedó negado: la app sigue funcionando, pero sin notificaciones no te avisará de clientes nuevos y sin cámara no podrás escanear el QR.",
-                    fontSize = 14.sp,
-                    color = CrmColors.ErrorRed,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(24.dp))
-        if (phase == GatePhase.SUMMARY) {
-            Button(
-                onClick = { applyAction(machine.onContinue()) },
-                colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
-            ) {
-                Text(text = "Continuar", color = Color.White, fontSize = 16.sp)
-            }
-        } else {
-            Button(
-                onClick = {
-                    // La secuencia empieza SOLO aquí, al tocar
-                    // "Permitir": nada se lanza al componer.
-                    val action = machine.start(
-                        isGranted = { permission -> isGranted(permission) },
-                        showRationale = { permission -> showRationale(permission) }
-                    )
-                    if (action != null) applyAction(action)
-                },
-                // Deshabilitado mientras se espera la respuesta de
-                // un diálogo del sistema: nada de doble lanzamiento.
-                enabled = (phase == GatePhase.WAITING),
-                colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
-            ) {
-                Text(text = "Permitir", color = Color.White, fontSize = 16.sp)
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            TextButton(onClick = { applyAction(machine.skipAll()) }) {
-                Text(text = "Continuar sin permisos", color = CrmColors.BrandGreen, fontSize = 15.sp)
-            }
+    // Arranque de la secuencia al montar el anfitrión: el primer
+    // diálogo que sale es el de la cámara (o se abre el escáner si
+    // ya estaba concedida y no hay vínculo).
+    LaunchedEffect(Unit) {
+        val first = machine.start { permission -> isGranted(permission) }
+        if (first != null) applyAction(first)
+    }
+
+    // Al volver de Ajustes se re-revisa el estado real: lo que se
+    // activó a mano se reconoce, sin estado viejo.
+    LaunchedEffect(permissionRefreshTick) {
+        if (permissionRefreshTick > 0) {
+            machine.refresh { permission -> isGranted(permission) }
         }
     }
 }
@@ -912,8 +781,9 @@ fun ChatScreen(
             Toast.makeText(context, "Sin permiso de micrófono no se puede grabar audio", Toast.LENGTH_SHORT).show()
         }
     }
-    // El permiso RECORD_AUDIO se pide al tocar el micrófono, no al
-    // arrancar (como la cámara del escáner).
+    // El permiso RECORD_AUDIO se pide en la secuencia de arranque
+    // (v2.4.5, tercer paso) y se VUELVE a pedir aquí al tocar el
+    // micrófono si quedó negado (re-chequeo en el momento).
     val startRecording: () -> Unit = {
         if (ContextCompat.checkSelfPermission(context, AppPermissions.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED

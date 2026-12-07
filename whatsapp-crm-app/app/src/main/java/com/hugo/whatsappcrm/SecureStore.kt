@@ -89,6 +89,24 @@ class SecureStore(
     }
 
     /**
+     * ¿Ya corrió la secuencia de permisos de arranque de la v2.4.5
+     * (cámara -> escáner QR -> notificaciones -> micrófono, sin
+     * pantalla previa)? Clave NUEVA a propósito: quien actualice
+     * desde la v2.4.4 (con permissionsAsked ya puesto por la puerta
+     * eliminada) debe ver la secuencia nueva una vez. clear() NO lo
+     * borra. Si un permiso quedó negado, se vuelve a pedir al usar
+     * la cámara o el micrófono, no en cada arranque.
+     */
+    fun setStartupPermissionSequenceDone() {
+        prefs.edit().putString(KEY_STARTUP_PERMISSION_SEQUENCE, crypto.encrypt("1")).apply()
+    }
+
+    val startupPermissionSequenceDone: Boolean get() {
+        val blob = prefs.getString(KEY_STARTUP_PERMISSION_SEQUENCE, null) ?: return false
+        return crypto.decrypt(blob) == "1"
+    }
+
+    /**
      * Último fallo de conexión, en texto (v2.2.0, pedido 2): el error
      * ya no se pinta en rojo en la lista; se guarda aquí y se ve en
      * Configuración > "Registro de conexión". Solo trae el mensaje de
@@ -136,6 +154,7 @@ class SecureStore(
         const val KEY_DEVICE_ID = "device_id_v1"
         const val KEY_FCM_TOKEN = "fcm_token_v1"
         const val KEY_PERMISSIONS_ASKED = "permissions_asked_v1"
+        const val KEY_STARTUP_PERMISSION_SEQUENCE = "startup_permission_sequence_v245"
         const val KEY_LAST_CONN_ERROR = "last_conn_error_v1"
         const val KEY_FLOW_VIEW_MODE = "flow_view_mode_v1"
     }
