@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#0B141A</item>
+        <!-- Barra de estado del color de la cabecera en oscuro
+             (v2.4.14): #0B141A, sin el verde del tema por defecto. -->
+        <item name="android:statusBarColor">#0B141A</item>
+    </style>
+</resources>

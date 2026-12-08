@@ -191,7 +191,7 @@ class V240Test {
     fun `el chat tiene fondo de garabatos y burbujas con cola y ancho maximo`() {
         val src = mainSrc("AppScreens.kt")
         assertTrue("fondo de garabatos", src.contains("WaDoodleBackground(Modifier.fillMaxSize())"))
-        assertTrue("ancho máximo de burbuja", src.contains("widthIn(max = 300.dp)"))
+        assertTrue("ancho máximo de burbuja", src.contains("widthIn(max = BUBBLE_MAX_WIDTH_DP.dp)"))
         assertTrue("cola de la burbuja", src.contains("Cola de la burbuja"))
         assertTrue("la cola usa el color de la burbuja", src.contains("bubbleColor"))
     }
@@ -297,13 +297,13 @@ class V240Test {
     }
 
     @Test
-    fun `version 2_4_13 versionCode 24 y artefacto de Actions`() {
+    fun `version 2_4_14 versionCode 25 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 24"))
-        assertTrue(gradle.contains("versionName '2.4.13'"))
+        assertTrue(gradle.contains("versionCode 25"))
+        assertTrue(gradle.contains("versionName '2.4.14'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("whatsapp-crm-2.4.13"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.13)"))
+        assertTrue(workflow.contains("whatsapp-crm-2.4.14"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.14)"))
     }
 
     @Test

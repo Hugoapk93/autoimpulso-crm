@@ -286,6 +286,11 @@ class ChatStore {
                 changed = updateRow(event.phone) {
                     it.copy(
                         name = event.name ?: it.name,
+                        // v2.4.14: history nuevo reemplaza al viejo
+                        // (como el spread de escritorio); así el
+                        // nombre que el cliente volvió a dar se ve
+                        // en lista, cabecera y contacto sin recargar.
+                        history = event.history ?: it.history,
                         botEnabled = event.botEnabled ?: it.botEnabled,
                         // v2.3.0: el paso actual SÍ cambia por socket
                         // (el bot mueve al cliente y emite user_update

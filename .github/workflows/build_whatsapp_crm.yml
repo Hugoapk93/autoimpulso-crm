@@ -8,7 +8,7 @@
 #   codifica con: base64 -w0 google-services.json).
 # El archivo NUNCA se commitea: el workflow lo escribe en
 # whatsapp-crm-app/app/google-services.json antes de compilar.
-name: Build WhatsApp CRM Nativa (2.4.13)
+name: Build WhatsApp CRM Nativa (2.4.14)
 
 on:
   push:
@@ -54,5 +54,5 @@ jobs:
       - name: Subir APK
         uses: actions/upload-artifact@v4
         with:
-          name: whatsapp-crm-2.4.13
+          name: whatsapp-crm-2.4.14
           path: whatsapp-crm-app/app/build/outputs/apk/debug/app-debug.apk

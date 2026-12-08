@@ -5,22 +5,15 @@ package com.hugo.whatsappcrm
  * TRES botones.
  *
  * Lo que manda el bot (src/services/fcm.js buildFilterData):
- * hasta 2 opciones del paso filtro, `opt0/opt1` (slice(0, 2)), y
- * NADA más. La notificación web del panel documenta lo mismo
- * (public/js/notifications.js: "Windows solo muestra 2 acciones por
- * notificación"). O sea: el bot NO manda una tercera acción; no hay
- * nada que "recortar" del lado del bot que dé un tercer botón.
- *
- * La tercera acción NO es del bot: la pone LA APP, y es "Ver chat"
- * (abre el chat nativo de ese cliente). No inventa nada del servidor:
- * abrir el chat ya era el contentIntent de la notificación; ahora
- * además se ve como botón. Así la notificación de filtro trae 3
- * botones (las 2 opciones del filtro + Ver chat) y la de cliente
- * nuevo trae 1 (Ver chat).
+ * hasta 3 opciones del paso filtro, `opt0/opt1/opt2`
+ * (slice(0, 3) desde v2.4.14). "Ver chat" NO es del bot: la pone
+ * LA APP, pero SOLO completa si el filtro trae menos de 3
+ * (pedido de Hugo 2026-12-08: máximo tres botones y deben ser
+ * los del paso filtro; con Aprobar/Citar/Rechazar no aparece
+ * "Ver chat" ocupando un lugar). La de cliente nuevo trae 1.
  *
  * Android muestra como máximo 3 acciones en una notificación (las
- * demás no se ven en el teléfono), así que 3 es el tope real: 2 del
- * bot + 1 de la app caben justo.
+ * demás no se ven en el teléfono), así que 3 es el tope real.
  *
  * Etiquetas: las del filtro las pone Hugo en el panel (Flujo >
  * opciones del paso). Si una etiqueta es larga ("Sí, quiero agendar
@@ -63,19 +56,22 @@ object NotificationActions {
     }
 
     /**
-     * Acciones que se ven en la notificación: las del filtro (máx. 2,
-     * con la etiqueta acortada para que quepa) + "Ver chat" al final.
-     * Nunca más de 3 en total.
+     * Acciones que se ven en la notificación: las del filtro
+     * (máx. 3, con la etiqueta acortada para que quepa) y, solo si
+     * son menos de 3, "Ver chat" al final completando. Nunca más
+     * de 3 en total (tope de Android).
      */
     fun displayActionsFor(notification: FcmNotification): List<NotificationDisplayAction> {
         val out = mutableListOf<NotificationDisplayAction>()
-        for (action in notification.actions.take(2)) {
+        for (action in notification.actions.take(MAX_ACTIONS)) {
             out += NotificationDisplayAction.Filter(
                 label = shortenLabel(action.label),
                 stepId = action.stepId
             )
         }
-        out += NotificationDisplayAction.OpenChat(VIEW_CHAT_LABEL)
+        if (out.size < MAX_ACTIONS) {
+            out += NotificationDisplayAction.OpenChat(VIEW_CHAT_LABEL)
+        }
         return out.take(MAX_ACTIONS)
     }
 }

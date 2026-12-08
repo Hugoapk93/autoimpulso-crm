@@ -46,7 +46,18 @@ sealed class SocketEvent {
      * sin salir del chat); la v2.2.2 lo perdía al parsear, así que
      * los botones no se actualizaban hasta reabrir el chat.
      */
-    data class UserUpdate(val phone: String, val name: String?, val botEnabled: Boolean?, val currentStep: String? = null) : SocketEvent()
+    data class UserUpdate(
+        val phone: String,
+        val name: String?,
+        val botEnabled: Boolean?,
+        val currentStep: String? = null,
+        // v2.4.14: el bot manda history completo en el user_update
+        // de la transición (flow.js) y ahí vive el nombre vigente
+        // (history.nombre, reemplazado si el cliente lo vuelve a
+        // dar). Antes la app lo tiraba al parsear y el nombre
+        // viejo se quedaba en el chat.
+        val history: Map<String, String>? = null
+    ) : SocketEvent()
     data class Status(val status: String) : SocketEvent()
     data class Qr(val qr: String) : SocketEvent()
     data class ChatDeleted(val phone: String) : SocketEvent()
@@ -91,12 +102,30 @@ object SocketEvents {
         val d = data ?: JSONObject()
         return when (name) {
             "message" -> parseMessageEvent(d)
-            "user_update" -> SocketEvent.UserUpdate(
-                phone = Models.optStrOrEmpty(d, "phone"),
-                name = Models.optStr(d, "name"),
-                botEnabled = if (d.has("bot_enabled") && !d.isNull("bot_enabled")) d.optBoolean("bot_enabled") else null,
-                currentStep = Models.optStr(d, "current_step")
-            )
+            "user_update" -> {
+                val histJson = if (d.has("history") && !d.isNull("history")) {
+                    d.optJSONObject("history")
+                } else null
+                val history = histJson?.let { hj ->
+                    val map = LinkedHashMap<String, String>()
+                    val keys = hj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        map[k] = Models.optStrOrEmpty(hj, k)
+                    }
+                    map
+                }
+                SocketEvent.UserUpdate(
+                    phone = Models.optStrOrEmpty(d, "phone"),
+                    // El nombre vigente: el del evento o, si no viene,
+                    // history.nombre (el que el bot acaba de guardar).
+                    name = Models.optStr(d, "name")
+                        ?: history?.get("nombre")?.takeIf { it.isNotBlank() },
+                    botEnabled = if (d.has("bot_enabled") && !d.isNull("bot_enabled")) d.optBoolean("bot_enabled") else null,
+                    currentStep = Models.optStr(d, "current_step"),
+                    history = history
+                )
+            }
             "status" -> SocketEvent.Status(Models.optStrOrEmpty(d, "status"))
             "qr" -> SocketEvent.Qr(Models.optStrOrEmpty(d, "qr"))
             "chat_deleted" -> SocketEvent.ChatDeleted(Models.optStrOrEmpty(d, "phone"))

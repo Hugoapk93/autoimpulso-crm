@@ -5,8 +5,8 @@ package com.hugo.whatsappcrm
  * Contrato (lo implementa el servidor en paralelo):
  *   {type:"new_client"|"filter", title, body, phone (12 dígitos),
  *    url (ej. "/#activity?chat=528991111111")}
- * Si type=filter, además: stepId, opt0_label, opt0_step y, si hay segunda
- * opción, opt1_label, opt1_step (máximo 2 acciones).
+ * Si type=filter, además: stepId, opt0_label, opt0_step y, si hay más
+ * opciones, opt1/opt2 (máximo 3 acciones, las del filtro, v2.4.14).
  *
  * Todo el parseo es puro (sin Android) para poder probarlo en JVM.
  */
@@ -39,11 +39,11 @@ object FcmPayload {
         if (type == "new_client") {
             return FcmNotification(type, title, body, phone, url)
         }
-        // filter: stepId obligatorio; las acciones son opcionales (0, 1 o 2).
+        // filter: stepId obligatorio; las acciones son opcionales (0 a 3).
         val stepId = data["stepId"].orEmpty()
         if (stepId.isBlank()) return null
         val actions = mutableListOf<FcmAction>()
-        for (i in 0..1) {
+        for (i in 0..2) {
             val label = data["opt${i}_label"].orEmpty()
             val step = data["opt${i}_step"].orEmpty()
             if (label.isNotBlank() && step.isNotBlank()) actions += FcmAction(label, step)
@@ -68,11 +68,9 @@ object FcmPayload {
  * estable por teléfono, así la notificación de filtro reemplaza a la de
  * cliente nuevo del mismo cliente.
  *
- * `actions` son las acciones VISIBLES (v2.2.0, pedido 5): las del
- * filtro (máx. 2, con la etiqueta acortada para que quepa) + "Ver
- * chat" al final, que abre el chat nativo. Nunca más de 3 (tope de
- * Android). El bot solo manda 2 como mucho (fcm.js slice(0, 2)); la
- * tercera la pone la app y no toca el servidor.
+ * `actions` son las acciones VISIBLES (v2.4.14): las del filtro
+ * (máx. 3, etiqueta acortada); "Ver chat" solo completa si el
+ * filtro trae menos de 3. Nunca más de 3 (tope de Android).
  */
 data class FcmNotificationContent(
     val channelId: String,

@@ -3,8 +3,13 @@ package com.hugo.whatsappcrm
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import android.app.Activity
+import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.MaterialTheme
@@ -166,6 +171,28 @@ val LocalCrmPalette = staticCompositionLocalOf { LightPalette }
 fun CrmTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val palette = if (dark) DarkPalette else LightPalette
+    // Barra de estado (v2.4.14, pedido de Hugo): del mismo color
+    // que la cabecera de la app en cada tema (claro #075E54,
+    // oscuro #0B141A), no el verde distinto del tema Material
+    // por defecto que se veía en sus capturas. La cabecera es
+    // oscura en los dos temas, así que los iconos de la barra
+    // (hora, batería) van claros y legibles en ambos: se quita
+    // LIGHT_STATUS_BAR si algún tema lo hubiera puesto.
+    val view = LocalView.current
+    val context = LocalContext.current
+    SideEffect {
+        val window = (context as? Activity)?.window ?: return@SideEffect
+        window.statusBarColor = statusBarColorArgb(dark)
+        @Suppress("DEPRECATION")
+        var flags = window.decorView.systemUiVisibility
+        flags = if (statusBarLightIcons(dark)) {
+            flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        } else {
+            flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+        }
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = flags
+    }
     CompositionLocalProvider(LocalCrmPalette provides palette) {
         MaterialTheme(
             colorScheme = if (dark) {

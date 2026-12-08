@@ -465,9 +465,14 @@ object Models {
      * (así en la pantalla de contacto va el número arriba Y debajo).
      */
     fun contactName(chat: ChatUser): String {
+        // v2.4.14: history.nombre manda sobre el nombre guardado,
+        // como en escritorio (main.js: savedName sale primero de
+        // history.nombre). Si el cliente vuelve a dar su nombre, el
+        // bot reemplaza history.nombre y la app debe mostrar el
+        // nuevo, no el viejo que traía chat.name.
         val candidates = listOf(
-            chat.name,
             chat.history["nombre"] ?: "",
+            chat.name,
             chat.history["cliente"] ?: "",
             chat.history["usuario"] ?: "",
             chat.history["name"] ?: ""
@@ -1046,3 +1051,40 @@ val CLIP_OPTIONS = listOf(
 /** Filas que ocupa la rejilla del clip con [count] opciones. */
 fun clipSheetRows(count: Int): Int =
     if (count <= 0) 0 else (count + CLIP_SHEET_COLUMNS - 1) / CLIP_SHEET_COLUMNS
+
+// --------------------------------------------------------------- v2.4.14
+/**
+ * Confirmación de mover (pedido de Hugo 2026-12-08): SOLO esta
+ * pregunta, con sus dos signos de interrogación, y los botones
+ * Cancelar y Mover. Sin título aparte ni texto explicativo.
+ */
+fun moveConfirmQuestion(name: String, step: String): String =
+    "¿Mover a $name a $step?"
+
+/**
+ * Burbujas del chat (v2.4.14): antes radio 12 dp arriba y 2 dp en
+ * la esquina inferior del remitente, con la cola de 10 dp encima de
+ * la esquina redondeada: se veían deformes, casi cuadradas. Como
+ * WhatsApp real: radio parejo de 8 dp en tres esquinas y la
+ * esquina superior del remitente casi recta (2 dp), de donde sale
+ * la cola triangular pequeña de 8 dp pegada arriba.
+ */
+const val BUBBLE_CORNER_DP = 8f
+const val BUBBLE_TAIL_CORNER_DP = 2f
+const val BUBBLE_TAIL_SIZE_DP = 8f
+const val BUBBLE_MAX_WIDTH_DP = 300f
+
+/**
+ * Barra de estado (v2.4.14, pedido de Hugo): del mismo color que
+ * la cabecera de la app en cada tema, no el verde distinto del
+ * tema Material por defecto. Claro: cabecera #075E54; oscuro:
+ * cabecera/fondo #0B141A. En los dos temas la cabecera es oscura,
+ * así que los iconos de la barra van claros (sin
+ * LIGHT_STATUS_BAR), legibles sobre ambos colores.
+ */
+const val STATUS_BAR_LIGHT_ARGB = 0xFF075E54.toInt()
+const val STATUS_BAR_DARK_ARGB = 0xFF0B141A.toInt()
+fun statusBarColorArgb(dark: Boolean): Int =
+    if (dark) STATUS_BAR_DARK_ARGB else STATUS_BAR_LIGHT_ARGB
+/** true = iconos oscuros; aquí siempre claros sobre cabecera oscura. */
+fun statusBarLightIcons(dark: Boolean): Boolean = false

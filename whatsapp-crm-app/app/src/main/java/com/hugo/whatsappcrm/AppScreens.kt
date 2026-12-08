@@ -1267,12 +1267,17 @@ fun ChatScreen(
                 // que crece hacia arriba para mostrarla y se
                 // encoge al cerrarla, como en el video de Hugo.
                 if (filterOpts.isNotEmpty() && !showMovePanel) {
+                    // v2.4.14 (captura de Hugo): los botones del
+                    // filtro van CENTRADOS sobre la caja de texto,
+                    // no cargados a la izquierda. Sin scroll
+                    // horizontal: con scroll el centrado se pierde
+                    // (el contenido arranca en el borde izquierdo).
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .padding(horizontal = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         filterOpts.forEach { opt ->
                             Button(
@@ -1957,12 +1962,11 @@ fun ChatScreen(
     // MainActivity con onExecuteStep(..., reactivar=true)).
     val moveStep = confirmMoveStep
     if (moveStep != null) {
+        // v2.4.14 (pedido de Hugo): SOLO la pregunta, con sus dos
+        // signos, y los botones Cancelar y Mover. Nada más.
         AlertDialog(
             onDismissRequest = { confirmMoveStep = null },
-            title = { Text(text = "Mover a $moveStep", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
-            text = {
-                Text(text = "$name recibirá el mensaje de ese paso. Si el bot estaba pausado para este chat, se vuelve a activar.", fontSize = 15.sp, color = CrmColors.TextPrimary)
-            },
+            title = { Text(text = moveConfirmQuestion(name, moveStep), fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1988,10 +1992,7 @@ fun ChatScreen(
     if (filterOpt != null) {
         AlertDialog(
             onDismissRequest = { confirmFilter = null },
-            title = { Text(text = "Mover a \"${filterOpt.label}\"?", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
-            text = {
-                Text(text = "Se mueve a $name al paso ${filterOpt.nextStep} y recibe su mensaje.", fontSize = 15.sp, color = CrmColors.TextPrimary)
-            },
+            title = { Text(text = moveConfirmQuestion(name, filterOpt.label), fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -2447,12 +2448,17 @@ fun MessageBubble(
                     // Ancho máximo como en WhatsApp: la burbuja no
                     // llega nunca de lado a lado (300 dp en un
                     // teléfono de 360 dp, ~83%).
-                    .widthIn(max = 300.dp)
+                    .widthIn(max = BUBBLE_MAX_WIDTH_DP.dp)
                     .clip(
+                        // v2.4.14: radio parejo de 8 dp y solo la
+                        // esquina superior del remitente casi recta
+                        // (2 dp), de donde sale la cola. Antes 12 dp
+                        // arriba y 2 dp ABAJO: burbuja deforme.
                         RoundedCornerShape(
-                            topStart = 12.dp, topEnd = 12.dp,
-                            bottomStart = if (fromMe) 12.dp else 2.dp,
-                            bottomEnd = if (fromMe) 2.dp else 12.dp
+                            topStart = if (fromMe) BUBBLE_CORNER_DP.dp else BUBBLE_TAIL_CORNER_DP.dp,
+                            topEnd = if (fromMe) BUBBLE_TAIL_CORNER_DP.dp else BUBBLE_CORNER_DP.dp,
+                            bottomStart = BUBBLE_CORNER_DP.dp,
+                            bottomEnd = BUBBLE_CORNER_DP.dp
                         )
                     )
                     .background(bubbleColor)
@@ -2522,22 +2528,26 @@ fun MessageBubble(
             // burbuja, como en WhatsApp real.
             Canvas(
                 modifier = Modifier
-                    .size(10.dp)
+                    .size(BUBBLE_TAIL_SIZE_DP.dp)
                     .align(if (fromMe) Alignment.TopEnd else Alignment.TopStart)
-                    .offset(x = if (fromMe) 4.dp else (-4).dp)
+                    .offset(x = if (fromMe) BUBBLE_TAIL_SIZE_DP.dp else (-BUBBLE_TAIL_SIZE_DP).dp)
             ) {
+                // Cola triangular pequeña pegada a la esquina
+                // superior: el lado vertical va contra la burbuja
+                // y la punta sale hacia afuera a la altura del
+                // borde superior, como en WhatsApp real.
                 val w = size.width
                 val h = size.height
                 drawPath(
                     androidx.compose.ui.graphics.Path().apply {
                         if (fromMe) {
-                            moveTo(0f, h)
-                            lineTo(w, 0f)
-                            lineTo(w, h)
-                        } else {
                             moveTo(0f, 0f)
-                            lineTo(w, h)
+                            lineTo(w, 0f)
                             lineTo(0f, h)
+                        } else {
+                            moveTo(w, 0f)
+                            lineTo(0f, 0f)
+                            lineTo(w, h)
                         }
                         close()
                     },
