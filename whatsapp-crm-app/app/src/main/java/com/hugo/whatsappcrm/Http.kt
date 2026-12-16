@@ -12,6 +12,9 @@ import java.nio.charset.StandardCharsets
  */
 data class HttpResponse(val status: Int, val body: String)
 
+/** Respuesta binaria (v2.5.1: respaldo crm.db y contactos.xlsx). */
+data class HttpBytesResponse(val status: Int, val bytes: ByteArray, val errorBody: String = "")
+
 interface HttpTransport {
     @Throws(IOException::class)
     fun postJson(url: String, jsonBody: String): HttpResponse
@@ -34,6 +37,13 @@ interface HttpTransport {
     @Throws(IOException::class)
     fun delete(url: String, headers: Map<String, String> = emptyMap()): HttpResponse {
         throw IOException("DELETE no soportado por este transporte")
+    }
+
+    /** GET binario (descargar respaldo/Excel). Por defecto no
+     * soportado, como delete; el transporte real lo implementa. */
+    @Throws(IOException::class)
+    fun getBytes(url: String, headers: Map<String, String> = emptyMap()): HttpBytesResponse {
+        throw IOException("GET binario no soportado por este transporte")
     }
 
     /**
@@ -112,7 +122,7 @@ class HttpUrlConnectionTransport(
             requestMethod = "POST"
             doOutput = true
             connectTimeout = connectTimeoutMs
-            readTimeout = readTimeoutMs
+            readTimeout = 60_000
             setFixedLengthStreamingMode(body.size)
             setRequestProperty("Content-Type", ChatMedia.multipartContentType(boundary))
             setRequestProperty("Accept", "application/json")
@@ -120,6 +130,26 @@ class HttpUrlConnectionTransport(
         }
         conn.outputStream.use { it.write(body) }
         return readResponse(conn)
+    }
+
+    override fun getBytes(url: String, headers: Map<String, String>): HttpBytesResponse {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = connectTimeoutMs
+            // Respaldo/Excel por el túnel pueden tardar más que un JSON.
+            readTimeout = 60_000
+            headers.forEach { (k, v) -> setRequestProperty(k, v) }
+        }
+        val status = conn.responseCode
+        return if (status in 200..299) {
+            val bytes = conn.inputStream.use { it.readBytes() }
+            conn.disconnect()
+            HttpBytesResponse(status, bytes)
+        } else {
+            val err = conn.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() } ?: ""
+            conn.disconnect()
+            HttpBytesResponse(status, ByteArray(0), err)
+        }
     }
 
     private fun readResponse(conn: HttpURLConnection): HttpResponse {

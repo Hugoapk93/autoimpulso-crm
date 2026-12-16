@@ -6,7 +6,7 @@ es el cliente nativo: escanea el QR de **Configuración > Móvil**, se
 vincula y muestra la lista de chats y el chat con burbujas, palomitas y
 envío — sin WebView en ninguna pantalla.
 
-- `applicationId`: **com.hugo.whatsappcrm** · `versionCode` 26 · `versionName` **2.5.0**
+- `applicationId`: **com.hugo.whatsappcrm** · `versionCode` 27 · `versionName` **2.5.1**
 - Kotlin 1.7.20 · compileSdk 33 · minSdk 24 · targetSdk 30 · AGP 7.4.2 · Gradle 7.6.4
 - **v2.3.0 (poderes del panel en el chat):** clip con foto/vídeo,
   documento, audio AAC, contacto, encuesta, sticker y respuestas

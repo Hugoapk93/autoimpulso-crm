@@ -595,4 +595,117 @@ class CrmApi(private val http: HttpTransport = HttpUrlConnectionTransport()) {
         }
         return ApiResult.Ok(Unit)
     }
+    // ---------------- Configuración v27 completa (v2.5.1)
+    // Endpoints reales de routes.js v27, mismos que usa el panel:
+    // POST /api/mobile/public-url, POST /api/mobile/tunnel-settings,
+    // GET /api/backup/download|list|file/:name,
+    // POST /api/backup/restore (multipart campo "backup"),
+    // POST /api/backup/restore-local, GET /api/contacts/export.
+    // El deviceToken vale como credencial de /api (auth.js).
+
+    fun savePublicUrl(serverUrl: String, deviceToken: String, url: String): ApiResult<Unit> {
+        val body = JSONObject().apply { put("url", url.trim()) }.toString()
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/mobile/public-url", body, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo guardar la URL (HTTP ${resp.status})"))
+        }
+        return ApiResult.Ok(Unit)
+    }
+
+    fun saveTunnelSettings(serverUrl: String, deviceToken: String, auto: Boolean, path: String): ApiResult<Unit> {
+        val body = JSONObject().apply {
+            put("auto", auto)
+            if (path.isNotBlank()) put("path", path.trim())
+        }.toString()
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/mobile/tunnel-settings", body, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo guardar el túnel (HTTP ${resp.status})"))
+        }
+        return ApiResult.Ok(Unit)
+    }
+
+    private fun downloadBytes(serverUrl: String, deviceToken: String, path: String, fallback: String): ApiResult<ByteArray> {
+        val resp = try {
+            http.getBytes(serverUrl.trimEnd('/') + path, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.errorBody, "$fallback (HTTP ${resp.status})"))
+        }
+        if (resp.bytes.isEmpty()) return ApiResult.HttpError(resp.status, fallback)
+        return ApiResult.Ok(resp.bytes)
+    }
+
+    /** GET /api/backup/download -> crm.db consistente (VACUUM INTO). */
+    fun downloadBackup(serverUrl: String, deviceToken: String): ApiResult<ByteArray> =
+        downloadBytes(serverUrl, deviceToken, "/api/backup/download", "No se pudo descargar el crm.db")
+
+    /** GET /api/backup/file/:name -> copia automática. */
+    fun downloadBackupFile(serverUrl: String, deviceToken: String, name: String): ApiResult<ByteArray> =
+        downloadBytes(
+            serverUrl, deviceToken,
+            "/api/backup/file/" + java.net.URLEncoder.encode(name, "UTF-8"),
+            "No se pudo descargar ese respaldo"
+        )
+
+    /** GET /api/contacts/export -> contactos.xlsx. */
+    fun exportContacts(serverUrl: String, deviceToken: String): ApiResult<ByteArray> =
+        downloadBytes(serverUrl, deviceToken, "/api/contacts/export", "No se pudo generar el Excel")
+
+    fun listBackups(serverUrl: String, deviceToken: String): ApiResult<List<BackupFile>> {
+        val resp = try {
+            http.get(serverUrl.trimEnd('/') + "/api/backup/list", authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudieron listar los respaldos (HTTP ${resp.status})"))
+        }
+        return ApiResult.Ok(BotSections.parseBackupList(resp.body))
+    }
+
+    /** POST /api/backup/restore, multipart campo "backup" (multer). */
+    fun restoreBackup(serverUrl: String, deviceToken: String, fileName: String, bytes: ByteArray): ApiResult<Unit> {
+        val resp = try {
+            http.postMultipart(
+                serverUrl.trimEnd('/') + "/api/backup/restore",
+                "backup", fileName, "application/octet-stream", bytes, authHeaders(deviceToken)
+            )
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        return try {
+            val json = JSONObject(resp.body)
+            if (resp.status == 200 && json.optBoolean("success", false)) ApiResult.Ok(Unit)
+            else ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo cargar el respaldo (HTTP ${resp.status})"))
+        } catch (e: Exception) {
+            ApiResult.HttpError(resp.status, "Respuesta inválida del servidor (HTTP ${resp.status})")
+        }
+    }
+
+    /** POST /api/backup/restore-local {name}: copia automática. */
+    fun restoreLocalBackup(serverUrl: String, deviceToken: String, name: String): ApiResult<Unit> {
+        val body = JSONObject().apply { put("name", name) }.toString()
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/backup/restore-local", body, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        return try {
+            val json = JSONObject(resp.body)
+            if (resp.status == 200 && json.optBoolean("success", false)) ApiResult.Ok(Unit)
+            else ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo restaurar ese respaldo (HTTP ${resp.status})"))
+        } catch (e: Exception) {
+            ApiResult.HttpError(resp.status, "Respuesta inválida del servidor (HTTP ${resp.status})")
+        }
+    }
 }

@@ -3,6 +3,7 @@ package com.hugo.whatsappcrm
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -74,6 +75,9 @@ class MainActivity : ComponentActivity() {
     /** Vista de Flujo (v2.3.0): "niveles" o "todas", guardada en SecureStore. */
     private var flowViewMode by mutableStateOf(BotSections.FLOW_VIEW_NIVELES)
 
+    /** Tema (v2.5.1): sistema/claro/oscuro, guardado en SecureStore. */
+    private var themeMode by mutableStateOf(BotSections.THEME_SISTEMA)
+
     /** Contactos guardados del bot (v2.3.0, selector del clip). */
     private var savedContacts by mutableStateOf<List<SavedContact>>(emptyList())
 
@@ -107,6 +111,7 @@ class MainActivity : ComponentActivity() {
             ?.takeIf { it.isNotBlank() }
         lastConnError = store.loadLastConnectionError()
         flowViewMode = store.flowViewMode
+        themeMode = store.themeMode
 
         // v2.4.5: sin pantalla previa de permisos. Se entra directo
         // (lista si hay vínculo, escáner si no) y, si la secuencia
@@ -117,8 +122,8 @@ class MainActivity : ComponentActivity() {
         enterApp()
 
         setContent {
-            // Tema claro/oscuro según el teléfono (v2.1.0).
-            CrmTheme {
+            // Tema sistema/claro/oscuro (v2.5.1, Configuración).
+            CrmTheme(themeMode = themeMode) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     key(uiTick) {
                         CrmApp()
@@ -276,9 +281,28 @@ class MainActivity : ComponentActivity() {
                         sections = sectionsStore,
                         botConnected = chatStore.botConnected,
                         lastConnError = lastConnError,
+                        themeMode = themeMode,
+                        onThemeModeChange = { mode ->
+                            store.saveThemeMode(mode)
+                            themeMode = mode
+                        },
                         onRefresh = { loadSection(Section.CONFIG) },
-                        onSaveSettings = { tz, biz, adv, addr, active -> saveSettings(tz, biz, adv, addr, active) },
+                        onSavePatch = { patch, msg -> saveSettingsPatch(patch, msg) },
                         onRestartTunnel = { restartTunnel() },
+                        onSavePublicUrl = { url -> savePublicUrl(url) },
+                        onSaveTunnelSettings = { auto, path -> saveTunnelSettings(auto, path) },
+                        onDownloadBackup = { uri -> downloadToUri(uri, "crm.db descargado") { link ->
+                            api.downloadBackup(link.serverUrl, link.deviceToken)
+                        } },
+                        onDownloadBackupFile = { name, uri -> downloadToUri(uri, "$name descargado") { link ->
+                            api.downloadBackupFile(link.serverUrl, link.deviceToken, name)
+                        } },
+                        onRestoreBackup = { uri -> restoreBackupFromUri(uri) },
+                        onRestoreLocalBackup = { name -> restoreLocalBackup(name) },
+                        onExportContacts = { uri -> downloadToUri(uri, "contactos.xlsx descargado") { link ->
+                            api.exportContacts(link.serverUrl, link.deviceToken)
+                        } },
+                        onRefreshBackups = { loadBackups() },
                         onUnlink = { unlinkMobile() },
                         onOpenContacts = { loadContacts(); screen = AppScreen.Contacts }
                     )
@@ -1090,6 +1114,18 @@ class MainActivity : ComponentActivity() {
                         is ApiResult.HttpError -> Unit
                         is ApiResult.NetworkError -> handleSectionNetworkError(m) { }
                     }
+                    // v2.5.1: pasos para los selectores de errores y
+                    // recordatorio, y lista de respaldos automáticos.
+                    if (sectionsStore.flowSteps.isEmpty()) {
+                        when (val f = api.getFlow(link.serverUrl, link.deviceToken)) {
+                            is ApiResult.Ok -> sectionsStore.applyFlow(f.value)
+                            else -> Unit
+                        }
+                    }
+                    when (val b = api.listBackups(link.serverUrl, link.deviceToken)) {
+                        is ApiResult.Ok -> sectionsStore.applyBackups(b.value)
+                        else -> Unit
+                    }
                 }
             }
             else -> Unit
@@ -1374,16 +1410,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun saveSettings(timezone: String, businessName: String, advisorName: String, address: String, scheduleActive: Boolean) {
+    /** Guardado genérico de Configuración (v2.5.1): parche ya armado
+     * por BotSections, toast honesto y recarga de la sección. */
+    private fun saveSettingsPatch(patch: String, okMessage: String) {
         val link = store.loadLink() ?: return
         sectionsStore.setSaving(true)
         thread {
-            val patch = BotSections.buildSettingsPatchBody(timezone, scheduleActive, businessName, advisorName, address)
             when (val r = api.saveSettings(link.serverUrl, link.deviceToken, patch)) {
                 is ApiResult.Ok -> {
                     runOnUiThread {
-                        sectionsStore.setSaving(false, "Ajustes guardados")
-                        Toast.makeText(this, "Ajustes guardados", Toast.LENGTH_SHORT).show()
+                        sectionsStore.setSaving(false, okMessage)
+                        Toast.makeText(this, okMessage, Toast.LENGTH_SHORT).show()
                     }
                     loadSection(Section.CONFIG)
                 }
@@ -1391,7 +1428,146 @@ class MainActivity : ComponentActivity() {
                     if (r.status == 401) checkLinkAsync()
                     runOnUiThread {
                         sectionsStore.setSaving(false, r.message)
-                        Toast.makeText(this, r.message, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
+
+    private fun configAction(okMessage: String, block: (LinkData) -> ApiResult<Unit>) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            when (val r = block(link)) {
+                is ApiResult.Ok -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, okMessage)
+                        Toast.makeText(this, okMessage, Toast.LENGTH_SHORT).show()
+                    }
+                    loadSection(Section.CONFIG)
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.message)
+                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
+
+    private fun savePublicUrl(url: String) =
+        configAction("URL pública guardada") { link -> api.savePublicUrl(link.serverUrl, link.deviceToken, url) }
+
+    private fun saveTunnelSettings(auto: Boolean, path: String) =
+        configAction("Túnel guardado") { link -> api.saveTunnelSettings(link.serverUrl, link.deviceToken, auto, path) }
+
+    private fun restoreLocalBackup(name: String) =
+        configAction("Respaldo restaurado") { link -> api.restoreLocalBackup(link.serverUrl, link.deviceToken, name) }
+
+    private fun loadBackups() {
+        val link = store.loadLink() ?: return
+        thread {
+            when (val r = api.listBackups(link.serverUrl, link.deviceToken)) {
+                is ApiResult.Ok -> sectionsStore.applyBackups(r.value)
+                is ApiResult.HttpError -> runOnUiThread {
+                    Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                }
+                is ApiResult.NetworkError -> handleSectionNetworkError(r) { }
+            }
+        }
+    }
+
+    /** Descarga binaria a un archivo elegido con SAF (CreateDocument). */
+    private fun downloadToUri(uri: Uri, okMessage: String, block: (LinkData) -> ApiResult<ByteArray>) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            when (val r = block(link)) {
+                is ApiResult.Ok -> {
+                    val written = try {
+                        contentResolver.openOutputStream(uri)?.use { it.write(r.value) }
+                        true
+                    } catch (e: Exception) {
+                        false
+                    }
+                    runOnUiThread {
+                        if (written) {
+                            sectionsStore.setSaving(false, okMessage)
+                            Toast.makeText(this, okMessage, Toast.LENGTH_SHORT).show()
+                        } else {
+                            sectionsStore.setSaving(false, "No se pudo escribir el archivo elegido.")
+                            Toast.makeText(this, "No se pudo escribir el archivo elegido.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.message)
+                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
+                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                    }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
+
+    /** Restaurar desde un crm.db elegido con SAF (OpenDocument). */
+    private fun restoreBackupFromUri(uri: Uri) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            val bytes = try {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val data = input.readBytes()
+                    if (data.size > 50 * 1024 * 1024) null else data
+                }
+            } catch (e: Exception) {
+                null
+            }
+            if (bytes == null || bytes.isEmpty()) {
+                runOnUiThread {
+                    sectionsStore.setSaving(false, "Archivo inválido o mayor de 50 MB.")
+                    Toast.makeText(this, "Archivo inválido o mayor de 50 MB.", Toast.LENGTH_LONG).show()
+                }
+                return@thread
+            }
+            when (val r = api.restoreBackup(link.serverUrl, link.deviceToken, "crm.db", bytes)) {
+                is ApiResult.Ok -> {
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, "Respaldo restaurado")
+                        Toast.makeText(this, "Respaldo restaurado", Toast.LENGTH_SHORT).show()
+                    }
+                    loadSection(Section.CONFIG)
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        sectionsStore.setSaving(false, r.message)
+                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
                     }
                 }
                 is ApiResult.NetworkError -> {

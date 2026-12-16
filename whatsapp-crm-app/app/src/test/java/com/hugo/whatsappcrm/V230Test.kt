@@ -337,7 +337,7 @@ class V230Test {
         val conOpciones = step("M", options = listOf(FlowOption("Uno", "A"), FlowOption("Dos", "B")))
         assertEquals(listOf("Uno", "Dos"), BotSections.flowChildren(conOpciones).map { it.label })
         val conSiguiente = step("M2", nextStep = "X")
-        assertEquals(listOf("Siguiente: X"), BotSections.flowChildren(conSiguiente).map { it.label })
+        assertEquals(listOf("Siguiente"), BotSections.flowChildren(conSiguiente).map { it.label })
         assertEquals("X", BotSections.flowChildren(conSiguiente)[0].nextStep)
         assertEquals(emptyList<FlowOption>(), BotSections.flowChildren(step("FIN")))
     }
@@ -619,10 +619,10 @@ class V230Test {
     @Test
     fun `la version es 2_4_14 versionCode 26 y el artefacto es whatsapp-crm-2_4_14`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 26"))
-        assertTrue(gradle.contains("versionName '2.5.0'"))
+        assertTrue(gradle.contains("versionCode 27"))
+        assertTrue(gradle.contains("versionName '2.5.1'"))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.5.0"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.5.0)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.5.1"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.5.1)"))
     }
 }

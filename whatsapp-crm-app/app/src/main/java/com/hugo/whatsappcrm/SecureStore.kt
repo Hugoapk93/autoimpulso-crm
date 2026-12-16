@@ -141,6 +141,25 @@ class SecureStore(
         return if (plain == BotSections.FLOW_VIEW_TODAS) BotSections.FLOW_VIEW_TODAS else BotSections.FLOW_VIEW_NIVELES
     }
 
+    /** Tema (v2.5.1): sistema/claro/oscuro, preferencia local. */
+    fun saveThemeMode(mode: String) {
+        val safe = when (mode) {
+            BotSections.THEME_CLARO -> BotSections.THEME_CLARO
+            BotSections.THEME_OSCURO -> BotSections.THEME_OSCURO
+            else -> BotSections.THEME_SISTEMA
+        }
+        prefs.edit().putString(KEY_THEME_MODE, crypto.encrypt(safe)).apply()
+    }
+
+    val themeMode: String get() {
+        val blob = prefs.getString(KEY_THEME_MODE, null) ?: return BotSections.THEME_SISTEMA
+        return when (crypto.decrypt(blob)) {
+            BotSections.THEME_CLARO -> BotSections.THEME_CLARO
+            BotSections.THEME_OSCURO -> BotSections.THEME_OSCURO
+            else -> BotSections.THEME_SISTEMA
+        }
+    }
+
     fun clear() {
         // No se borra KEY_FCM_TOKEN: al revincular se reenvía el mismo
         // token; el servidor lo olvida al desvincular (vive junto al vínculo).
@@ -158,5 +177,6 @@ class SecureStore(
         const val KEY_STARTUP_PERMISSION_SEQUENCE = "startup_permission_sequence_v246"
         const val KEY_LAST_CONN_ERROR = "last_conn_error_v1"
         const val KEY_FLOW_VIEW_MODE = "flow_view_mode_v1"
+        const val KEY_THEME_MODE = "theme_mode_v251"
     }
 }

@@ -41,9 +41,11 @@ import org.json.JSONObject
  *  - Marcar leído (grep "unread" en routes.js = 0; ya documentado).
  *  - Subir imágenes a un paso o a una respuesta (POST /api/upload
  *    existe, pero en el teléfono no se suben archivos en este lote).
- *  - Reagendar directo, cambiar el intervalo de cita desde la app ni
- *    editar el horario por día (schedule.days): el panel web lo hace;
- *    la app solo enciende/apaga el horario (schedule.active).
+ *  - Reagendar directo ni cambiar el intervalo de cita desde la app.
+ *    (v2.5.1: el horario por día, variables, errores, recordatorio,
+ *    respaldo y exportar SÍ entraron a Configuración.)
+ *  - Borrar una variable dinámica: el deep merge de POST
+ *    /api/settings fusiona objetos y no puede quitar claves.
  *  - Cerrar la sesión de WhatsApp (POST /api/logout reinicia la
  *    conexión y genera QR nuevo): no se expone en la app para no
  *    romper el bot por un toque.
@@ -89,6 +91,44 @@ data class Appointment(
     val displayName: String get() = name.trim().ifEmpty { phone }
 }
 
+data class ScheduleDay(
+    val day: Int,
+    val active: Boolean,
+    val start: String,
+    val end: String,
+    val offlineMessage: String
+)
+
+data class CustomVar(
+    val key: String,
+    val value: String,
+    val desc: String,
+    val system: Boolean
+)
+
+data class ErrorRule(
+    val tries: Int,
+    val fallback: String,
+    val err1: String,
+    val err2: String,
+    val err3: String
+)
+
+data class GlobalErrors(
+    val active: Boolean,
+    val menu: ErrorRule,
+    val name: ErrorRule,
+    val date: ErrorRule,
+    val mediaAudio: String,
+    val mediaImage: String
+)
+
+data class BackupFile(
+    val name: String,
+    val sizeBytes: Long,
+    val kind: String
+)
+
 data class AppSettings(
     val timezone: String,
     val scheduleActive: Boolean,
@@ -99,7 +139,14 @@ data class AppSettings(
     val schedulerTime: String,
     val schedulerTargetStep: String,
     val mobilePublicUrl: String,
-    val mobileTunnelAuto: Boolean
+    val mobileTunnelAuto: Boolean,
+    // v2.5.1: paridad Configuración v27.
+    val scheduleDays: List<ScheduleDay> = emptyList(),
+    val customVars: List<CustomVar> = emptyList(),
+    val globalErrors: GlobalErrors? = null,
+    val schedulerReactivateBot: Boolean = false,
+    val mobileTunnelPath: String = "",
+    val mobilePublicUrlSource: String = ""
 )
 
 data class MobileStatus(
@@ -327,16 +374,18 @@ object BotSections {
 
     /**
      * Hijos de un paso para los chips (flow.js renderFlowList): si
-     * tiene opciones, una chip por opción (etiqueta -> destino); si
-     * no tiene opciones pero sí next_step, una sola chip "Siguiente:
-     * X". Sin opciones ni next_step no hay chips (fin del flujo).
+     * tiene opciones, una chip por opción; si no tiene opciones
+     * pero sí next_step, una sola chip "Siguiente". v2.5.1 (Hugo):
+     * la tarjeta muestra SOLO el botón, nunca a dónde navega; el
+     * destino vive en nextStep para entrar al tocar, sin pintarse.
+     * Sin opciones ni next_step no hay chips (fin del flujo).
      * Se devuelve como FlowOption con el destino en nextStep; la
      * etiqueta de "Siguiente" la pone la vista.
      */
     fun flowChildren(step: FlowStep): List<FlowOption> {
         if (step.options.isNotEmpty()) return step.options
         if (step.nextStep.isNotBlank()) {
-            return listOf(FlowOption("Siguiente: ${step.nextStep}", step.nextStep))
+            return listOf(FlowOption("Siguiente", step.nextStep))
         }
         return emptyList()
     }
@@ -559,6 +608,51 @@ object BotSections {
         return Models.optStrOrEmpty(entry, "value")
     }
 
+    /** Tema de la app (v2.5.1, panel-sistema): sistema/claro/oscuro. */
+    const val THEME_SISTEMA = "sistema"
+    const val THEME_CLARO = "claro"
+    const val THEME_OSCURO = "oscuro"
+
+    fun resolveDarkTheme(mode: String, systemDark: Boolean): Boolean = when (mode) {
+        THEME_OSCURO -> true
+        THEME_CLARO -> false
+        else -> systemDark
+    }
+
+    /** Días en el orden de escritorio: lunes..domingo (1..6,0). */
+    val SCHEDULE_DAYS: List<Pair<Int, String>> = listOf(
+        1 to "Lunes", 2 to "Martes", 3 to "Miércoles", 4 to "Jueves",
+        5 to "Viernes", 6 to "Sábado", 0 to "Domingo"
+    )
+
+    /** Zonas del selector de escritorio (panel-sistema), valor->etiqueta. */
+    val TIMEZONES: List<Pair<String, String>> = listOf(
+        "America/Matamoros" to "Frontera Noreste (Reynosa / Matamoros)",
+        "America/Mexico_City" to "Centro de México (Monterrey / CDMX)",
+        "America/Mazatlan" to "Pacífico (Mazatlán / Chihuahua)",
+        "America/Tijuana" to "Noroeste (Tijuana / Ensenada)",
+        "America/Bogota" to "Colombia / Perú / Ecuador",
+        "America/Argentina/Buenos_Aires" to "Argentina",
+        "UTC" to "Universal (UTC)"
+    )
+
+    /** Variables de sistema (settings.js SYSTEM_VARIABLES): no editables. */
+    val SYSTEM_VAR_KEYS: Set<String> = setOf(
+        "saludo", "nombre_primer", "nombre", "telefono", "correo",
+        "fecha_nacimiento", "curp", "rfc", "codigo_postal", "producto_interes"
+    )
+
+    /** Variables de negocio (settings.js BUSINESS_VARIABLES). */
+    val BUSINESS_VAR_KEYS: Set<String> = setOf("negocio", "asesor", "ubicacion", "horario")
+
+    private fun parseErrorRule(obj: JSONObject?): ErrorRule = ErrorRule(
+        tries = obj?.optInt("tries", 3) ?: 3,
+        fallback = Models.optStrOrEmpty(obj ?: JSONObject(), "fallback"),
+        err1 = Models.optStrOrEmpty(obj ?: JSONObject(), "err1"),
+        err2 = Models.optStrOrEmpty(obj ?: JSONObject(), "err2"),
+        err3 = Models.optStrOrEmpty(obj ?: JSONObject(), "err3")
+    )
+
     fun parseSettings(body: String): AppSettings? {
         val obj = try {
             JSONObject(body)
@@ -567,6 +661,41 @@ object BotSections {
         }
         val schedule = obj.optJSONObject("schedule")
         val scheduler = obj.optJSONObject("scheduler")
+        val daysObj = schedule?.optJSONObject("days")
+        val days = SCHEDULE_DAYS.map { (d, _) ->
+            val day = daysObj?.optJSONObject(d.toString())
+            ScheduleDay(
+                day = d,
+                active = day?.optBoolean("active", false) ?: false,
+                start = Models.optStrOrEmpty(day ?: JSONObject(), "start").ifEmpty { "09:00" },
+                end = Models.optStrOrEmpty(day ?: JSONObject(), "end").ifEmpty { "18:00" },
+                offlineMessage = Models.optStrOrEmpty(day ?: JSONObject(), "offline_message")
+            )
+        }
+        val varsObj = obj.optJSONObject("customVars")
+        val vars = mutableListOf<CustomVar>()
+        if (varsObj != null) {
+            val keys = varsObj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val entry = varsObj.optJSONObject(key) ?: continue
+                vars += CustomVar(
+                    key = key,
+                    value = Models.optStrOrEmpty(entry, "value"),
+                    desc = Models.optStrOrEmpty(entry, "desc"),
+                    system = entry.optBoolean("system", false) || key in SYSTEM_VAR_KEYS
+                )
+            }
+        }
+        val ge = obj.optJSONObject("globalErrors")
+        val globalErrors = if (ge == null) null else GlobalErrors(
+            active = ge.optBoolean("active", true),
+            menu = parseErrorRule(ge.optJSONObject("menu")),
+            name = parseErrorRule(ge.optJSONObject("name")),
+            date = parseErrorRule(ge.optJSONObject("date")),
+            mediaAudio = Models.optStrOrEmpty(ge.optJSONObject("media") ?: JSONObject(), "audio"),
+            mediaImage = Models.optStrOrEmpty(ge.optJSONObject("media") ?: JSONObject(), "image")
+        )
         return AppSettings(
             timezone = Models.optStrOrEmpty(obj, "timezone").ifEmpty { "America/Matamoros" },
             scheduleActive = schedule?.optBoolean("active", false) ?: false,
@@ -577,7 +706,13 @@ object BotSections {
             schedulerTime = Models.optStrOrEmpty(scheduler ?: JSONObject(), "time"),
             schedulerTargetStep = Models.optStrOrEmpty(scheduler ?: JSONObject(), "target_step"),
             mobilePublicUrl = Models.optStrOrEmpty(obj, "mobilePublicUrl"),
-            mobileTunnelAuto = obj.optBoolean("mobileTunnelAuto", true)
+            mobileTunnelAuto = obj.optBoolean("mobileTunnelAuto", true),
+            scheduleDays = days,
+            customVars = vars.sortedBy { it.key },
+            globalErrors = globalErrors,
+            schedulerReactivateBot = scheduler?.optBoolean("reactivar_bot", false) ?: false,
+            mobileTunnelPath = Models.optStrOrEmpty(obj, "mobileTunnelPath"),
+            mobilePublicUrlSource = Models.optStrOrEmpty(obj, "mobilePublicUrlSource")
         )
     }
 
@@ -603,6 +738,131 @@ object BotSections {
                 put("ubicacion", JSONObject().apply { put("value", address) })
             })
         }.toString()
+    }
+
+    /** Resumen {{horario}} como saveSettings de escritorio. */
+    fun scheduleSummary(days: List<ScheduleDay>): String {
+        val names = SCHEDULE_DAYS.toMap()
+        val parts = days.filter { it.active }.map {
+            "${names[it.day]}: ${it.start.ifEmpty { "09:00" }} a ${it.end.ifEmpty { "18:00" }}"
+        }
+        return if (parts.isEmpty()) "Horario no especificado" else parts.joinToString(", ")
+    }
+
+    /**
+     * Horarios por día (panel-horarios): schedule.days completo +
+     * customVars.horario recalculado, como escritorio. El deep
+     * merge del servidor fusiona cada día sin borrar los demás.
+     */
+    fun buildSchedulePatchBody(days: List<ScheduleDay>): String {
+        val daysJson = JSONObject()
+        for (d in days) {
+            daysJson.put(d.day.toString(), JSONObject().apply {
+                put("active", d.active)
+                put("start", d.start)
+                put("end", d.end)
+                put("offline_message", d.offlineMessage)
+            })
+        }
+        return JSONObject().apply {
+            put("schedule", JSONObject().apply {
+                put("active", days.any { it.active })
+                put("offline_message", "")
+                put("days", daysJson)
+            })
+            put("customVars", JSONObject().apply {
+                put("horario", JSONObject().apply { put("value", scheduleSummary(days)) })
+            })
+        }.toString()
+    }
+
+    /**
+     * Variables dinámicas editables (panel-variables): solo las que
+     * no son de sistema ni de negocio. OJO: el deep merge del bot
+     * NO puede borrar una clave (fusiona objetos), así que borrar
+     * una variable desde la app no es posible sin cambio en el bot;
+     * aquí solo se crea/edita. La clave se normaliza como en
+     * escritorio (minúsculas, sin espacios).
+     */
+    fun normalizeVarKey(key: String): String =
+        key.trim().lowercase().replace(Regex("[^a-z0-9_]+"), "_").trim('_')
+
+    fun buildCustomVarsPatchBody(vars: List<CustomVar>): String {
+        val varsJson = JSONObject()
+        for (v in vars) {
+            val key = normalizeVarKey(v.key)
+            if (key.isEmpty() || key in SYSTEM_VAR_KEYS || key in BUSINESS_VAR_KEYS) continue
+            varsJson.put(key, JSONObject().apply {
+                put("value", v.value)
+                put("desc", v.desc)
+                put("system", false)
+            })
+        }
+        return JSONObject().apply { put("customVars", varsJson) }.toString()
+    }
+
+    private fun errorRuleJson(rule: ErrorRule): JSONObject = JSONObject().apply {
+        put("tries", rule.tries.coerceIn(1, 3))
+        put("fallback", rule.fallback.trim().uppercase())
+        put("err1", rule.err1.trim())
+        put("err2", rule.err2.trim())
+        put("err3", rule.err3.trim())
+    }
+
+    /** Manejo de errores (panel-errores, saveGlobalErrors). */
+    fun buildGlobalErrorsPatchBody(ge: GlobalErrors): String {
+        return JSONObject().apply {
+            put("globalErrors", JSONObject().apply {
+                put("active", ge.active)
+                put("menu", errorRuleJson(ge.menu))
+                put("name", errorRuleJson(ge.name))
+                put("date", errorRuleJson(ge.date))
+                put("media", JSONObject().apply {
+                    put("audio", ge.mediaAudio.trim())
+                    put("image", ge.mediaImage.trim())
+                })
+            })
+        }.toString()
+    }
+
+    /**
+     * Recordatorio de citas (agenda.js saveSchedulerConfig): el
+     * deep merge conserva scheduler.last_run, así que no se
+     * duplican recordatorios al guardar desde la app.
+     */
+    fun buildSchedulerPatchBody(active: Boolean, time: String, targetStep: String, reactivateBot: Boolean): String {
+        return JSONObject().apply {
+            put("scheduler", JSONObject().apply {
+                put("active", active)
+                put("time", time)
+                put("target_step", targetStep.trim().uppercase())
+                put("reactivar_bot", reactivateBot)
+            })
+        }.toString()
+    }
+
+    /** GET /api/backup/list -> {success, backups:[{name,size,kind}]}. */
+    fun parseBackupList(body: String): List<BackupFile> {
+        val obj = try { JSONObject(body) } catch (e: Exception) { return emptyList() }
+        if (!obj.optBoolean("success", false)) return emptyList()
+        val arr = obj.optJSONArray("backups") ?: return emptyList()
+        val out = mutableListOf<BackupFile>()
+        for (i in 0 until arr.length()) {
+            val b = arr.optJSONObject(i) ?: continue
+            val name = Models.optStrOrEmpty(b, "name")
+            if (name.isBlank()) continue
+            out += BackupFile(name, b.optLong("size", 0), Models.optStrOrEmpty(b, "kind"))
+        }
+        return out
+    }
+
+    /** URL pública sin repetir: una sola fila, sin partir feo. */
+    fun tunnelDisplayState(state: String): String = when (state) {
+        "running" -> "Activo"
+        "starting", "verifying", "publishing" -> "Publicando…"
+        "failed" -> "Falló"
+        "idle", "" -> "Apagado"
+        else -> state
     }
 
     fun parseMobileStatus(body: String): MobileStatus? {

@@ -186,8 +186,10 @@ val LocalCrmPalette = staticCompositionLocalOf { LightPalette }
 
 /** Tema de la app: paleta + MaterialTheme según el modo del teléfono. */
 @Composable
-fun CrmTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun CrmTheme(themeMode: String = BotSections.THEME_SISTEMA, content: @Composable () -> Unit) {
+    // v2.5.1: Modo Oscuro de Configuración (sistema/claro/oscuro);
+    // por defecto sigue al teléfono, como hasta la v2.5.0.
+    val dark = BotSections.resolveDarkTheme(themeMode, isSystemInDarkTheme())
     val palette = if (dark) DarkPalette else LightPalette
     // Barra de estado (v2.4.14, pedido de Hugo): del mismo color
     // que la cabecera de la app en cada tema (claro #075E54,

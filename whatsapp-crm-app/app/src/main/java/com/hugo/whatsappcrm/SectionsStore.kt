@@ -65,6 +65,14 @@ class SectionsStore {
         private set
 
     @Volatile
+    var backups: List<BackupFile> = emptyList()
+        private set
+
+    @Volatile
+    var backupsLoaded: Boolean = false
+        private set
+
+    @Volatile
     var saving: Boolean = false
         private set
 
@@ -153,6 +161,12 @@ class SectionsStore {
     fun setSettingsError(message: String) {
         settingsLoading = false
         settingsError = message
+        notifyChange()
+    }
+
+    fun applyBackups(list: List<BackupFile>) {
+        backups = list
+        backupsLoaded = true
         notifyChange()
     }
 
