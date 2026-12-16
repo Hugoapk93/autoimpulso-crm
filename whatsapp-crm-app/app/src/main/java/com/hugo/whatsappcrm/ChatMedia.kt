@@ -263,12 +263,12 @@ object ChatMedia {
      * renderContactPickerList): por nombre o por teléfono, sin
      * importar mayúsculas; como mucho 50 resultados.
      */
-    fun filterContacts(contacts: List<SavedContact>, query: String): List<SavedContact> {
+    fun filterContacts(contacts: List<SavedContact>, query: String, limit: Int = CONTACT_PICKER_MAX): List<SavedContact> {
         val q = query.lowercase().trim()
         val filtered = if (q.isEmpty()) contacts else contacts.filter {
             it.name.lowercase().contains(q) || it.phone.contains(q)
         }
-        return filtered.take(CONTACT_PICKER_MAX)
+        return filtered.take(limit)
     }
 
     // ------------------------------------------------------- botones filtro

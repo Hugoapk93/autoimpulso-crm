@@ -151,9 +151,10 @@ class V221Test {
                 ?: throw AssertionError("no hay $field en la paleta")
             return m.groupValues[1].uppercase()
         }
-        assertEquals("FFF0F2F5", hex(light, "cardBackground"))
+        assertEquals("FFFFFFFF", hex(light, "cardBackground"))
+        assertEquals("FFF0F2F5", hex(light, "globalBackground"))
         assertEquals("FFFFFFFF", hex(light, "surface"))
-        assertEquals("FF1F2C34", hex(dark, "cardBackground"))
+        assertEquals("FF111B21", hex(dark, "cardBackground"))
         assertEquals("FF0B141A", hex(dark, "surface"))
         assertFalse(hex(light, "cardBorder") == hex(light, "cardBackground"))
         assertFalse(hex(dark, "cardBorder") == hex(dark, "cardBackground"))

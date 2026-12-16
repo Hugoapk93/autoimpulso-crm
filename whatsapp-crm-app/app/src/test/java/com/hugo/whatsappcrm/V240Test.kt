@@ -102,13 +102,13 @@ class V240Test {
     fun `la paleta oscura es la exacta de WhatsApp`() {
         assertEquals("FF0B141A", paletteHex("chatBackground", true))
         assertEquals("FF0B141A", paletteHex("headerGreen", true))
-        assertEquals("FF1F2C34", paletteHex("incomingBubble", true))
+        assertEquals("FF202C33", paletteHex("incomingBubble", true))
         assertEquals("FF005C4B", paletteHex("outgoingBubble", true))
         assertEquals("FFE9EDEF", paletteHex("textPrimary", true))
-        assertEquals("FF8696A0", paletteHex("textSecondary", true))
+        assertEquals("FFAEBAC1", paletteHex("textSecondary", true))
         assertEquals("FF00A884", paletteHex("brandGreen", true))
         assertEquals("FF25D366", paletteHex("unreadBadge", true))
-        assertEquals("FF23282C", paletteHex("searchBackground", true))
+        assertEquals("FF1F2C34", paletteHex("searchBackground", true))
         assertEquals("FF222D34", paletteHex("divider", true))
         assertEquals("FF53BDEB", paletteHex("ticksBlue", true))
         assertEquals("FF0B141A", paletteHex("surface", true))
@@ -117,11 +117,11 @@ class V240Test {
     @Test
     fun `la paleta clara es la de WhatsApp real`() {
         assertEquals("FF075E54", paletteHex("headerGreen", false))
-        assertEquals("FFECE5DD", paletteHex("chatBackground", false))
-        assertEquals("FFDCF8C6", paletteHex("outgoingBubble", false))
+        assertEquals("FFEFEAE2", paletteHex("chatBackground", false))
+        assertEquals("FFD9FDD3", paletteHex("outgoingBubble", false))
         assertEquals("FFFFFFFF", paletteHex("incomingBubble", false))
         assertEquals("FF111B21", paletteHex("textPrimary", false))
-        assertEquals("FF667781", paletteHex("textSecondary", false))
+        assertEquals("FF54656F", paletteHex("textSecondary", false))
         assertEquals("FF00A884", paletteHex("brandGreen", false))
         assertEquals("FF25D366", paletteHex("unreadBadge", false))
         assertEquals("FFF0F2F5", paletteHex("searchBackground", false))
@@ -297,13 +297,13 @@ class V240Test {
     }
 
     @Test
-    fun `version 2_4_14 versionCode 25 y artefacto de Actions`() {
+    fun `version 2_4_14 versionCode 26 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 25"))
-        assertTrue(gradle.contains("versionName '2.4.14'"))
+        assertTrue(gradle.contains("versionCode 26"))
+        assertTrue(gradle.contains("versionName '2.5.0'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("whatsapp-crm-2.4.14"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.14)"))
+        assertTrue(workflow.contains("whatsapp-crm-2.5.0"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.5.0)"))
     }
 
     @Test

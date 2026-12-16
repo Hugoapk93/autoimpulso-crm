@@ -115,6 +115,80 @@ data class MobileStatus(
 
 object BotSections {
 
+    // ---- v2.5.0: sistema visual v27 de escritorio (medido en
+    // public/css/styles.css del lote v27: capa v25/v26/v27).
+    const val V27_CARD_RADIUS_DP = 16
+    const val V27_INPUT_RADIUS_DP = 12
+    const val V27_HEADER_MIN_HEIGHT_DP = 64
+    const val V27_STEP_ICON_BOX_DP = 34
+    const val V27_STEP_ICON_RADIUS_DP = 10
+    const val V27_DEST_ICON_BOX_DP = 30
+    const val V27_DEST_ICON_RADIUS_DP = 8
+    const val V27_TYPE_SELECTOR_HEIGHT_DP = 46
+
+    /** Tipos de paso en el orden del selector v26, con su etiqueta. */
+    val STEP_TYPES: List<Pair<String, String>> = listOf(
+        "menu" to "Menú (botones)",
+        "filtro" to "Filtro (asesor)",
+        "input" to "Guardar dato",
+        "message" to "Mensaje",
+        "cita" to "Agendar cita",
+        "cancelar_cita" to "Cancelar cita",
+        "espera_catalogo" to "Mensaje con Espera",
+        "fin_bot" to "Finalizar"
+    )
+
+    fun stepTypeLabel(type: String): String =
+        STEP_TYPES.firstOrNull { it.first == type }?.second ?: "Mensaje"
+
+    /** Un solo mapa tipo -> icono (STEP_ICONS v25); desconocido = mensaje. */
+    fun stepIconKind(type: String): String =
+        if (STEP_TYPES.any { it.first == type }) type else "message"
+
+    /**
+     * Destinos del selector v27: pasos ordenados que coinciden con lo
+     * escrito (sin acentos, guiones bajos como espacios). Escribir un
+     * nombre nuevo sigue creando el paso al guardar, como escritorio.
+     */
+    fun filterStepDestinations(steps: List<FlowStep>, query: String): List<FlowStep> {
+        val q = Models.foldSearch(query).replace('_', ' ').trim()
+        return steps.sortedBy { it.id }.filter {
+            q.isEmpty() || Models.foldSearch(it.id).replace('_', ' ').contains(q)
+        }
+    }
+
+    /** Tipo del destino escrito (icono v27); nuevo/desconocido = mensaje. */
+    fun destinationIconKind(steps: List<FlowStep>, name: String): String =
+        stepIconKind(steps.firstOrNull { it.id.equals(name.trim(), ignoreCase = true) }?.type ?: "message")
+
+    /** Teléfono de contacto nuevo: mínimo 10 dígitos (contacts.js). */
+    fun isValidContactPhone(phone: String): Boolean =
+        phone.count { it.isDigit() } >= 10
+
+    data class NewChatResult(
+        val phone: String,
+        val exists: Boolean,
+        val created: Boolean,
+        val name: String,
+        val currentStep: String
+    )
+
+    /** Respuesta de POST /api/chats/lookup y /api/chats/open (v27). */
+    fun parseNewChatResult(body: String): NewChatResult? {
+        val obj = try { JSONObject(body) } catch (e: Exception) { return null }
+        if (!obj.optBoolean("success", false)) return null
+        val phone = Models.optStrOrEmpty(obj, "phone")
+        if (phone.isBlank()) return null
+        return NewChatResult(
+            phone = phone,
+            exists = obj.optBoolean("exists", false),
+            created = obj.optBoolean("created", false),
+            name = Models.optStrOrEmpty(obj, "name"),
+            currentStep = Models.optStrOrEmpty(obj, "current_step")
+        )
+    }
+
+
     /**
      * FAB "+" (v2.2.2, subido a 96 dp en v2.4.3): espacio libre al
      * final de las listas de Flujo, Preguntas y Agenda para que el

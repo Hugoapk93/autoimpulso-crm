@@ -89,32 +89,24 @@ class NoWebViewTest {
     @Test
     fun `la version es 2_4_5`() {
         val text = findProjectFile("app/build.gradle", "android/app/build.gradle").readText()
-        assertTrue(text.contains("versionCode 25"))
-        assertTrue(text.contains("versionName '2.4.14'"))
+        assertTrue(text.contains("versionCode 26"))
+        assertTrue(text.contains("versionName '2.5.0'"))
     }
 
     @Test
     fun `las pantallas pendientes son marcadores sin datos falsos`() {
+        // v2.5.0: ya no quedan marcadores; Contactos y Nuevo chat
+        // son pantallas nativas reales.
         val src = findProjectFile(
             "app/src/main/java/com/hugo/whatsappcrm/AppScreens.kt",
             "android/app/src/main/java/com/hugo/whatsappcrm/AppScreens.kt",
             "src/main/java/com/hugo/whatsappcrm/AppScreens.kt"
         ).readText()
-        assertTrue(src.contains("Próximamente en nativo"))
-        assertTrue(src.contains("Sin WebView y sin datos falsos"))
-        // v2.2.0: solo Contactos sigue como marcador. Flujo, Preguntas,
-        // Agenda y Configuración ya son pantallas reales (no marcadores).
-        assertTrue("falta el marcador de CONTACTOS", src.contains("CONTACTOS"))
-        for (fn in listOf("fun FlowScreen", "fun FaqScreen", "fun AgendaScreen", "fun ConfigScreen")) {
+        assertFalse(src.contains("Próximamente en nativo"))
+        for (fn in listOf("fun FlowScreen", "fun FaqScreen", "fun AgendaScreen",
+            "fun ConfigScreen", "fun ContactsScreen", "fun NewChatScreen")) {
             assertTrue("falta la pantalla real $fn", src.contains(fn))
         }
-        assertTrue("Flujo ya no es marcador", !placeholderContains(src, "FLUJO"))
-        assertTrue("Config ya no es marcador", !placeholderContains(src, "CONFIG"))
-    }
-
-    private fun placeholderContains(src: String, section: String): Boolean {
-        val block = src.substringAfter("val PLACEHOLDER_TEXT").substringBefore(")")
-        return block.contains(section)
     }
 
     @Test

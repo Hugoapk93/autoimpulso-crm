@@ -244,7 +244,8 @@ class MainActivity : ComponentActivity() {
                 when (s.section) {
                     Section.CHATS -> ChatListScreen(
                         store = chatStore,
-                        onOpenChat = { chat -> openChat(chat.phone) }
+                        onOpenChat = { chat -> openChat(chat.phone) },
+                        onNewChat = { loadContacts(); screen = AppScreen.NewChat }
                     )
                     Section.FLUJO -> FlowScreen(
                         sections = sectionsStore,
@@ -278,9 +279,18 @@ class MainActivity : ComponentActivity() {
                         onRefresh = { loadSection(Section.CONFIG) },
                         onSaveSettings = { tz, biz, adv, addr, active -> saveSettings(tz, biz, adv, addr, active) },
                         onRestartTunnel = { restartTunnel() },
-                        onUnlink = { unlinkMobile() }
+                        onUnlink = { unlinkMobile() },
+                        onOpenContacts = { loadContacts(); screen = AppScreen.Contacts }
                     )
-                    Section.CONTACTOS -> PlaceholderScreen(section = s.section)
+                    Section.CONTACTOS -> ContactsScreen(
+                        contacts = savedContacts,
+                        saving = sectionsStore.saving,
+                        onRefresh = { loadContacts() },
+                        onBack = { screen = AppScreen.Main(Section.CONFIG) },
+                        onOpenChat = { contact -> openNewChatNumber(contact.phone, contact.name) },
+                        onCreate = { name, phone, enable -> createContact(name, phone, enable) },
+                        onDelete = { contact -> deleteContact(contact) }
+                    )
                 }
                 CrmBottomBar(
                     current = s.section,
@@ -291,6 +301,22 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
+            is AppScreen.Contacts -> ContactsScreen(
+                contacts = savedContacts,
+                saving = sectionsStore.saving,
+                onRefresh = { loadContacts() },
+                onBack = { screen = AppScreen.Main(Section.CONFIG) },
+                onOpenChat = { contact -> openNewChatNumber(contact.phone, contact.name) },
+                onCreate = { name, phone, enable -> createContact(name, phone, enable) },
+                onDelete = { contact -> deleteContact(contact) }
+            )
+            is AppScreen.NewChat -> NewChatScreen(
+                contacts = savedContacts,
+                chats = chatStore.chats,
+                onBack = { screen = AppScreen.Main(Section.CHATS) },
+                onOpenExisting = { phone -> openChat(phone) },
+                onOpenNumber = { phone -> openNewChatNumber(phone, null) }
+            )
             is AppScreen.Chat -> {
                 val link = store.loadLink()
                 ChatScreen(
@@ -948,6 +974,58 @@ class MainActivity : ComponentActivity() {
                     runOnUiThread {
                         Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
                     }
+                }
+            }
+        }
+    }
+
+    /** Crear contacto (v2.5.0): upsert como escritorio y recargar. */
+    private fun createContact(name: String, phone: String, enable: Boolean) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            val r = api.createContact(link.serverUrl, link.deviceToken, name, phone, enable)
+            runOnUiThread {
+                sectionsStore.setSaving(false)
+                when (r) {
+                    is ApiResult.Ok -> { Toast.makeText(this, "Contacto creado", Toast.LENGTH_SHORT).show(); loadContacts() }
+                    is ApiResult.HttpError -> Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                    is ApiResult.NetworkError -> Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    /** Borrar contacto (v2.5.0): POST /api/contacts/delete y recargar. */
+    private fun deleteContact(contact: SavedContact) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            val r = api.deleteContact(link.serverUrl, link.deviceToken, contact.phone)
+            runOnUiThread {
+                sectionsStore.setSaving(false)
+                when (r) {
+                    is ApiResult.Ok -> { Toast.makeText(this, "Contacto eliminado", Toast.LENGTH_SHORT).show(); loadContacts() }
+                    is ApiResult.HttpError -> Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                    is ApiResult.NetworkError -> Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    /**
+     * Nuevo chat (v2.5.0, paridad v27): POST /api/chats/open abre la
+     * conversacion SIN enviar nada; si ya existia no se mueve de paso.
+     */
+    private fun openNewChatNumber(phone: String, name: String?) {
+        val link = store.loadLink() ?: return
+        thread {
+            val r = api.openNewChat(link.serverUrl, link.deviceToken, phone, name)
+            runOnUiThread {
+                when (r) {
+                    is ApiResult.Ok -> openChat(r.value.phone)
+                    is ApiResult.HttpError -> Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                    is ApiResult.NetworkError -> Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
                 }
             }
         }

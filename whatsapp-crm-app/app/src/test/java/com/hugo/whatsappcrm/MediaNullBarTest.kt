@@ -273,7 +273,7 @@ class MediaNullBarTest {
         assertTrue(src.contains("0xFF005C4B"))
         assertTrue(src.contains("0xFFE9EDEF"))
         assertTrue(src.contains("0xFF2A3942"))
-        assertTrue(src.contains("0xFFECE5DD"))
+        assertTrue(src.contains("0xFFEFEAE2"))
     }
 
     @Test

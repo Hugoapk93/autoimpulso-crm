@@ -697,3 +697,90 @@ fun WaShareIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifie
         }
     }
 }
+
+/**
+ * Icono de tipo de paso (v2.5.0, STEP_ICONS v25 de escritorio):
+ * menu=lista, filtro=escudo, input=lapiz, message=globo,
+ * cita=calendario con palomita, cancelar_cita=calendario con X,
+ * espera_catalogo=cronometro, fin_bot=bandera. Mismo icono en la
+ * tarjeta, el selector de tipo y el destino (v26/v27).
+ */
+@Composable
+fun StepTypeIcon(type: String, color: Color, iconSize: Dp = 20.dp, modifier: Modifier = Modifier) {
+    WaCanvas(iconSize, modifier) {
+        val w = size.width; val h = size.height
+        when (BotSections.stepIconKind(type)) {
+            "menu" -> {
+                for (i in 0..2) {
+                    val y = h * (0.28f + i * 0.22f)
+                    drawCircle(color, w * 0.045f, Offset(w * 0.22f, y))
+                    waLine(color, Offset(w * 0.38f, y), Offset(w * 0.82f, y), w)
+                }
+            }
+            "filtro" -> {
+                waPath(color, w) {
+                    moveTo(w * 0.50f, h * 0.12f)
+                    lineTo(w * 0.80f, h * 0.24f); lineTo(w * 0.80f, h * 0.48f)
+                    cubicTo(w * 0.80f, h * 0.70f, w * 0.66f, h * 0.82f, w * 0.50f, h * 0.90f)
+                    cubicTo(w * 0.34f, h * 0.82f, w * 0.20f, h * 0.70f, w * 0.20f, h * 0.48f)
+                    lineTo(w * 0.20f, h * 0.24f); close()
+                }
+                waLine(color, Offset(w * 0.38f, h * 0.50f), Offset(w * 0.47f, h * 0.60f), w)
+                waLine(color, Offset(w * 0.47f, h * 0.60f), Offset(w * 0.64f, h * 0.40f), w)
+            }
+            "input" -> {
+                waPath(color, w) {
+                    moveTo(w * 0.68f, h * 0.16f); lineTo(w * 0.84f, h * 0.32f)
+                    lineTo(w * 0.40f, h * 0.76f); lineTo(w * 0.20f, h * 0.82f)
+                    lineTo(w * 0.26f, h * 0.62f); close()
+                }
+                waLine(color, Offset(w * 0.60f, h * 0.24f), Offset(w * 0.76f, h * 0.40f), w)
+            }
+            "cita", "cancelar_cita" -> {
+                drawRoundRect(color, topLeft = Offset(w * 0.16f, h * 0.22f),
+                    size = Size(w * 0.68f, h * 0.64f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.10f, w * 0.10f),
+                    style = waStroke(w))
+                waLine(color, Offset(w * 0.16f, h * 0.40f), Offset(w * 0.84f, h * 0.40f), w)
+                waLine(color, Offset(w * 0.34f, h * 0.14f), Offset(w * 0.34f, h * 0.30f), w)
+                waLine(color, Offset(w * 0.66f, h * 0.14f), Offset(w * 0.66f, h * 0.30f), w)
+                if (type == "cita") {
+                    waLine(color, Offset(w * 0.36f, h * 0.64f), Offset(w * 0.47f, h * 0.74f), w)
+                    waLine(color, Offset(w * 0.47f, h * 0.74f), Offset(w * 0.66f, h * 0.54f), w)
+                } else {
+                    waLine(color, Offset(w * 0.40f, h * 0.56f), Offset(w * 0.62f, h * 0.76f), w)
+                    waLine(color, Offset(w * 0.62f, h * 0.56f), Offset(w * 0.40f, h * 0.76f), w)
+                }
+            }
+            "espera_catalogo" -> {
+                drawCircle(color, w * 0.32f, Offset(w * 0.50f, h * 0.58f), style = waStroke(w))
+                waLine(color, Offset(w * 0.50f, h * 0.58f), Offset(w * 0.50f, h * 0.40f), w)
+                waLine(color, Offset(w * 0.50f, h * 0.58f), Offset(w * 0.64f, h * 0.66f), w)
+                waLine(color, Offset(w * 0.38f, h * 0.14f), Offset(w * 0.62f, h * 0.14f), w)
+                waLine(color, Offset(w * 0.50f, h * 0.14f), Offset(w * 0.50f, h * 0.26f), w)
+            }
+            "fin_bot" -> {
+                waLine(color, Offset(w * 0.28f, h * 0.12f), Offset(w * 0.28f, h * 0.90f), w)
+                waFilledPath(color) {
+                    moveTo(w * 0.28f, h * 0.16f); lineTo(w * 0.80f, h * 0.28f)
+                    lineTo(w * 0.28f, h * 0.44f); close()
+                }
+            }
+            else -> {
+                waPath(color, w) {
+                    moveTo(w * 0.20f, h * 0.22f)
+                    lineTo(w * 0.80f, h * 0.22f)
+                    quadraticBezierTo(w * 0.86f, h * 0.22f, w * 0.86f, h * 0.30f)
+                    lineTo(w * 0.86f, h * 0.58f)
+                    quadraticBezierTo(w * 0.86f, h * 0.66f, w * 0.78f, h * 0.66f)
+                    lineTo(w * 0.42f, h * 0.66f); lineTo(w * 0.24f, h * 0.84f)
+                    lineTo(w * 0.24f, h * 0.66f)
+                    quadraticBezierTo(w * 0.14f, h * 0.66f, w * 0.14f, h * 0.58f)
+                    lineTo(w * 0.14f, h * 0.30f)
+                    quadraticBezierTo(w * 0.14f, h * 0.22f, w * 0.20f, h * 0.22f)
+                    close()
+                }
+            }
+        }
+    }
+}

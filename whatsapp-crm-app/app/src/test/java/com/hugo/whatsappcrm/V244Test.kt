@@ -286,14 +286,14 @@ class V244Test {
         assertEquals("FF0B141A", paletteHex("surface", true))
         assertEquals("FF0B141A", paletteHex("headerGreen", true))
         assertEquals("FF0B141A", paletteHex("chatBackground", true))
-        assertEquals("FF23282C", paletteHex("searchBackground", true))
+        assertEquals("FF1F2C34", paletteHex("searchBackground", true))
         assertEquals("FFE9EDEF", paletteHex("textPrimary", true))
-        assertEquals("FF8696A0", paletteHex("textSecondary", true))
+        assertEquals("FFAEBAC1", paletteHex("textSecondary", true))
         val dark = mainSrc("CrmTheme.kt").substringAfter("val DarkPalette")
-        assertFalse("sin azul marino #111B21 en los fondos oscuros", dark.contains("0xFF111B21"))
+        assertTrue("tarjeta v27 #111B21 sobre fondo #0B141A", dark.contains("0xFF111B21"))
         // Las superficies elevadas siguen distinguiéndose del negro.
-        assertEquals("FF1F2C34", paletteHex("cardBackground", true))
-        assertEquals("FF1F2C34", paletteHex("incomingBubble", true))
+        assertEquals("FF111B21", paletteHex("cardBackground", true))
+        assertEquals("FF202C33", paletteHex("incomingBubble", true))
         assertEquals("FF000000", paletteHex("floatingBarBackground", true)) // v2.4.6: píldora negra
         // Claro intacto.
         assertEquals("FFFFFFFF", paletteHex("surface", false))

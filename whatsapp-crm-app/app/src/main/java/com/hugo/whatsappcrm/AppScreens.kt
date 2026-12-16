@@ -127,14 +127,12 @@ sealed class AppScreen {
     data class Scanner(val message: String?) : AppScreen()
     data class Main(val section: Section) : AppScreen()
     data class Chat(val phone: String) : AppScreen()
+    // v2.5.0: Contactos (desde Configuracion) y Nuevo chat (desde
+    // la lista), nativos, sin tocar la pildora de 5 secciones.
+    object Contacts : AppScreen()
+    object NewChat : AppScreen()
 }
 
-val PLACEHOLDER_TEXT = mapOf(
-    // v2.2.0: Flujo, Preguntas, Agenda y Configuración ya son nativas
-    // de verdad; solo Contactos sigue como marcador (no está en la
-    // barra inferior y llega en un lote posterior, no como pantalla rota).
-    Section.CONTACTOS to "Los contactos guardados del bot llegarán nativos en el siguiente lote."
-)
 
 // ------------------------------------------------------------ componentes
 @Composable
@@ -420,7 +418,8 @@ fun StartupPermissionSequenceHost(
 @Composable
 fun ChatListScreen(
     store: ChatStore,
-    onOpenChat: (ChatUser) -> Unit
+    onOpenChat: (ChatUser) -> Unit,
+    onNewChat: () -> Unit = {}
 ) {
     // v2.1.0: la cabecera es solo el título. Sin indicador de bot
     // conectado (punto verde + "Bot conectado") y sin botón
@@ -475,14 +474,29 @@ fun ChatListScreen(
                     .background(CrmColors.HeaderGreen),
                 contentAlignment = Alignment.CenterStart
             ) {
-                Text(
-                    text = "WhatsApp CRM",
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    modifier = Modifier.padding(start = 16.dp)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "WhatsApp CRM",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                    // Nuevo chat (v2.5.0, paridad v27): como el boton
+                    // de la lista de escritorio; abre la pantalla de
+                    // buscar contacto/numero sin enviar nada.
+                    Text(
+                        text = "Nuevo chat", color = Color.White, fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.background(Color(0x33FFFFFF), RoundedCornerShape(999.dp))
+                            .clickable { onNewChat() }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
             }
         }
     ) { padding ->
@@ -2810,10 +2824,10 @@ private fun SectionCard(
             .fillMaxWidth()
             .padding(vertical = 8.dp)
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(BotSections.V27_CARD_RADIUS_DP.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = androidx.compose.foundation.BorderStroke(1.dp, CrmColors.CardBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         content()
     }
@@ -2872,24 +2886,164 @@ private fun FlowViewToggleButton(label: String, selected: Boolean, onClick: () -
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Encabezado de seccion v27 (view-header): alto minimo 64 dp, fondo
+ * #f0f2f5 claro / #202c33 oscuro, titulo 19 sp negrita y accion
+ * Actualizar como pildora verde suave. La cabecera del chat y la
+ * lista conservan el verde que Hugo pulio (decision en NOTAS.md).
+ */
 @Composable
-private fun SectionTopBar(title: String, onRefresh: () -> Unit) {
-    TopAppBar(
-        title = {
-            Text(text = title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        },
-        actions = {
-            Text(
-                text = "Actualizar",
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(end = 16.dp).clickable { onRefresh() }
-            )
-        },
-        colors = TopAppBarDefaults.smallTopAppBarColors(containerColor = CrmColors.HeaderGreen)
-    )
+private fun SectionTopBar(title: String, onRefresh: () -> Unit, onBack: (() -> Unit)? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .heightIn(min = BotSections.V27_HEADER_MIN_HEIGHT_DP.dp)
+            .background(CrmColors.SectionHeaderBackground)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (onBack != null) {
+            WaBackIcon(color = CrmColors.PrimaryDark, iconSize = 22.dp,
+                modifier = Modifier.padding(end = 10.dp).clickable { onBack() })
+        }
+        Text(text = title, color = CrmColors.TextPrimary, fontSize = 19.sp,
+            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(
+            text = "Actualizar", color = CrmColors.PrimaryDark, fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
+                .clickable { onRefresh() }.padding(horizontal = 14.dp, vertical = 7.dp)
+        )
+    }
+}
+
+/** Caja de icono de paso v25/v27: 34 dp, radio 10, verde suave. */
+@Composable
+private fun StepIconBox(type: String, boxDp: Int = BotSections.V27_STEP_ICON_BOX_DP) {
+    Box(
+        modifier = Modifier.size(boxDp.dp)
+            .background(CrmColors.PrimarySoft, RoundedCornerShape(BotSections.V27_STEP_ICON_RADIUS_DP.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        StepTypeIcon(type = type, color = CrmColors.PrimaryDark, iconSize = (boxDp * 0.58f).dp)
+    }
+}
+
+/** Selector de tipo v26: boton 46 dp con icono+etiqueta y lista con icono por tipo. */
+@Composable
+private fun StepTypeSelector(selected: String, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .height(BotSections.V27_TYPE_SELECTOR_HEIGHT_DP.dp)
+                .background(CrmColors.InputBackground, RoundedCornerShape(12.dp))
+                .border(1.dp, CrmColors.CardBorder, RoundedCornerShape(12.dp))
+                .clickable { open = !open }.padding(start = 6.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StepIconBox(type = selected)
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(text = BotSections.stepTypeLabel(selected), fontSize = 15.sp,
+                color = CrmColors.TextPrimary, modifier = Modifier.weight(1f))
+            Text(text = if (open) "▴" else "▾", color = CrmColors.TextSecondary, fontSize = 14.sp)
+        }
+        if (open) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    .background(CrmColors.CardBackground, RoundedCornerShape(14.dp))
+                    .border(1.dp, CrmColors.CardBorder, RoundedCornerShape(14.dp))
+                    .padding(6.dp)
+            ) {
+                BotSections.STEP_TYPES.forEach { (value, label) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .background(
+                                if (value == selected) CrmColors.PrimarySoft else Color.Transparent,
+                                RoundedCornerShape(10.dp)
+                            )
+                            .clickable { onSelect(value); open = false }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StepIconBox(type = value, boxDp = 32)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(text = label, fontSize = 15.sp, color = CrmColors.TextPrimary,
+                            fontWeight = if (value == selected) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f))
+                        if (value == selected) Text(text = "✓", color = CrmColors.PrimaryDark, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Destino v27: campo buscable con icono del tipo a la izquierda;
+ * la lista muestra icono + nombre + tipo. Nombre nuevo = paso nuevo
+ * al guardar, igual que escritorio.
+ */
+@Composable
+private fun DestinationPicker(
+    value: String,
+    onValueChange: (String) -> Unit,
+    steps: List<FlowStep>,
+    label: String
+) {
+    var open by remember { mutableStateOf(false) }
+    val matches = remember(steps, value) { BotSections.filterStepDestinations(steps, value) }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(BotSections.V27_DEST_ICON_BOX_DP.dp)
+                    .background(CrmColors.PrimarySoft, RoundedCornerShape(BotSections.V27_DEST_ICON_RADIUS_DP.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                StepTypeIcon(type = BotSections.destinationIconKind(steps, value),
+                    color = CrmColors.PrimaryDark, iconSize = 17.dp)
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                SectionTextField(
+                    value = value,
+                    onValueChange = { onValueChange(it); open = true },
+                    label = label
+                )
+            }
+            Text(text = if (open) "▴" else "▾", color = CrmColors.TextSecondary, fontSize = 14.sp,
+                modifier = Modifier.padding(start = 8.dp).clickable { open = !open })
+        }
+        if (open) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    .heightIn(max = 300.dp).verticalScroll(rememberScrollState())
+                    .background(CrmColors.CardBackground, RoundedCornerShape(14.dp))
+                    .border(1.dp, CrmColors.CardBorder, RoundedCornerShape(14.dp))
+                    .padding(6.dp)
+            ) {
+                if (matches.isEmpty()) {
+                    Text(text = "Nombre nuevo = paso nuevo", fontSize = 13.sp,
+                        color = CrmColors.TextSecondary, modifier = Modifier.padding(10.dp))
+                }
+                matches.forEach { step ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable { onValueChange(step.id); open = false }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StepIconBox(type = step.type, boxDp = BotSections.V27_DEST_ICON_BOX_DP)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(text = step.id, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            color = CrmColors.TextPrimary, modifier = Modifier.weight(1f),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(text = BotSections.stepTypeLabel(step.type), fontSize = 12.sp,
+                            color = CrmColors.TextSecondary)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -2934,10 +3088,10 @@ private fun SectionTextField(
         onValueChange = onValueChange,
         label = { Text(label, color = CrmColors.TextSecondary) },
         singleLine = singleLine,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(BotSections.V27_INPUT_RADIUS_DP.dp),
         colors = TextFieldDefaults.textFieldColors(
-            containerColor = CrmColors.SearchBackground,
-            focusedIndicatorColor = Color.Transparent,
+            containerColor = CrmColors.InputBackground,
+            focusedIndicatorColor = CrmColors.BrandGreen,
             unfocusedIndicatorColor = Color.Transparent
         ),
         modifier = modifier.fillMaxWidth()
@@ -2976,6 +3130,7 @@ fun FlowScreen(
     }
 
     Scaffold(
+        containerColor = CrmColors.GlobalBackground,
         topBar = { SectionTopBar("Flujo", onRefresh) },
         floatingActionButton = { SectionFab { showCreate = true } }
     ) { padding ->
@@ -3067,16 +3222,22 @@ fun FlowScreen(
                 SectionCard(
                     onClick = { selectedId = if (selectedId == step.id) null else step.id }
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            StepIconBox(type = step.type)
+                            Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = step.id,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                                 color = CrmColors.TextPrimary,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
-                            Text(text = step.type, fontSize = 13.sp, color = CrmColors.BrandGreen)
+                            Text(text = BotSections.stepTypeLabel(step.type), fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold, color = CrmColors.PrimaryDark,
+                                modifier = Modifier.background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp))
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(text = step.summary, fontSize = 14.sp, color = CrmColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -3101,17 +3262,27 @@ fun FlowScreen(
                         if (children.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(8.dp))
                             children.forEach { child ->
-                                Text(
-                                    text = child.label + " →",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CrmColors.BrandGreen,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth().clickable {
-                                        flowPath = BotSections.enterFlowStep(flowPath, child.nextStep)
-                                    }.padding(vertical = 4.dp)
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                        .background(CrmColors.PrimarySoft, RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            flowPath = BotSections.enterFlowStep(flowPath, child.nextStep)
+                                        }.padding(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    StepTypeIcon(
+                                        type = BotSections.destinationIconKind(steps, child.nextStep),
+                                        color = CrmColors.PrimaryDark, iconSize = 16.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = child.label + " → " + child.nextStep,
+                                        fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                        color = CrmColors.PrimaryDark, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
                             }
                         } else {
                             Spacer(modifier = Modifier.height(8.dp))
@@ -3128,6 +3299,7 @@ fun FlowScreen(
                 if (selected?.id == step.id) {
                     FlowStepEditor(
                         step = step,
+                        steps = steps,
                         saving = sections.saving,
                         onSave = { msg, next, opts -> onSaveStep(step, msg, next, opts) },
                         onDelete = { onDeleteStep(step) },
@@ -3170,7 +3342,7 @@ private fun CreateFlowStepDialog(
             Column {
                 SectionTextField(value = newId, onValueChange = { newId = it }, label = "ID del paso (p. ej. BIENVENIDA)")
                 Spacer(modifier = Modifier.height(8.dp))
-                SectionTextField(value = newType, onValueChange = { newType = it }, label = "Tipo: message, menu, filtro, cita o input")
+                StepTypeSelector(selected = newType, onSelect = { newType = it })
                 Spacer(modifier = Modifier.height(8.dp))
                 SectionTextField(value = newMsg, onValueChange = { newMsg = it }, label = "Mensaje del paso", singleLine = false)
             }
@@ -3195,6 +3367,7 @@ private fun CreateFlowStepDialog(
 @Composable
 private fun FlowStepEditor(
     step: FlowStep,
+    steps: List<FlowStep>,
     saving: Boolean,
     onSave: (String, String, List<FlowOption>) -> Unit,
     onDelete: () -> Unit,
@@ -3205,11 +3378,15 @@ private fun FlowStepEditor(
     var options by remember(step) { mutableStateOf(step.options) }
     SectionCard(containerColor = CrmColors.SearchBackground) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-            Text(text = "Editar ${step.id} (${step.type})", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = CrmColors.TextPrimary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StepIconBox(type = step.type)
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(text = "Editar ${step.id}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = CrmColors.TextPrimary)
+            }
             Spacer(modifier = Modifier.height(8.dp))
             SectionTextField(value = message, onValueChange = { message = it }, label = "Mensaje", singleLine = false)
             Spacer(modifier = Modifier.height(8.dp))
-            SectionTextField(value = nextStep, onValueChange = { nextStep = it }, label = "Siguiente paso (ID, vacío si no hay)")
+            DestinationPicker(value = nextStep, onValueChange = { nextStep = it }, steps = steps, label = "Siguiente paso")
             if (step.type == "menu" || step.type == "filtro" || options.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(text = "Opciones", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = CrmColors.TextPrimary)
@@ -3227,12 +3404,13 @@ private fun FlowStepEditor(
                                 label = "Texto del botón"
                             )
                             Spacer(modifier = Modifier.height(4.dp))
-                            SectionTextField(
+                            DestinationPicker(
                                 value = opt.nextStep,
                                 onValueChange = { v ->
                                     options = options.toMutableList().also { it[index] = it[index].copy(nextStep = v) }
                                 },
-                                label = "Destino (ID del paso)"
+                                steps = steps,
+                                label = "Destino"
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -3300,6 +3478,7 @@ fun FaqScreen(
     val selected = rules.find { it.id == selectedId }
 
     Scaffold(
+        containerColor = CrmColors.GlobalBackground,
         topBar = { SectionTopBar("Preguntas", onRefresh) },
         floatingActionButton = { SectionFab { showCreate = true } }
     ) { padding ->
@@ -3318,7 +3497,7 @@ fun FaqScreen(
                     isEmpty = rules.isEmpty()
                 )
                 Text(
-                    text = "Cada respuesta se activa cuando el cliente escribe una de sus palabras clave. La pregunta más parecida a lo que escribió el cliente es la que contesta el bot.",
+                    text = "La respuesta más parecida a lo que escriba el cliente es la que contesta.",
                     fontSize = 13.sp,
                     color = CrmColors.TextSecondary,
                     modifier = Modifier.padding(vertical = 8.dp)
@@ -3464,6 +3643,7 @@ fun AgendaScreen(
     var showCreate by remember { mutableStateOf(false) }
 
     Scaffold(
+        containerColor = CrmColors.GlobalBackground,
         topBar = { SectionTopBar("Agenda", onRefresh) },
         floatingActionButton = { SectionFab { showCreate = true } }
     ) { padding ->
@@ -3632,7 +3812,8 @@ fun ConfigScreen(
     onRefresh: () -> Unit,
     onSaveSettings: (String, String, String, String, Boolean) -> Unit,
     onRestartTunnel: () -> Unit,
-    onUnlink: () -> Unit
+    onUnlink: () -> Unit,
+    onOpenContacts: () -> Unit = {}
 ) {
     val settings = sections.settings
     val mobile = sections.mobileStatus
@@ -3663,7 +3844,7 @@ fun ConfigScreen(
         )
     }
 
-    Scaffold(topBar = { SectionTopBar("Configuración", onRefresh) }) { padding ->
+    Scaffold(containerColor = CrmColors.GlobalBackground, topBar = { SectionTopBar("Configuración", onRefresh) }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
             // Espacio al final (v2.4.3): 96 dp enteros, porque la
@@ -3682,6 +3863,27 @@ fun ConfigScreen(
                 )
             }
             item {
+                // Contactos (v2.5.0): vive aqui, en Configuracion,
+                // para no romper la pildora de 5 secciones de Hugo.
+                SectionCard(onClick = onOpenContacts) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier.size(38.dp)
+                                .background(CrmColors.PrimarySoft, RoundedCornerShape(11.dp)),
+                            contentAlignment = Alignment.Center
+                        ) { StepTypeIcon(type = "filtro", color = CrmColors.PrimaryDark, iconSize = 20.dp) }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = "Contactos", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
+                            Text(text = "Contactos guardados del bot", fontSize = 13.sp, color = CrmColors.TextSecondary)
+                        }
+                        Text(text = "›", fontSize = 20.sp, color = CrmColors.TextSecondary)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(text = "Bot y conexión", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -3737,7 +3939,7 @@ fun ConfigScreen(
                     Switch(checked = scheduleActive, onCheckedChange = { scheduleActive = it })
                 }
                 Text(
-                    text = "Apagado, el bot no aplica el horario por día. Los horarios por día se editan en el panel web.",
+                    text = "Los horarios por día se editan en escritorio.",
                     fontSize = 13.sp,
                     color = CrmColors.TextSecondary
                 )
@@ -3770,7 +3972,7 @@ fun ConfigScreen(
                     color = if (lastConnError != null) CrmColors.ErrorRed else CrmColors.TextSecondary
                 )
                 Text(
-                    text = "Aquí queda el texto del último fallo (por ejemplo, el host que ya no resolvió). No se muestra en rojo en la lista.",
+                    text = "Último fallo de conexión en este teléfono.",
                     fontSize = 13.sp,
                     color = CrmColors.TextSecondary
                 )
@@ -3786,7 +3988,7 @@ fun ConfigScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "La app no cierra la sesión de WhatsApp del bot ni borra datos: eso solo se hace desde el panel web.",
+                    text = "No cierra la sesión de WhatsApp del bot.",
                     fontSize = 13.sp,
                     color = CrmColors.TextSecondary
                 )
@@ -3796,39 +3998,216 @@ fun ConfigScreen(
     }
 }
 
-// -------------------------------------------------------------- marcador
+
+// ------------------------------------------------ contactos (v2.5.0)
+/**
+ * Contactos guardados del bot, nativo (paridad v27): buscar, crear
+ * (upsert POST /api/contacts/update, como saveNewContact), borrar
+ * (POST /api/contacts/delete, como executeDelete) y tocar un
+ * contacto abre su chat sin enviar nada. Vive en Configuración
+ * para no romper la píldora de 5 secciones.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlaceholderScreen(section: Section) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(CrmColors.PlaceholderBg)
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(text = section.title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary)
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = "Próximamente en nativo",
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold,
-            color = CrmColors.BrandGreen
+fun ContactsScreen(
+    contacts: List<SavedContact>,
+    saving: Boolean,
+    onRefresh: () -> Unit,
+    onBack: () -> Unit,
+    onOpenChat: (SavedContact) -> Unit,
+    onCreate: (String, String, Boolean) -> Unit,
+    onDelete: (SavedContact) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var showCreate by remember { mutableStateOf(false) }
+    var toDelete by remember { mutableStateOf<SavedContact?>(null) }
+    val visible = remember(contacts, query) { ChatMedia.filterContacts(contacts, query, Int.MAX_VALUE) }
+
+    if (showCreate) {
+        var name by remember { mutableStateOf("") }
+        var phone by remember { mutableStateOf("") }
+        var enable by remember { mutableStateOf(true) }
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text(text = "Nuevo contacto", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
+            text = {
+                Column {
+                    SectionTextField(value = name, onValueChange = { name = it }, label = "Nombre")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SectionTextField(value = phone, onValueChange = { phone = it }, label = "Teléfono")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = "Bot activado", fontSize = 15.sp, color = CrmColors.TextPrimary,
+                            modifier = Modifier.weight(1f))
+                        Switch(checked = enable, onCheckedChange = { enable = it })
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { onCreate(name.trim(), phone.trim(), enable); showCreate = false },
+                    enabled = BotSections.isValidContactPhone(phone) && !saving,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                ) { Text(text = "Crear contacto", color = Color.White) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreate = false }) {
+                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
+                }
+            }
         )
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = PLACEHOLDER_TEXT[section] ?: "",
-            fontSize = 15.sp,
-            color = CrmColors.TextSecondary,
-            textAlign = TextAlign.Center
+    }
+    toDelete?.let { contact ->
+        AlertDialog(
+            onDismissRequest = { toDelete = null },
+            title = { Text(text = "¿Eliminar contacto?", fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary) },
+            text = { Text(text = contact.name.ifBlank { contact.phone }) },
+            confirmButton = {
+                Button(
+                    onClick = { onDelete(contact); toDelete = null },
+                    enabled = !saving,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.ErrorRed)
+                ) { Text(text = "Eliminar", color = Color.White) }
+            },
+            dismissButton = {
+                TextButton(onClick = { toDelete = null }) {
+                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
+                }
+            }
         )
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = "Sin WebView y sin datos falsos: esta pantalla aún no tiene su versión nativa.",
-            fontSize = 14.sp,
-            color = CrmColors.TextSecondary,
-            textAlign = TextAlign.Center
-        )
+    }
+
+    Scaffold(
+        containerColor = CrmColors.GlobalBackground,
+        topBar = { SectionTopBar("Contactos", onRefresh, onBack = onBack) },
+        floatingActionButton = { SectionFab { showCreate = true } }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = BotSections.FAB_BOTTOM_PADDING_DP.dp)
+        ) {
+            item {
+                SectionTextField(value = query, onValueChange = { query = it }, label = "Buscar contactos")
+                Spacer(modifier = Modifier.height(8.dp))
+                if (visible.isEmpty()) {
+                    Text(text = "Sin contactos guardados.", fontSize = 15.sp,
+                        color = CrmColors.TextSecondary, modifier = Modifier.padding(16.dp))
+                }
+            }
+            items(visible, key = { it.phone }) { contact ->
+                SectionCard(onClick = { onOpenChat(contact) }) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        InitialsAvatar(phone = contact.phone, name = contact.name, sizeDp = 44)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = contact.name.ifBlank { contact.phone },
+                                fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                                color = CrmColors.TextPrimary, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                            Text(text = contact.phone, fontSize = 13.sp, color = CrmColors.TextSecondary)
+                        }
+                        WaCloseIcon(color = CrmColors.ErrorRed, iconSize = 18.dp,
+                            modifier = Modifier.clickable { toDelete = contact }.padding(6.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------ nuevo chat (v2.5.0)
+/**
+ * Nuevo chat como escritorio v27: buscar entre contactos/chats o
+ * escribir un número; tocar el resultado abre el chat SIN enviar
+ * nada (POST /api/chats/open) y sin pantalla intermedia, como Hugo
+ * lo dejó en escritorio. La bienvenida se manda desde el chat con
+ * el rayito, igual que allá.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NewChatScreen(
+    contacts: List<SavedContact>,
+    chats: List<ChatUser>,
+    onBack: () -> Unit,
+    onOpenExisting: (String) -> Unit,
+    onOpenNumber: (String) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val contactMatches = remember(contacts, query) {
+        if (query.isBlank()) contacts else ChatMedia.filterContacts(contacts, query)
+    }
+    val digits = query.filter { it.isDigit() }
+    Scaffold(
+        containerColor = CrmColors.GlobalBackground,
+        topBar = { SectionTopBar("Nuevo chat", onRefresh = {}, onBack = onBack) }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = FLOATING_BAR_LIST_BOTTOM_PADDING_DP.dp)
+        ) {
+            item {
+                SectionTextField(value = query, onValueChange = { query = it },
+                    label = "Nombre o número de teléfono")
+                Spacer(modifier = Modifier.height(8.dp))
+                if (BotSections.isValidContactPhone(query)) {
+                    SectionCard(onClick = { onOpenNumber(query.trim()) }) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            StepIconBox(type = "message")
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(text = "Abrir chat con $digits", fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp, color = CrmColors.TextPrimary)
+                                Text(text = "Sin enviar nada", fontSize = 13.sp,
+                                    color = CrmColors.TextSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+            items(contactMatches, key = { "c-" + it.phone }) { contact ->
+                SectionCard(onClick = { onOpenNumber(contact.phone) }) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        InitialsAvatar(phone = contact.phone, name = contact.name, sizeDp = 44)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(text = contact.name.ifBlank { contact.phone },
+                                fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                                color = CrmColors.TextPrimary, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                            Text(text = contact.phone, fontSize = 13.sp,
+                                color = CrmColors.TextSecondary)
+                        }
+                    }
+                }
+            }
+            if (query.isNotBlank()) {
+                val chatMatches = chats.filter {
+                    Models.foldSearch(it.displayName).contains(Models.foldSearch(query)) ||
+                        it.phone.contains(digits.ifEmpty { query })
+                }.take(20)
+                items(chatMatches, key = { "u-" + it.phone }) { chat ->
+                    SectionCard(onClick = { onOpenExisting(chat.phone) }) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            InitialsAvatar(phone = chat.phone, name = chat.displayName, sizeDp = 44)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(text = chat.displayName, fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp, color = CrmColors.TextPrimary,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(text = chat.phone, fontSize = 13.sp,
+                                    color = CrmColors.TextSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

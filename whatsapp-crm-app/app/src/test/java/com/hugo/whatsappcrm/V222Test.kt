@@ -49,7 +49,7 @@ class V222Test {
         val src = mainSrc("AppScreens.kt")
         // Exactamente 3 FAB, uno por pantalla.
         val fabs = Regex("""floatingActionButton\s*=\s*\{\s*SectionFab""").findAll(src).count()
-        assertEquals(3, fabs)
+        assertEquals(4, fabs) // v2.5.0: + Contactos
         val flow = screenBlock(src, "fun FlowScreen", "fun FlowStepEditor")
         val faq = screenBlock(src, "fun FaqScreen", "fun FaqRuleEditor")
         val agenda = screenBlock(src, "fun AgendaScreen", "fun ConfigScreen")
@@ -57,7 +57,7 @@ class V222Test {
         assertTrue("Preguntas tiene FAB", faq.contains("floatingActionButton = { SectionFab { showCreate = true } }"))
         assertTrue("Agenda tiene FAB", agenda.contains("floatingActionButton = { SectionFab { showCreate = true } }"))
         val chats = screenBlock(src, "fun ChatListScreen", "fun ChatRow")
-        val config = src.substringAfter("fun ConfigScreen")
+        val config = src.substringAfter("fun ConfigScreen").substringBefore("fun ContactsScreen")
         assertFalse("Chats no tiene FAB", chats.contains("SectionFab") || chats.contains("floatingActionButton"))
         assertFalse("Configuración no tiene FAB", config.contains("SectionFab") || config.contains("floatingActionButton"))
     }
@@ -112,7 +112,7 @@ class V222Test {
         assertTrue(flow.contains("showCreate = false"))
         val dialog = screenBlock(src, "private fun CreateFlowStepDialog", "private fun FlowStepEditor")
         assertTrue("mismo campo ID", dialog.contains("ID del paso (p. ej. BIENVENIDA)"))
-        assertTrue("mismo campo tipo", dialog.contains("Tipo: message, menu, filtro, cita o input"))
+        assertTrue("selector de tipo v26 con iconos", dialog.contains("StepTypeSelector(selected = newType"))
         assertTrue("mismo campo mensaje", dialog.contains("Mensaje del paso"))
         assertTrue("misma validación", dialog.contains("BotSections.isValidNewFlowStep(newId, newType)"))
         assertTrue("tipo vacío = message", dialog.contains("newType.trim().ifEmpty { \"message\" }"))

@@ -494,6 +494,69 @@ class CrmApi(private val http: HttpTransport = HttpUrlConnectionTransport()) {
         return ApiResult.Ok(ChatMedia.parseContacts(resp.body))
     }
 
+    /** Crear contacto = upsert (contacts.js saveNewContact, sin /add). */
+    fun createContact(serverUrl: String, deviceToken: String, name: String, phone: String, enable: Boolean): ApiResult<Unit> {
+        val body = JSONObject().apply {
+            put("name", name); put("phone", phone)
+            put("enable", enable); put("bot_enabled", enable)
+        }.toString()
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/contacts/update", body, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo crear el contacto (HTTP ${resp.status})"))
+        return try {
+            if (JSONObject(resp.body).optBoolean("success", false)) ApiResult.Ok(Unit)
+            else ApiResult.HttpError(resp.status, "El servidor no confirmó el contacto")
+        } catch (e: Exception) { ApiResult.HttpError(resp.status, "Respuesta inválida del servidor (HTTP ${resp.status})") }
+    }
+
+    /** Borrar contacto (contacts.js executeDelete): POST /api/contacts/delete. */
+    fun deleteContact(serverUrl: String, deviceToken: String, phone: String): ApiResult<Unit> {
+        val body = JSONObject().apply { put("phone", phone) }.toString()
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + "/api/contacts/delete", body, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudo eliminar el contacto (HTTP ${resp.status})"))
+        return try {
+            if (JSONObject(resp.body).optBoolean("success", false)) ApiResult.Ok(Unit)
+            else ApiResult.HttpError(resp.status, "El servidor no confirmó la eliminación")
+        } catch (e: Exception) { ApiResult.HttpError(resp.status, "Respuesta inválida del servidor (HTTP ${resp.status})") }
+    }
+
+    /** Nuevo chat v27: ¿existe el número? POST /api/chats/lookup. */
+    fun lookupNewChat(serverUrl: String, deviceToken: String, phone: String): ApiResult<BotSections.NewChatResult> =
+        newChatCall(serverUrl, deviceToken, "/api/chats/lookup", phone, null)
+
+    /** Nuevo chat v27: abrir sin enviar nada. POST /api/chats/open. */
+    fun openNewChat(serverUrl: String, deviceToken: String, phone: String, name: String?): ApiResult<BotSections.NewChatResult> =
+        newChatCall(serverUrl, deviceToken, "/api/chats/open", phone, name)
+
+    private fun newChatCall(serverUrl: String, deviceToken: String, path: String, phone: String, name: String?): ApiResult<BotSections.NewChatResult> {
+        val body = JSONObject().apply {
+            put("phone", phone)
+            if (!name.isNullOrBlank()) put("name", name)
+        }.toString()
+        val resp = try {
+            http.postJson(serverUrl.trimEnd('/') + path, body, authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            val msg = try {
+                Models.optStrOrEmpty(JSONObject(resp.body), "error")
+                    .ifEmpty { readError(resp.body, "No se pudo abrir el chat (HTTP ${resp.status})") }
+            } catch (e: Exception) { "No se pudo abrir el chat (HTTP ${resp.status})" }
+            return ApiResult.HttpError(resp.status, msg)
+        }
+        val parsed = BotSections.parseNewChatResult(resp.body)
+            ?: return ApiResult.HttpError(resp.status, "Respuesta inválida del servidor")
+        return ApiResult.Ok(parsed)
+    }
+
     fun getMobileStatus(serverUrl: String, deviceToken: String): ApiResult<MobileStatus> {
         val resp = try {
             http.get(serverUrl.trimEnd('/') + "/api/mobile/status", authHeaders(deviceToken))

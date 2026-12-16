@@ -13,6 +13,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 
 /**
  * Colores de WhatsApp real, los mismos del panel web (v2.0.0), ahora
@@ -96,6 +99,13 @@ data class CrmPalette(
      */
     val sendButtonBackground: Color,
     val sendButtonContent: Color,
+    // v2.5.0 sistema v27 (styles.css lote v27): fondo global, verde
+    // oscuro de iconos/botones, verde suave de cajas de icono y
+    // encabezado de seccion (view-header: #f0f2f5 claro, #202c33 oscuro).
+    val globalBackground: Color,
+    val primaryDark: Color,
+    val primarySoft: Color,
+    val sectionHeaderBackground: Color,
     // La lista del rayito (v2.4.9) vive DENTRO de la píldora de
     // escribir crecida: usa su mismo fondo negro, sin color propio.
 )
@@ -104,19 +114,19 @@ val LightPalette = CrmPalette(
     headerGreen = Color(0xFF075E54),
     brandGreen = Color(0xFF00A884),
     teal = Color(0xFF128C7E),
-    chatBackground = Color(0xFFECE5DD),
-    outgoingBubble = Color(0xFFDCF8C6),
+    chatBackground = Color(0xFFEFEAE2),
+    outgoingBubble = Color(0xFFD9FDD3),
     incomingBubble = Color(0xFFFFFFFF),
     textPrimary = Color(0xFF111B21),
-    textSecondary = Color(0xFF667781),
+    textSecondary = Color(0xFF54656F),
     unreadBadge = Color(0xFF25D366),
     ticksBlue = Color(0xFF53BDEB),
     ticksGrey = Color(0xFF8696A0),
     divider = Color(0xFFE9EDEF),
     placeholderBg = Color(0xFFF0F2F5),
     surface = Color(0xFFFFFFFF),
-    cardBackground = Color(0xFFF0F2F5),
-    cardBorder = Color(0xFFD9DEE3),
+    cardBackground = Color(0xFFFFFFFF),
+    cardBorder = Color(0xFFE3E7EA),
     searchBackground = Color(0xFFF0F2F5),
     inputBackground = Color(0xFFFFFFFF),
     inputBarBackground = Color(0xFFF0F2F5),
@@ -129,7 +139,11 @@ val LightPalette = CrmPalette(
     chatInputPillContent = Color(0xFFFFFFFF),
     chatInputPillPlaceholder = Color(0xFF8696A0),
     sendButtonBackground = Color(0xFFFFFFFF),
-    sendButtonContent = Color(0xFF000000)
+    sendButtonContent = Color(0xFF000000),
+    globalBackground = Color(0xFFF0F2F5),
+    primaryDark = Color(0xFF008069),
+    primarySoft = Color(0x1A00A884),
+    sectionHeaderBackground = Color(0xFFF0F2F5)
 )
 
 val DarkPalette = CrmPalette(
@@ -138,18 +152,18 @@ val DarkPalette = CrmPalette(
     teal = Color(0xFF00A884),
     chatBackground = Color(0xFF0B141A),
     outgoingBubble = Color(0xFF005C4B),
-    incomingBubble = Color(0xFF1F2C34),
+    incomingBubble = Color(0xFF202C33),
     textPrimary = Color(0xFFE9EDEF),
-    textSecondary = Color(0xFF8696A0),
+    textSecondary = Color(0xFFAEBAC1),
     unreadBadge = Color(0xFF25D366),
     ticksBlue = Color(0xFF53BDEB),
     ticksGrey = Color(0xFF8696A0),
     divider = Color(0xFF222D34),
     placeholderBg = Color(0xFF0B141A),
     surface = Color(0xFF0B141A),
-    cardBackground = Color(0xFF1F2C34),
+    cardBackground = Color(0xFF111B21),
     cardBorder = Color(0xFF2A3942),
-    searchBackground = Color(0xFF23282C),
+    searchBackground = Color(0xFF1F2C34),
     inputBackground = Color(0xFF1F2C34),
     inputBarBackground = Color(0xFF0B141A),
     dayChipBackground = Color(0xFF182229),
@@ -161,7 +175,11 @@ val DarkPalette = CrmPalette(
     chatInputPillContent = Color(0xFFFFFFFF),
     chatInputPillPlaceholder = Color(0xFF8696A0),
     sendButtonBackground = Color(0xFFFFFFFF),
-    sendButtonContent = Color(0xFF000000)
+    sendButtonContent = Color(0xFF000000),
+    globalBackground = Color(0xFF0B141A),
+    primaryDark = Color(0xFF25D366),
+    primarySoft = Color(0x2400A884),
+    sectionHeaderBackground = Color(0xFF202C33)
 )
 
 val LocalCrmPalette = staticCompositionLocalOf { LightPalette }
@@ -216,6 +234,16 @@ fun CrmTheme(content: @Composable () -> Unit) {
                     onSurface = palette.textPrimary
                 )
             },
+            // v2.5.0: radios v27 (9/12/16/20); los botones Material
+            // toman la forma grande redondeada, como la pildora
+            // 999px de escritorio.
+            shapes = Shapes(
+                extraSmall = RoundedCornerShape(9.dp),
+                small = RoundedCornerShape(12.dp),
+                medium = RoundedCornerShape(16.dp),
+                large = RoundedCornerShape(20.dp),
+                extraLarge = RoundedCornerShape(28.dp)
+            ),
             content = content
         )
     }
@@ -257,4 +285,8 @@ object CrmColors {
     val ChatInputPillPlaceholder: Color @Composable get() = LocalCrmPalette.current.chatInputPillPlaceholder
     val SendButtonBackground: Color @Composable get() = LocalCrmPalette.current.sendButtonBackground
     val SendButtonContent: Color @Composable get() = LocalCrmPalette.current.sendButtonContent
+    val GlobalBackground: Color @Composable get() = LocalCrmPalette.current.globalBackground
+    val PrimaryDark: Color @Composable get() = LocalCrmPalette.current.primaryDark
+    val PrimarySoft: Color @Composable get() = LocalCrmPalette.current.primarySoft
+    val SectionHeaderBackground: Color @Composable get() = LocalCrmPalette.current.sectionHeaderBackground
 }

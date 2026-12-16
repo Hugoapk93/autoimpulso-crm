@@ -225,19 +225,19 @@ class V243Test {
     fun `SectionTopBar y la cabecera del chat no se tocaron`() {
         val src = mainSrc("AppScreens.kt")
         val topBar = screenBlock(src, "private fun SectionTopBar", "private fun SectionStateLine")
-        assertTrue("SectionTopBar sigue con TopAppBar", topBar.contains("TopAppBar("))
+        assertTrue("SectionTopBar v27 view-header", topBar.contains("SectionHeaderBackground"))
         val chat = screenBlock(src, "fun ChatScreen", "fun MediaViewer")
         assertTrue("la cabecera del chat sigue con TopAppBar", chat.contains("TopAppBar("))
     }
 
     // ------------------------------------------------------------- version
     @Test
-    fun `la version es 2_4_14 versionCode 25 y el artefacto es whatsapp-crm-2_4_14`() {
+    fun `la version es 2_4_14 versionCode 26 y el artefacto es whatsapp-crm-2_4_14`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 25"))
-        assertTrue(gradle.contains("versionName '2.4.14'"))
+        assertTrue(gradle.contains("versionCode 26"))
+        assertTrue(gradle.contains("versionName '2.5.0'"))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.4.14"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.4.14)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.5.0"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.5.0)"))
     }
 }
