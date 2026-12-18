@@ -205,24 +205,24 @@ class V2412Test {
         // ocupa 360 - 16 = 344 dp (antes 328 dp) y la píldora
         // mide 344 - 8 de hueco - 52 de botón = 284 dp.
         assertEquals(8f, CHAT_FLOATING_INPUT_SIDE_MARGIN_DP, 0.01f)
-        assertEquals(52f, CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f)
+        assertEquals(55.62f, CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f)
         assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
         assertEquals(8f, CHAT_FLOATING_INPUT_SHADOW_DP, 0.01f)
         val rowWidth = 360f - 2f * CHAT_FLOATING_INPUT_SIDE_MARGIN_DP
         assertEquals(344f, rowWidth, 0.01f)
-        assertEquals(284f, rowWidth - 8f - CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f)
+        assertEquals(280.38f, rowWidth - 8f - CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f)
         // El botón sigue siendo un círculo centrado con la
         // píldora de 60 dp (v2.5.8, alto real): 52 + 4 arriba y
         // 4 abajo = 60.
         assertEquals(
             CHAT_FLOATING_INPUT_PILL_HEIGHT_DP,
-            CHAT_FLOATING_INPUT_BUTTON_SIZE_DP + 8f, 0.01f
+            CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f
         )
         val chat = chatScreen()
         assertTrue("botón circular con sombra",
-            chat.contains(".size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp).shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)"))
+            chat.contains(".size(chatInputButtonSizeDp(chatScreenWidthDp).dp).shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)"))
         // El campo de texto sigue cabiendo: 116 dp libres.
-        assertEquals(116f, Models.inputPillTextWidthDp(360f), 0.01f)
+        assertEquals(112.38f, Models.inputPillTextWidthDp(360f), 0.01f)
         assertTrue(Models.messagePlaceholderFits(360f))
     }
 

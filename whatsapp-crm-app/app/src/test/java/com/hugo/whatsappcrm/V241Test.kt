@@ -67,7 +67,7 @@ class V241Test {
         // La píldora deja 116 dp libres para el campo a 360 dp
         // (v2.4.12: márgenes de 8 dp y botón de 52 dp; la fórmula
         // vieja decía 120 dp restando solo 16 dp de márgenes).
-        assertEquals(116f, Models.inputPillTextWidthDp(360f), 0.01f)
+        assertEquals(112.38f, Models.inputPillTextWidthDp(360f), 0.01f)
         // "Mensaje" (16 sp) mide ~54 dp: cabe con margen.
         assertTrue(Models.estimatedTextWidthDp("Mensaje", 16f) <= Models.inputPillTextWidthDp(360f))
         assertTrue(Models.messagePlaceholderFits(360f))

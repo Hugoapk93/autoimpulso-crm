@@ -46,7 +46,7 @@ class V249Test {
     // ------------------------------ 1. píldora que crece y se encoge
     @Test
     fun `la pildora crecida usa esquina 24 y la chica 28`() {
-        assertEquals(28f, chatPillCornerDp(expanded = false), 0.01f)
+        assertEquals(27.81f, chatPillCornerDp(expanded = false), 0.01f)
         assertEquals(24f, chatPillCornerDp(expanded = true), 0.01f)
         assertEquals(MOVE_PANEL_CORNER_DP, chatPillCornerDp(expanded = true), 0.01f)
         assertEquals(CHAT_FLOATING_INPUT_CORNER_DP, chatPillCornerDp(expanded = false), 0.01f)
@@ -59,9 +59,9 @@ class V249Test {
         assertTrue("píldora con animación de tamaño",
             chat.contains("pillHeightAnim.animateTo(") && chat.contains(".height(pillAnimatedHeightDp)"))
         assertTrue("fondo de la píldora según crecida",
-            chat.contains(".background(CrmColors.ChatInputPillBackground, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))"))
+            chat.contains(".background(CrmColors.ChatInputPillBackground, RoundedCornerShape(chatPillCornerDp(showMovePanel, chatScreenWidthDp).dp))"))
         val panelIdx = chat.indexOf("MoveStepPanel(")
-        val inputIdx = chat.indexOf("placeholder = { Text(\"Mensaje\"")
+        val inputIdx = chat.indexOf("Text(\"Mensaje\", color = CrmColors.ChatInputPillPlaceholder")
         assertTrue("la lista va arriba de la fila de escribir", panelIdx in 0 until inputIdx)
         assertTrue("el botón redondo se queda abajo al crecer",
             chat.contains("verticalAlignment = Alignment.Bottom"))

@@ -107,6 +107,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -1138,6 +1139,12 @@ fun ChatScreen(
         }
     }
 
+    // Alto de la pildora de escribir (v2.5.9, pedido de Hugo): el
+    // mismo alto que la pildora principal, proporcional al ancho
+    // de pantalla (55,6 dp a 360 dp, 63,5 dp a 411 dp).
+    val chatScreenWidthDp = LocalConfiguration.current.screenWidthDp.toFloat()
+    val chatPillBaseHeightDp = chatInputPillBaseHeightDp(chatScreenWidthDp)
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -1240,7 +1247,8 @@ fun ChatScreen(
                 val floatingInputClearanceDp = chatFloatingInputClearanceDp(
                     showEmojiPicker = showEmojiPicker,
                     showClipMenu = showClipMenu,
-                    hasFilterOpts = filterOpts.isNotEmpty()
+                    hasFilterOpts = filterOpts.isNotEmpty(),
+                    screenWidthDp = chatScreenWidthDp
                 )
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
@@ -1509,12 +1517,14 @@ fun ChatScreen(
                     // crecer sola. La animación queda solo para los
                     // cambios ya dentro del chat: abrir/cerrar la
                     // lista del rayito y escribir varias líneas.
-                    var pillContentHeightDp by remember {
-                        mutableStateOf(CHAT_FLOATING_INPUT_PILL_HEIGHT_DP)
+                    var pillContentHeightDp by remember(chatPillBaseHeightDp) {
+                        mutableStateOf(chatPillBaseHeightDp)
                     }
-                    var pillMeasuredOnce by remember { mutableStateOf(false) }
-                    val pillHeightAnim = remember {
-                        Animatable(CHAT_FLOATING_INPUT_PILL_HEIGHT_DP)
+                    var pillMeasuredOnce by remember(chatPillBaseHeightDp) {
+                        mutableStateOf(false)
+                    }
+                    val pillHeightAnim = remember(chatPillBaseHeightDp) {
+                        Animatable(chatPillBaseHeightDp)
                     }
                     LaunchedEffect(pillContentHeightDp) {
                         if (!pillMeasuredOnce) {
@@ -1553,9 +1563,9 @@ fun ChatScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(pillAnimatedHeightDp)
-                                .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))
-                                .background(CrmColors.ChatInputPillBackground, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))
-                                .clip(RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))
+                                .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(chatPillCornerDp(showMovePanel, chatScreenWidthDp).dp))
+                                .background(CrmColors.ChatInputPillBackground, RoundedCornerShape(chatPillCornerDp(showMovePanel, chatScreenWidthDp).dp))
+                                .clip(RoundedCornerShape(chatPillCornerDp(showMovePanel, chatScreenWidthDp).dp))
                         ) {
                         Column(
                             modifier = Modifier
@@ -1604,7 +1614,8 @@ fun ChatScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    .heightIn(min = chatPillBaseHeightDp.dp)
+                                    .padding(horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                             WaSmileIcon(
@@ -1622,7 +1633,14 @@ fun ChatScreen(
                                     }
                                 }
                             )
-                            TextField(
+                            // Campo basico (v2.5.9): el TextField de
+                            // Material3 trae alto minimo propio de
+                            // 56 dp y peleaba con el alto
+                            // proporcional de la pildora (55,6 dp a
+                            // 360). Este no impone alto: la fila
+                            // mide el alto de la pildora principal
+                            // con una linea y crece con varias.
+                            BasicTextField(
                                 value = draft,
                                 onValueChange = { newDraft ->
                                     draft = newDraft
@@ -1645,19 +1663,25 @@ fun ChatScreen(
                                         }
                                     }
                                 },
-                                placeholder = { Text("Mensaje", color = CrmColors.ChatInputPillPlaceholder, maxLines = 1) },
-                                colors = TextFieldDefaults.textFieldColors(
-                                    containerColor = Color.Transparent,
-                                    textColor = CrmColors.ChatInputPillContent,
-                                    cursorColor = CrmColors.ChatInputPillContent,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent
+                                textStyle = TextStyle(
+                                    color = CrmColors.ChatInputPillContent,
+                                    fontSize = 16.sp
                                 ),
+                                cursorBrush = SolidColor(CrmColors.ChatInputPillContent),
                                 maxLines = 4,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .padding(vertical = 8.dp)
                                     .focusRequester(inputFocus)
-                                    .onFocusChanged { if (it.isFocused) showEmojiPicker = false }
+                                    .onFocusChanged { if (it.isFocused) showEmojiPicker = false },
+                                decorationBox = { innerTextField ->
+                                    Box(contentAlignment = Alignment.CenterStart) {
+                                        if (draft.text.isEmpty()) {
+                                            Text("Mensaje", color = CrmColors.ChatInputPillPlaceholder, maxLines = 1)
+                                        }
+                                        innerTextField()
+                                    }
+                                }
                             )
                             WaClipIcon(
                                 color = CrmColors.ChatInputPillIcon,
@@ -1780,7 +1804,7 @@ fun ChatScreen(
                             shape = CircleShape,
                             contentPadding = PaddingValues(0.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = CrmColors.SendButtonBackground),
-                            modifier = Modifier.padding(bottom = 4.dp).size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp).shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)
+                            modifier = Modifier.size(chatInputButtonSizeDp(chatScreenWidthDp).dp).shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)
                         ) {
                             if (chatSendButtonShowsPlane(draft.text)) {
                                 WaSendIcon(CrmColors.SendButtonContent)
@@ -2522,6 +2546,139 @@ fun buildDisplayItems(messages: List<ChatMessage>): List<DisplayItem> {
     return out
 }
 
+/**
+ * Texto con formato de WhatsApp (*negrita*, _cursiva_, ~tachado~)
+ * como se ve en el chat real: el formato se aplica y los simbolos
+ * no se pintan (v2.5.9, el menu del bot traia los asteriscos a la
+ * vista en la app de Hugo).
+ */
+@Composable
+private fun WaFormattedText(text: String, color: Color, fontSize: androidx.compose.ui.unit.TextUnit) {
+    val annotated = remember(text) {
+        buildAnnotatedString {
+            val re = Regex("(\\*[^*\\n]+\\*|_[^_\\n]+_|~[^~\\n]+~)")
+            var last = 0
+            for (m in re.findAll(text)) {
+                if (m.range.first > last) append(text.substring(last, m.range.first))
+                val token = m.value
+                val inner = token.substring(1, token.length - 1)
+                val style = when (token.first()) {
+                    '*' -> SpanStyle(fontWeight = FontWeight.Bold)
+                    '_' -> SpanStyle(fontStyle = FontStyle.Italic)
+                    else -> SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
+                }
+                withStyle(style) { append(inner) }
+                last = m.range.last + 1
+            }
+            if (last < text.length) append(text.substring(last))
+        }
+    }
+    Text(text = annotated, color = color, fontSize = fontSize)
+}
+
+/**
+ * Menu del bot dentro de la burbuja, como WhatsApp real (v2.5.9):
+ * cuerpo del paso, pie gris "Selecciona una opcion" con la hora y
+ * las palomitas en la misma linea, y cada opcion como fila de
+ * borde a borde con flecha curva y etiqueta verde, separadas por
+ * lineas. Lista (4-10): una fila "Ver opciones" que despliega las
+ * opciones, como el real y como el panel. La opcion que el
+ * cliente ya toco se atenua a gris. Solo reflejo visual: tocar
+ * una fila no manda nada, igual que en el panel de escritorio.
+ */
+@Composable
+private fun InteractiveMenuContent(msg: ChatMessage, menu: InteractiveMenu) {
+    Column {
+        Column(
+            modifier = Modifier.padding(
+                start = BUBBLE_TEXT_PADDING_H_DP.dp,
+                end = BUBBLE_TEXT_PADDING_H_DP.dp,
+                top = BUBBLE_TEXT_PADDING_V_DP.dp,
+                bottom = 6.dp
+            )
+        ) {
+            if (menu.body.isNotEmpty()) {
+                WaFormattedText(
+                    text = menu.body,
+                    color = CrmColors.TextPrimary,
+                    fontSize = 16.sp
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Text(
+                    text = menu.footer,
+                    color = CrmColors.TextSecondary,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                BubbleMeta(msg)
+            }
+        }
+        if (menu.kind == "list") {
+            var expanded by remember(msg.id) { mutableStateOf(false) }
+            Divider(color = CrmColors.Divider, thickness = 1.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WaMenuListIcon(CrmColors.PrimaryDark, iconSize = 18.dp)
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                    text = menu.buttonText ?: "Ver opciones",
+                    color = CrmColors.PrimaryDark,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            if (expanded) {
+                menu.options.forEach { opt ->
+                    val tapped = Models.interactiveOptionTapped(menu, opt)
+                    Divider(color = CrmColors.Divider, thickness = 1.dp)
+                    Text(
+                        text = Models.plainWaText(opt.label),
+                        color = if (tapped) CrmColors.TextSecondary else CrmColors.TextPrimary,
+                        fontSize = 15.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+            }
+        } else {
+            menu.options.forEach { opt ->
+                val tapped = Models.interactiveOptionTapped(menu, opt)
+                val rowColor = if (tapped) CrmColors.TextSecondary else CrmColors.PrimaryDark
+                Divider(color = CrmColors.Divider, thickness = 1.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    WaReplyIcon(rowColor, iconSize = 18.dp)
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = Models.plainWaText(opt.label),
+                        color = rowColor,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun MessageBubble(
     msg: ChatMessage,
@@ -2554,6 +2711,13 @@ fun MessageBubble(
     // va sola en su burbuja, como WhatsApp real.
     val caption = if (msg.deleted) "" else msg.caption
     val kind = if (msg.deleted) "text" else msg.mediaKind
+    // Menu interactivo del bot (v2.5.9, capturas de Hugo): en su
+    // app se veia el texto numerado de respaldo y en WhatsApp real
+    // el cuerpo con "Selecciona una opcion" y cada opcion como
+    // fila seleccionable. Los metadatos ya venian en el mensaje
+    // (extra.interactive); ahora se pintan como filas, igual que
+    // el panel de escritorio. Solo reflejo: tocar no manda nada.
+    val menu = if (kind == "text") Models.resolveInteractiveMenu(msg) else null
     val mediaOnly = (kind == "image" || kind == "video") && caption.isEmpty()
     val bubbleShape = RoundedCornerShape(
         topStart = if (fromMe) BUBBLE_CORNER_DP.dp else BUBBLE_TAIL_CORNER_DP.dp,
@@ -2568,20 +2732,28 @@ fun MessageBubble(
         Box {
             Column(
                 modifier = Modifier
-                    .widthIn(max = BUBBLE_MAX_WIDTH_DP.dp)
+                    .widthIn(
+                        min = if (menu != null) MENU_BUBBLE_MIN_WIDTH_DP.dp else 0.dp,
+                        max = BUBBLE_MAX_WIDTH_DP.dp
+                    )
                     .shadow(1.dp, bubbleShape)
                     .clip(bubbleShape)
                     .background(bubbleColor)
                     .padding(
-                        horizontal = if (kind == "image" || kind == "video") {
-                            BUBBLE_MEDIA_PADDING_DP.dp
-                        } else {
-                            BUBBLE_TEXT_PADDING_H_DP.dp
+                        // Con menu el padding va dentro del bloque
+                        // del menu, para que las lineas de las filas
+                        // crucen de borde a borde como el real.
+                        horizontal = when {
+                            menu != null -> 0.dp
+                            kind == "image" || kind == "video" ->
+                                BUBBLE_MEDIA_PADDING_DP.dp
+                            else -> BUBBLE_TEXT_PADDING_H_DP.dp
                         },
-                        vertical = if (kind == "image" || kind == "video") {
-                            BUBBLE_MEDIA_PADDING_DP.dp
-                        } else {
-                            BUBBLE_TEXT_PADDING_V_DP.dp
+                        vertical = when {
+                            menu != null -> 0.dp
+                            kind == "image" || kind == "video" ->
+                                BUBBLE_MEDIA_PADDING_DP.dp
+                            else -> BUBBLE_TEXT_PADDING_V_DP.dp
                         }
                     )
             ) {
@@ -2723,7 +2895,9 @@ fun MessageBubble(
                         BubbleMeta(msg, Modifier.align(Alignment.End))
                     }
                     else -> {
-                        if (bubbleMetaInline(caption)) {
+                        if (menu != null) {
+                            InteractiveMenuContent(msg = msg, menu = menu)
+                        } else if (bubbleMetaInline(caption)) {
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
                                     text = caption,

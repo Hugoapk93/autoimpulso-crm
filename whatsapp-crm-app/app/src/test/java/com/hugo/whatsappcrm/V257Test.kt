@@ -46,8 +46,8 @@ class V257Test {
         // Solo el margen de 16 dp desde el borde; antes se sumaba
         // el inset de gestos y flotaba muy arriba.
         assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
-        assertEquals(76f, chatFloatingInputTopFromBottomDp(), 0.01f)
-        assertEquals(92f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
+        assertEquals(71.62f, chatFloatingInputTopFromBottomDp(), 0.01f)
+        assertEquals(87.62f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
         val screens = mainSrc("AppScreens.kt")
         assertFalse(screens.contains("navigationBarsPadding()"))
         // Con teclado sube pegada a el, sin hueco ni salto.
@@ -76,8 +76,8 @@ class V257Test {
 
     @Test fun `version 2_5_8 artefacto fijo`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 34"))
-        assertTrue(gradle.contains("versionName '2.5.8'"))
+        assertTrue(gradle.contains("versionCode 35"))
+        assertTrue(gradle.contains("versionName '2.5.9'"))
         val wf = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(wf.contains("name: Build WhatsApp CRM Nativa"))
         assertTrue(wf.contains("name: whatsapp-crm"))

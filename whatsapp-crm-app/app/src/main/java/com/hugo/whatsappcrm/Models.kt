@@ -75,6 +75,28 @@ data class ContactSaveRequest(
     val newPhone: String? = null
 )
 
+/** Opcion de un menu interactivo del bot (extra.interactive). */
+data class InteractiveOption(val id: String?, val label: String)
+
+/**
+ * Menu interactivo tal como lo guarda el bot en extra.interactive
+ * (messageSender.js / client.js) y messageRowToObject esparce en el
+ * mensaje: {kind, body, footer, buttonText?, options:[{id,label}],
+ * selectedId?, selectedLabel?}. Es lo que el cliente ve como filas
+ * seleccionables en WhatsApp real y lo que el panel de escritorio ya
+ * pinta (chatWindow.js resolveInteractiveMenu); la app no lo leia y
+ * pintaba el texto numerado de respaldo.
+ */
+data class InteractiveMenu(
+    val kind: String,
+    val body: String,
+    val footer: String,
+    val buttonText: String?,
+    val options: List<InteractiveOption>,
+    val selectedId: String? = null,
+    val selectedLabel: String? = null
+)
+
 data class ChatMessage(
     val id: String,
     val text: String,
@@ -97,7 +119,15 @@ data class ChatMessage(
     val pollOptions: List<String> = emptyList(),
     // Solo la burbuja optimista de un audio propio lo trae (los
     // segundos grabados); el bot no entrega duracion.
-    val durationSeconds: Int? = null
+    val durationSeconds: Int? = null,
+    // Menu interactivo del bot (v2.5.9): metadatos extra.interactive
+    // tal como llegan en el historial/API. interactivePresent
+    // distingue "el bot dijo que NO es menu" (interactive: null
+    // explicito en mensajes propios nuevos) de "mensaje viejo sin
+    // metadatos" (solo texto numerado): igual que el panel, el
+    // parseo del texto legacy solo aplica sin metadatos.
+    val interactive: InteractiveMenu? = null,
+    val interactivePresent: Boolean = false
 ) {
     /** Milisegundos desde epoch del timestamp ISO (0 si no se puede leer). */
     val epochMs: Long get() = Models.parseIsoMs(timestamp)
@@ -245,6 +275,70 @@ object Models {
     }
 
     /**
+     * Menu de un mensaje viejo sin metadatos (v2.5.9, mismo patron
+     * que parseLegacyInteractiveMenu del panel): el bot guardaba el
+     * texto legible numerado al final, "1\uFE0F\u20E3 *Etiqueta*"
+     * en orden 1..n (maximo 10), a veces con la frase de tocar una
+     * opcion. Sin ese patron exacto al final no hay menu: un texto
+     * normal con numeros no se convierte.
+     */
+    fun parseLegacyInteractiveMenu(text: String?): InteractiveMenu? {
+        val lines = (text ?: "").split("\n")
+        val options = mutableListOf<InteractiveOption>()
+        val nums = mutableListOf<Int>()
+        var i = lines.size - 1
+        val re = Regex("^(\\d+)\\uFE0F\\u20E3 \\*(.+)\\*$")
+        while (i >= 0) {
+            val match = re.matchEntire(lines[i]) ?: break
+            nums.add(0, match.groupValues[1].toIntOrNull() ?: return null)
+            options.add(0, InteractiveOption(null, match.groupValues[2]))
+            i--
+        }
+        if (options.isEmpty() || options.size > 10) return null
+        if (!nums.withIndex().all { (idx, n) -> n == idx + 1 }) return null
+        val body = lines.subList(0, i + 1)
+            .filter { it.trim() != "\uD83D\uDC47 Toca una opción" }
+            .joinToString("\n").trim()
+        if (body.isEmpty()) return null
+        val kind = if (options.size <= 3) "buttons" else "list"
+        return InteractiveMenu(
+            kind = kind, body = body, footer = "Selecciona una opción",
+            buttonText = if (kind == "list") "Ver opciones" else null,
+            options = options
+        )
+    }
+
+    /**
+     * Menu que se pinta en la burbuja (v2.5.9, como el panel):
+     * solo mensajes propios no borrados; con metadatos manda el
+     * metadato (null explicito = no es menu, no se parsea el
+     * respaldo numerado); sin metadatos se parsea el texto legacy.
+     */
+    fun resolveInteractiveMenu(msg: ChatMessage): InteractiveMenu? {
+        if (!msg.fromMe || msg.deleted) return null
+        if (msg.interactivePresent) {
+            val meta = msg.interactive ?: return null
+            return if (meta.options.isNotEmpty()) meta else null
+        }
+        return parseLegacyInteractiveMenu(msg.safeText)
+    }
+
+    /** true si esa opcion es la que el cliente ya toco. */
+    fun interactiveOptionTapped(menu: InteractiveMenu, opt: InteractiveOption): Boolean =
+        (menu.selectedId != null && opt.id != null && menu.selectedId == opt.id) ||
+            (menu.selectedLabel != null && menu.selectedLabel == opt.label)
+
+    /**
+     * Texto de WhatsApp sin los simbolos de formato (*negrita*,
+     * _cursiva_, ~tachado~): en el chat real se ven como formato,
+     * no como asteriscos. Solo se quita el par que envuelve texto.
+     */
+    fun plainWaText(text: String): String =
+        text.replace(Regex("\\*([^*\\n]+)\\*"), "$1")
+            .replace(Regex("_([^_\\n]+)_"), "$1")
+            .replace(Regex("~([^~\\n]+)~"), "$1")
+
+    /**
      * Tipo de media de la burbuja: manda `type` del bot; sin tipo
      * util se decide por la extension, como el panel. "text" si no
      * hay media que pintar.
@@ -305,7 +399,7 @@ object Models {
         // de márgenes cuando eran 32: sobreestimaba el ancho.
         val pillWidth = screenWidthDp -
             2f * CHAT_FLOATING_INPUT_SIDE_MARGIN_DP -
-            CHAT_FLOATING_INPUT_BUTTON_SIZE_DP - 8f
+            chatInputButtonSizeDp(screenWidthDp) - 8f
         return pillWidth - 8f - 4 * (24f + 16f)
     }
 
@@ -664,7 +758,30 @@ object Models {
                 else (0 until arr.length()).mapNotNull { i ->
                     nullSafe(arr.optString(i, ""))
                 }
-            }
+            },
+            interactive = parseInteractiveMenu(json.optJSONObject("interactive")),
+            interactivePresent = json.has("interactive")
+        )
+    }
+
+    /** extra.interactive del bot, tal cual; null si no viene o no trae opciones. */
+    fun parseInteractiveMenu(json: JSONObject?): InteractiveMenu? {
+        if (json == null) return null
+        val arr = json.optJSONArray("options") ?: return null
+        val options = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val label = optStr(o, "label") ?: return@mapNotNull null
+            InteractiveOption(optStr(o, "id"), label)
+        }
+        if (options.isEmpty()) return null
+        return InteractiveMenu(
+            kind = optStr(json, "kind") ?: if (options.size <= 3) "buttons" else "list",
+            body = optStrOrEmpty(json, "body"),
+            footer = optStr(json, "footer") ?: "Selecciona una opción",
+            buttonText = optStr(json, "buttonText"),
+            options = options,
+            selectedId = optStr(json, "selectedId"),
+            selectedLabel = optStr(json, "selectedLabel")
         )
     }
 
@@ -1082,33 +1199,35 @@ const val CHAT_FLOATING_INPUT_SIDE_MARGIN_DP = 8f
 const val CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP = 16f
 /** Sombra de la caja flotante y del botón redondo, como la píldora principal. */
 const val CHAT_FLOATING_INPUT_SHADOW_DP = 8f
-/** Esquina de la píldora de texto flotante (alto 60 dp, casi píldora perfecta). */
-const val CHAT_FLOATING_INPUT_CORNER_DP = 28f
+/** Esquina de la píldora de texto flotante a 360 dp: la mitad de
+ * su alto (píldora perfecta), como la principal. */
+const val CHAT_FLOATING_INPUT_CORNER_DP = 360f * 146f / 945f / 2f
 /**
- * Alto REAL de la píldora con una línea (v2.5.8, bug del video de
- * Hugo): el TextField de Material3 mide 56 dp y la fila que lo
- * lleva suma 2 dp de padding arriba y 2 abajo = 60 dp. La constante
- * valía 56, así que al entrar a un chat la píldora nacía de 56 y
- * la animación de altura la llevaba a los 60 medidos en 250 ms:
- * se veía crecer. Y como MainActivity recrea la pantalla con
- * key(uiTick) en cada refresco de datos, el crecimiento se repetía
- * solo dentro del chat (medido en el video: el borde superior sube
- * 12 px en ~230 ms, varias veces). Con el alto inicial igual al
- * medido no hay nada que animar al entrar; además la primera
- * medición se aplica sin animación (ver ChatScreen).
+ * Alto base de la píldora de escribir (v2.5.9, pedido de Hugo):
+ * el MISMO alto que la píldora principal, proporcional al ancho
+ * (146/945 = 15,5 %): 55,6 dp a 360 dp y 63,5 dp a 411 dp. Antes
+ * eran 60 dp fijos (56 del TextField de Material3 + 2 + 2 de
+ * padding), mas alta que la principal en pantallas de 360 y mas
+ * baja en las de 411. La fila de escribir mide este alto con una
+ * linea (campo basico sin alto minimo propio) y crece desde aqui
+ * con varias lineas o con la lista del rayito. La pildora nace ya
+ * en este alto y la primera medicion se aplica sin animacion, asi
+ * que no vuelve el crecimiento al entrar de la v2.5.8.
  */
-const val CHAT_FLOATING_INPUT_PILL_HEIGHT_DP = 60f
-/** Alto del TextField de una línea dentro de la píldora. */
-const val CHAT_INPUT_TEXT_FIELD_HEIGHT_DP = 56f
-/** Padding vertical de la fila de escribir, arriba y abajo. */
-const val CHAT_INPUT_ROW_VERTICAL_PADDING_DP = 2f
-/** Diámetro del botón redondo de micrófono/enviar (v2.4.12:
- * 52 dp, antes 48 dp; sigue siendo un círculo, sin deformarse,
- * y con su padding inferior de 4 dp queda casi centrado con la
- * píldora de 60 dp). */
-const val CHAT_FLOATING_INPUT_BUTTON_SIZE_DP = 52f
-/** Despeje al final de los mensajes: 16 + 60 + 16 de aire = 92 dp. */
-const val CHAT_FLOATING_INPUT_CLEARANCE_DP = 92f
+fun chatInputPillBaseHeightDp(screenWidthDp: Float): Float =
+    floatingBarHeightDp(screenWidthDp)
+/** Alto base de referencia a 360 dp (compatibilidad con pruebas). */
+const val CHAT_FLOATING_INPUT_PILL_HEIGHT_DP = 360f * 146f / 945f
+/** Diámetro del botón redondo de micrófono/enviar: a la par de la
+ * píldora, el mismo alto que ella (v2.5.9; antes 52 dp fijos con
+ * 4 dp de padding inferior para centrarlo con la de 60). */
+fun chatInputButtonSizeDp(screenWidthDp: Float): Float =
+    chatInputPillBaseHeightDp(screenWidthDp)
+const val CHAT_FLOATING_INPUT_BUTTON_SIZE_DP = CHAT_FLOATING_INPUT_PILL_HEIGHT_DP
+/** Despeje al final de los mensajes a 360 dp: 16 de margen +
+ * 55,6 de alto + 16 de aire = 87,6 dp. */
+const val CHAT_FLOATING_INPUT_CLEARANCE_DP =
+    CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP + CHAT_FLOATING_INPUT_PILL_HEIGHT_DP + 16f
 
 // Controles de la cámara (v2.4.12, captura de Hugo): galería a la
 // izquierda y cambiar cámara a la derecha, cada uno en su esquina,
@@ -1150,21 +1269,26 @@ fun cameraSideButtonCenterFromEdgeDp(): Float =
 fun chatFloatingInputClearanceDp(
     showEmojiPicker: Boolean,
     showClipMenu: Boolean,
-    hasFilterOpts: Boolean
-): Float = CHAT_FLOATING_INPUT_CLEARANCE_DP +
+    hasFilterOpts: Boolean,
+    screenWidthDp: Float = 360f
+): Float = chatFloatingInputTopFromBottomDp(screenWidthDp) + 16f +
     (if (showEmojiPicker) EmojiData.PANEL_HEIGHT_DP.toFloat() + 8f else 0f) +
     (if (showClipMenu) CLIP_SHEET_CLEARANCE_DP else 0f) +
     (if (hasFilterOpts) 48f else 0f)
 
-/** Borde superior de la caja flotante desde el borde inferior: 16 + 60 = 76 dp. */
-fun chatFloatingInputTopFromBottomDp(): Float =
-    CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP + CHAT_FLOATING_INPUT_PILL_HEIGHT_DP
+/** Borde superior de la caja flotante desde el borde inferior:
+ * 16 de margen + el alto de la píldora principal a ese ancho. */
+fun chatFloatingInputTopFromBottomDp(screenWidthDp: Float = 360f): Float =
+    CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP + chatInputPillBaseHeightDp(screenWidthDp)
 
 /** ¿El despeje deja el último mensaje entero por encima de la caja
  * flotante, con aire? Hacen falta los 76 dp de la caja más 16 dp
  * de aire: 92 dp. Menos que eso lo deja tapado o pegado. */
-fun chatFloatingInputClearsLastMessage(clearanceDp: Float): Boolean =
-    clearanceDp >= chatFloatingInputTopFromBottomDp() + 16f
+fun chatFloatingInputClearsLastMessage(
+    clearanceDp: Float,
+    screenWidthDp: Float = 360f
+): Boolean =
+    clearanceDp >= chatFloatingInputTopFromBottomDp(screenWidthDp) + 16f
 
 // Panel del rayito INTEGRADO en la píldora (v2.4.9, video de Hugo
 // de WhatsApp real): en la v2.4.8 el panel era un segundo módulo
@@ -1189,10 +1313,12 @@ const val MOVE_PANEL_ANIM_MS = 250
 // real la píldora crece por encima sin mover los mensajes. Ver
 // chatFloatingInputClearanceDp.
 
-/** Esquina de la píldora de escribir: 28 dp chica (píldora
- * perfecta), 24 dp crecida con la lista dentro, como WhatsApp. */
-fun chatPillCornerDp(expanded: Boolean): Float =
-    if (expanded) MOVE_PANEL_CORNER_DP else CHAT_FLOATING_INPUT_CORNER_DP
+/** Esquina de la píldora de escribir: la mitad de su alto chica
+ * (píldora perfecta, como la principal), 24 dp crecida con la
+ * lista dentro, como WhatsApp. */
+fun chatPillCornerDp(expanded: Boolean, screenWidthDp: Float = 360f): Float =
+    if (expanded) MOVE_PANEL_CORNER_DP
+    else chatInputPillBaseHeightDp(screenWidthDp) / 2f
 
 /** Botón redondo del chat (v2.4.8, como WhatsApp): con texto va
  * el avioncito de enviar; sin texto, el micrófono. */
@@ -1273,6 +1399,10 @@ const val BUBBLE_CORNER_DP = 10f
 const val BUBBLE_TAIL_CORNER_DP = 2f
 const val BUBBLE_TAIL_SIZE_DP = 8f
 const val BUBBLE_MAX_WIDTH_DP = 300f
+/** Ancho minimo de la burbuja con menu (v2.5.9): como el panel
+ * (min(320px, 85%)) y el telefono, las filas se leen de borde a
+ * borde sin encogerse al texto mas corto. */
+const val MENU_BUBBLE_MIN_WIDTH_DP = 280f
 /** Padding de la burbuja de texto, como WhatsApp real. */
 const val BUBBLE_TEXT_PADDING_H_DP = 10f
 const val BUBBLE_TEXT_PADDING_V_DP = 7f

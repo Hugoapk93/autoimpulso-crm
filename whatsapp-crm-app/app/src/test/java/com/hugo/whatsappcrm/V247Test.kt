@@ -155,14 +155,14 @@ class V247Test {
         assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
         assertEquals(8f, CHAT_FLOATING_INPUT_SHADOW_DP, 0.01f)
         assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
-        assertEquals(52f, CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f)
+        assertEquals(55.62f, CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f)
         // Borde superior de la caja: 16 de margen + 56 de píldora.
-        assertEquals(76f, chatFloatingInputTopFromBottomDp(), 0.01f)
+        assertEquals(71.62f, chatFloatingInputTopFromBottomDp(), 0.01f)
         // Despeje: 88 dp dejan el último mensaje entero con 16 dp
         // de aire; 72 dp (pegado) y 80 dp ya no bastan.
-        assertEquals(92f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
+        assertEquals(87.62f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
         assertTrue(chatFloatingInputClearsLastMessage(CHAT_FLOATING_INPUT_CLEARANCE_DP))
-        assertFalse(chatFloatingInputClearsLastMessage(76f))
+        assertFalse(chatFloatingInputClearsLastMessage(71.62f))
         assertFalse(chatFloatingInputClearsLastMessage(80f))
         assertFalse(chatFloatingInputClearsLastMessage(0f))
     }
@@ -177,11 +177,11 @@ class V247Test {
         assertTrue("margen inferior", chat.contains("CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP.dp"))
         // Sombra en la píldora de texto y en el botón redondo.
         assertTrue("sombra de la píldora",
-            chat.contains(".shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))"))
+            chat.contains(".shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(chatPillCornerDp(showMovePanel, chatScreenWidthDp).dp))"))
         assertTrue("sombra del botón",
             chat.contains(".shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)"))
         assertTrue("botón redondo de 52 dp (v2.4.12)",
-            chat.contains("Modifier.padding(bottom = 4.dp).size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp)"))
+            chat.contains("Modifier.size(chatInputButtonSizeDp(chatScreenWidthDp).dp)"))
     }
 
     @Test
@@ -204,7 +204,7 @@ class V247Test {
     fun `la caja flotante conserva Mensaje rayito microfono y enviar`() {
         val chat = chatScreen()
         assertTrue("placeholder solo Mensaje",
-            chat.contains("placeholder = { Text(\"Mensaje\""))
+            chat.contains("Text(\"Mensaje\", color = CrmColors.ChatInputPillPlaceholder, maxLines = 1)"))
         assertFalse(chat.contains("Escribe un mensaje"))
         assertTrue("cara, clip, cámara y rayito dentro de la píldora",
             chat.contains("WaSmileIcon(") && chat.contains("WaClipIcon(") &&

@@ -191,7 +191,7 @@ class V240Test {
     fun `el chat tiene fondo de garabatos y burbujas con cola y ancho maximo`() {
         val src = mainSrc("AppScreens.kt")
         assertTrue("fondo de garabatos", src.contains("WaDoodleBackground(Modifier.fillMaxSize())"))
-        assertTrue("ancho máximo de burbuja", src.contains("widthIn(max = BUBBLE_MAX_WIDTH_DP.dp)"))
+        assertTrue("ancho máximo de burbuja", src.contains("max = BUBBLE_MAX_WIDTH_DP.dp"))
         assertTrue("cola de la burbuja", src.contains("Cola de la burbuja"))
         assertTrue("la cola usa el color de la burbuja", src.contains("bubbleColor"))
     }

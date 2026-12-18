@@ -973,6 +973,20 @@ fun WaWhatsAppIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modi
     }
 }
 
+/** Icono de lista del menu (v2.5.9, el de "Ver opciones"). */
+@Composable
+fun WaMenuListIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
+    WaCanvas(iconSize, modifier) {
+        val w = size.width
+        val h = size.height
+        for (i in 0..2) {
+            val y = h * (0.28f + i * 0.22f)
+            drawCircle(color, w * 0.045f, Offset(w * 0.20f, y))
+            waLine(color, Offset(w * 0.34f, y), Offset(w * 0.84f, y), w)
+        }
+    }
+}
+
 /** Flecha curva de respuesta (v2.5.3, el ↩ de los botones del menu). */
 @Composable
 fun WaReplyIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {

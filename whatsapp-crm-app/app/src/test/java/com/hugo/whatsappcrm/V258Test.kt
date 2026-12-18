@@ -32,18 +32,16 @@ class V258Test {
         // la llevaba a los 60 medidos (56 del TextField + 2 + 2 de
         // padding de la fila) en 250 ms, en cada entrada y en cada
         // refresco que recrea la pantalla.
-        assertEquals(60f, CHAT_FLOATING_INPUT_PILL_HEIGHT_DP, 0.01f)
-        assertEquals(
-            CHAT_INPUT_TEXT_FIELD_HEIGHT_DP + 2f * CHAT_INPUT_ROW_VERTICAL_PADDING_DP,
-            CHAT_FLOATING_INPUT_PILL_HEIGHT_DP, 0.01f
-        )
-        assertEquals(76f, chatFloatingInputTopFromBottomDp(), 0.01f)
-        assertEquals(92f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
+        // v2.5.9: el alto base es el de la pildora principal
+        // (55,6 dp a 360 dp); nace en ese alto, sin crecer.
+        assertEquals(55.62f, CHAT_FLOATING_INPUT_PILL_HEIGHT_DP, 0.01f)
+        assertEquals(71.62f, chatFloatingInputTopFromBottomDp(), 0.01f)
+        assertEquals(87.62f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
         val chat = chatScreen()
         // Nace en el alto final y la primera medicion se aplica de
         // golpe (snap), no animada; la animacion queda para abrir
         // el rayito o escribir varias lineas ya dentro del chat.
-        assertTrue(chat.contains("Animatable(CHAT_FLOATING_INPUT_PILL_HEIGHT_DP)"))
+        assertTrue(chat.contains("Animatable(chatPillBaseHeightDp)"))
         assertTrue(chat.contains("pillHeightAnim.snapTo(pillContentHeightDp)"))
         assertTrue(chat.contains("pillMeasuredOnce"))
         assertTrue(chat.contains("pillHeightAnim.animateTo("))
@@ -210,8 +208,8 @@ class V258Test {
 
     @Test fun `version 2_5_8 artefacto fijo y dependencia de animacion`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 34"))
-        assertTrue(gradle.contains("versionName '2.5.8'"))
+        assertTrue(gradle.contains("versionCode 35"))
+        assertTrue(gradle.contains("versionName '2.5.9'"))
         assertTrue(gradle.contains("androidx.compose.animation:animation"))
         val wf = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(wf.contains("name: Build WhatsApp CRM Nativa"))

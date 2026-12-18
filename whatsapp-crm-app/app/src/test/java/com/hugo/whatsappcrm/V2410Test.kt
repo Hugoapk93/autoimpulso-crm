@@ -41,7 +41,7 @@ class V2410Test {
         // Sin emojis/clip/filtro: 92 dp (v2.5.8, alto real 60), abra o cierre el rayito.
         // La función ni recibe ese estado, así que el espaciador
         // de la lista invertida no cambia y nada se desplaza.
-        assertEquals(92f, chatFloatingInputClearanceDp(
+        assertEquals(87.62f, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = false, hasFilterOpts = false), 0.01f)
         assertEquals(CHAT_FLOATING_INPUT_CLEARANCE_DP, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = false, hasFilterOpts = false), 0.01f)
@@ -59,11 +59,11 @@ class V2410Test {
         // Filtro: 92 + 48 = 140, también con el rayito abierto
         // (antes su despeje desaparecía al abrirlo y la lista se
         // movía 48 dp).
-        assertEquals(348f, chatFloatingInputClearanceDp(
+        assertEquals(343.62f, chatFloatingInputClearanceDp(
             showEmojiPicker = true, showClipMenu = false, hasFilterOpts = false), 0.01f)
-        assertEquals(400f, chatFloatingInputClearanceDp(
+        assertEquals(395.62f, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = true, hasFilterOpts = false), 0.01f)
-        assertEquals(140f, chatFloatingInputClearanceDp(
+        assertEquals(135.62f, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = false, hasFilterOpts = true), 0.01f)
     }
 
@@ -80,7 +80,7 @@ class V2410Test {
         assertTrue("animación de crecer/encoger",
             chat.contains("pillHeightAnim.animateTo(") && chat.contains(".height(pillAnimatedHeightDp)"))
         val panelIdx = chat.indexOf("MoveStepPanel(")
-        val inputIdx = chat.indexOf("placeholder = { Text(\"Mensaje\"")
+        val inputIdx = chat.indexOf("Text(\"Mensaje\", color = CrmColors.ChatInputPillPlaceholder")
         assertTrue("la lista sigue dentro de la píldora", panelIdx in 0 until inputIdx)
         assertTrue("overlay alineado abajo, por encima de los mensajes",
             chat.contains(".align(Alignment.BottomCenter)"))

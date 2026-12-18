@@ -56,7 +56,7 @@ class V248Test {
         // v2.4.9: ya no hay margen de panel separado; la píldora
         // crecida usa esquina 24 y la chica 28, con animación.
         assertEquals(24f, chatPillCornerDp(true), 0.01f)
-        assertEquals(28f, chatPillCornerDp(false), 0.01f)
+        assertEquals(27.81f, chatPillCornerDp(false), 0.01f)
         assertEquals(250, MOVE_PANEL_ANIM_MS)
     }
 
@@ -137,14 +137,14 @@ class V248Test {
             ".background(CrmColors.ChatInputPillBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))"
         ).size - 1)
         assertTrue("píldora de escribir, esquina según crecida",
-            chat.contains(".background(CrmColors.ChatInputPillBackground, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))"))
+            chat.contains(".background(CrmColors.ChatInputPillBackground, RoundedCornerShape(chatPillCornerDp(showMovePanel, chatScreenWidthDp).dp))"))
         assertTrue("cara, clip, cámara y rayito en color de icono",
             chat.split("color = CrmColors.ChatInputPillIcon").size - 1 >= 4)
         assertTrue("texto y cursor en color de contenido",
-            chat.contains("textColor = CrmColors.ChatInputPillContent") &&
-                chat.contains("cursorColor = CrmColors.ChatInputPillContent"))
+            chat.contains("color = CrmColors.ChatInputPillContent,") &&
+                chat.contains("cursorBrush = SolidColor(CrmColors.ChatInputPillContent)"))
         assertTrue("placeholder Mensaje en gris claro",
-            chat.contains("placeholder = { Text(\"Mensaje\", color = CrmColors.ChatInputPillPlaceholder"))
+            chat.contains("Text(\"Mensaje\", color = CrmColors.ChatInputPillPlaceholder, maxLines = 1)"))
         assertTrue("sigue flotante", chat.contains(".align(Alignment.BottomCenter)"))
     }
 
@@ -168,7 +168,7 @@ class V248Test {
         assertTrue("avioncito con texto", chat.contains("WaSendIcon(CrmColors.SendButtonContent)"))
         assertTrue("micrófono sin texto", chat.contains("WaMicIcon(CrmColors.SendButtonContent)"))
         assertTrue("sigue flotante con sombra al lado de la píldora",
-            chat.contains("Modifier.padding(bottom = 4.dp).size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp).shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)"))
+            chat.contains("Modifier.size(chatInputButtonSizeDp(chatScreenWidthDp).dp).shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)"))
     }
 
     @Test

@@ -58,7 +58,7 @@ class V2411Test {
         )
         assertTrue(
             "altura animada de la caja",
-            chat.contains("val pillHeightAnim = remember {") &&
+            chat.contains("val pillHeightAnim = remember(chatPillBaseHeightDp) {") &&
                 chat.contains("pillHeightAnim.snapTo(pillContentHeightDp)") &&
                 chat.contains("pillHeightAnim.animateTo(") &&
                 chat.contains("animationSpec = tween(MOVE_PANEL_ANIM_MS)") &&
@@ -88,11 +88,11 @@ class V2411Test {
         assertTrue("el botón redondo se queda abajo",
             chat.contains("verticalAlignment = Alignment.Bottom"))
         assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
-        assertEquals(76f, chatFloatingInputTopFromBottomDp(), 0.01f)
+        assertEquals(71.62f, chatFloatingInputTopFromBottomDp(), 0.01f)
         assertEquals(250, MOVE_PANEL_ANIM_MS)
         // Y la conversación sigue sin moverse (v2.4.10): el
         // despeje no depende del rayito.
-        assertEquals(92f, chatFloatingInputClearanceDp(
+        assertEquals(87.62f, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = false, hasFilterOpts = false), 0.01f)
     }
 
@@ -100,7 +100,7 @@ class V2411Test {
     fun `la lista del rayito sigue dentro de la pildora`() {
         val chat = chatScreen()
         val panelIdx = chat.indexOf("MoveStepPanel(")
-        val inputIdx = chat.indexOf("placeholder = { Text(\"Mensaje\"")
+        val inputIdx = chat.indexOf("Text(\"Mensaje\", color = CrmColors.ChatInputPillPlaceholder")
         assertTrue("la lista sigue dentro de la píldora", panelIdx in 0 until inputIdx)
         assertTrue("sigue moviendo al cliente por el mismo camino",
             chat.contains("confirmMoveStep = step.id"))
