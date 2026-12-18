@@ -62,7 +62,7 @@ class V243Test {
         val bar = mainSrc("AppScreens.kt").substringAfter("fun CrmBottomBar")
         assertTrue("CrmBottomBar acepta el modificador de posición", bar.contains("modifier: Modifier = Modifier"))
         assertTrue("la raíz usa el modificador que le pasa MainActivity", bar.contains("modifier = modifier"))
-        assertTrue("la píldora sigue con sus márgenes", bar.contains("floatingBarBottomGapDp(screenWidthDp)"))
+        assertTrue("la píldora sigue con sus márgenes", bar.contains("floatingBarBottomPadDp(screenWidthDp)"))
     }
 
     @Test

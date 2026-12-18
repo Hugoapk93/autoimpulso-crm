@@ -43,7 +43,7 @@ class V256Test {
         assertTrue(bar.contains("BoxWithConstraints"))
         assertTrue(bar.contains("floatingBarHeightDp(screenWidthDp)"))
         assertTrue(bar.contains("floatingBarSideMarginDp(screenWidthDp)"))
-        assertTrue(bar.contains("floatingBarBottomGapDp(screenWidthDp)"))
+        assertTrue(bar.contains("floatingBarBottomPadDp(screenWidthDp)"))
         // el ultimo chat no queda tapado ni a 411 dp
         assertTrue(FLOATING_BAR_LIST_BOTTOM_PADDING_DP >=
             floatingBarHeightDp(411f) + floatingBarBottomGapDp(411f) + 16f - 0.1f)
@@ -69,8 +69,8 @@ class V256Test {
 
     @Test fun `version 2_5_6 artefacto fijo`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 32"))
-        assertTrue(gradle.contains("versionName '2.5.6'"))
+        assertTrue(gradle.contains("versionCode 33"))
+        assertTrue(gradle.contains("versionName '2.5.7'"))
         val wf = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(wf.contains("name: Build WhatsApp CRM Nativa"))
         assertTrue(wf.contains("name: whatsapp-crm"))

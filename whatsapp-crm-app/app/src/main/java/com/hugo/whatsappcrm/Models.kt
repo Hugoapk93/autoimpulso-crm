@@ -815,7 +815,16 @@ fun floatingBarIconDp(screenWidthDp: Float): Float = screenWidthDp * FLOATING_BA
 const val FLOATING_BAR_HEIGHT_DP = 360f * 146f / 945f
 const val FLOATING_BAR_CORNER_DP = FLOATING_BAR_HEIGHT_DP / 2f
 const val FLOATING_BAR_SIDE_MARGIN_DP = 16f
-const val FLOATING_BAR_BOTTOM_MARGIN_DP = 4f
+// v2.5.7 (captura de Hugo): la pildora principal quedaba muy
+// abajo, montada sobre el indicador de gestos, porque al hueco
+// de Instagram se le restaba el inset de navegacion. El hueco
+// medido (40 px en 945) YA es la distancia al borde de pantalla:
+// no se le resta nada. A 360 dp son 15,2 dp; a 411 dp, 17,4 dp.
+const val FLOATING_BAR_BOTTOM_MARGIN_DP = 360f * 40f / 945f
+/** Padding inferior real de la pildora principal: el hueco de
+ * Instagram tal cual, sin restar el inset de gestos (v2.5.7). */
+fun floatingBarBottomPadDp(screenWidthDp: Float): Float =
+    floatingBarBottomGapDp(screenWidthDp)
 const val FLOATING_BAR_ICON_SIZE_DP = 360f * 57f / 945f
 // Icono de Preguntas (v2.4.10, captura de Hugo): el signo dentro
 // de su círculo no se distinguía a 28 dp en la píldora negra — el
@@ -1048,6 +1057,17 @@ fun chatPillCornerDp(expanded: Boolean): Float =
 /** Botón redondo del chat (v2.4.8, como WhatsApp): con texto va
  * el avioncito de enviar; sin texto, el micrófono. */
 fun chatSendButtonShowsPlane(draftText: String): Boolean = draftText.isNotBlank()
+
+/** Iconos de la derecha de la caja de escribir (v2.5.7, video de
+ * Hugo de WhatsApp real): con la caja vacia se ven clip, camara y
+ * rayito y el boton es microfono; al empezar a escribir, camara
+ * y rayito desaparecen, queda solo el clip, el texto gana ese
+ * espacio y el boton cambia a enviar. Al borrar todo, regresan.
+ * El rayito se queda visible con su lista abierta (la "/" lo
+ * despliega escribiendo) para poder cerrarla tocandolo. */
+fun chatCameraIconVisible(draftText: String): Boolean = draftText.isEmpty()
+fun chatBoltIconVisible(draftText: String, movePanelOpen: Boolean): Boolean =
+    draftText.isEmpty() || movePanelOpen
 
 // Hoja del clip (v2.4.9, video de Hugo): al tocar el clip ya no
 // sale un diálogo con filas; sube una hoja inferior con rejilla

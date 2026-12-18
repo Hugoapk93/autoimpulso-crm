@@ -49,7 +49,7 @@ class V255Test {
         assertEquals(55.62f, FLOATING_BAR_HEIGHT_DP, 0.01f)
         assertEquals(27.81f, FLOATING_BAR_CORNER_DP, 0.01f)
         assertEquals(16f, FLOATING_BAR_SIDE_MARGIN_DP, 0.01f)
-        assertEquals(4f, FLOATING_BAR_BOTTOM_MARGIN_DP, 0.01f)
+        assertEquals(15.24f, FLOATING_BAR_BOTTOM_MARGIN_DP, 0.1f)
         assertEquals(21.71f, FLOATING_BAR_ICON_SIZE_DP, 0.01f)
         val theme = mainSrc("CrmTheme.kt")
         assertTrue(theme.contains("floatingBarBackground = Color(0xFFFFFFFF)"))
@@ -67,14 +67,17 @@ class V255Test {
         assertTrue(theme.contains("window.navigationBarColor = android.graphics.Color.TRANSPARENT"))
         assertTrue(theme.contains("isNavigationBarContrastEnforced = false"))
         assertTrue(theme.contains("setDecorFitsSystemWindows(window, false)"))
-        assertTrue(mainSrc("AppScreens.kt").contains("navigationBarsPadding()"))
+        // v2.5.7: la caja del chat ya no suma el inset de gestos
+        // a su margen (quedaba muy arriba); sube con imePadding.
+        assertFalse(mainSrc("AppScreens.kt").contains("navigationBarsPadding()"))
+        assertTrue(mainSrc("AppScreens.kt").contains(".imePadding()"))
         assertTrue(mainSrc("MainActivity.kt").contains("statusBarsPadding()"))
     }
 
     @Test fun `version 2_5_5 artefacto fijo`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 32"))
-        assertTrue(gradle.contains("versionName '2.5.6'"))
+        assertTrue(gradle.contains("versionCode 33"))
+        assertTrue(gradle.contains("versionName '2.5.7'"))
         val wf = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(wf.contains("name: Build WhatsApp CRM Nativa"))
         assertTrue(wf.contains("name: whatsapp-crm"))

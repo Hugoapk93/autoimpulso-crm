@@ -40,9 +40,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1292,7 +1289,13 @@ fun ChatScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
+                    // v2.5.7 (captura de Hugo): sin
+                    // navigationBarsPadding. Sumado al margen
+                    // inferior de 16 dp dejaba la caja flotando
+                    // muy arriba; el margen solo la deja pegada
+                    // abajo como WhatsApp real, sobre el
+                    // indicador. Con teclado, imePadding la sube
+                    // pegada a el, sin hueco ni salto.
                     .imePadding()
             ) {
                 // La lista del rayito ya NO va aquí como segundo
@@ -1627,7 +1630,10 @@ fun ChatScreen(
                                     showClipMenu = !showClipMenu
                                 }
                             )
-                            WaCameraIcon(
+                            // v2.5.7: al escribir, camara y rayito
+                            // se esconden como WhatsApp real; el
+                            // texto gana su espacio.
+                            if (chatCameraIconVisible(draft.text)) WaCameraIcon(
                                 color = CrmColors.ChatInputPillContent,
                                 modifier = Modifier.padding(8.dp).clickable {
                                     closeMovePanel()
@@ -1636,7 +1642,7 @@ fun ChatScreen(
                                     showCamera = true
                                 }
                             )
-                            if (onExecuteStep != null) {
+                            if (onExecuteStep != null && chatBoltIconVisible(draft.text, showMovePanel)) {
                                 WaBoltIcon(
                                     color = CrmColors.ChatInputPillContent,
                                     modifier = Modifier.padding(8.dp).clickable {
@@ -6628,12 +6634,10 @@ fun CrmBottomBar(
         contentAlignment = Alignment.BottomCenter
     ) {
         val screenWidthDp = maxWidth.value
-        val density = LocalDensity.current
-        val navInsetDp = with(density) {
-            WindowInsets.navigationBars.getBottom(density).toDp().value
-        }
-        val bottomPadDp = (floatingBarBottomGapDp(screenWidthDp) - navInsetDp)
-            .coerceAtLeast(4f)
+        // v2.5.7: sin restar el inset de gestos; restarlo dejaba
+        // la pildora pegada abajo, sobre el indicador (captura de
+        // Hugo). El hueco de Instagram ya es desde el borde.
+        val bottomPadDp = floatingBarBottomPadDp(screenWidthDp)
         Row(
             modifier = Modifier
                 .padding(
