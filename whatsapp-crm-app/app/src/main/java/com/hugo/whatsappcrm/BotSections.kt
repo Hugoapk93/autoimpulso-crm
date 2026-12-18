@@ -39,8 +39,8 @@ import org.json.JSONObject
  *
  * Lo que NO existe y por eso NO se implementa (sin marcadores falsos):
  *  - Marcar leído (grep "unread" en routes.js = 0; ya documentado).
- *  - Subir imágenes a un paso o a una respuesta (POST /api/upload
- *    existe, pero en el teléfono no se suben archivos en este lote).
+ *  - (v2.5.3: subir imagen a un paso SÍ entró, con el POST
+ *    /api/upload que la app ya usaba para el chat.)
  *  - Reagendar directo ni cambiar el intervalo de cita desde la app.
  *    (v2.5.1: el horario por día, variables, errores, recordatorio,
  *    respaldo y exportar SÍ entraron a Configuración.)
@@ -62,8 +62,23 @@ data class FlowStep(
     val keywords: List<String>,
     val saveVar: String,
     /** JSON original del paso, para conservar al guardar los campos que
-     * la app no edita (media, exact_phrase, msg_date...). */
-    val rawJson: String
+     * la app no edita (fallback_step y cualquier campo futuro). */
+    val rawJson: String,
+    // v2.5.3: campos que el editor de escritorio v27 sí edita
+    // (flow.js renderFields/saveStep), parseados de GET /api/flow.
+    val media: List<String> = emptyList(),
+    val adminNumber: String = "",
+    val exactPhrase: String = "",
+    val errorMessage: String = "",
+    val action: String = "",
+    val msgDate: String = "",
+    val msgTime: String = "",
+    val citaConfirmText: String = "",
+    val citaConfirmLabel: String = "",
+    val citaChangeLabel: String = "",
+    val citaDayButton: String = "",
+    val citaHourButton: String = "",
+    val interval: String = ""
 ) {
     /** Resumen de una línea para la lista (tipo + primer texto). */
     val summary: String get() = when {
@@ -189,6 +204,26 @@ object BotSections {
     const val V27_FLOW_BADGE_PAD_V_DP = 2
     const val V27_FLOW_BADGE_PAD_H_DP = 8
     const val V27_FLOW_BADGE_RADIUS_DP = 12
+    // v2.5.3 interior del editor (modal de escritorio v27, medido en
+    // index.html + styles.css capa v25/v26/v27): hoja radio 20 y
+    // padding 24, cabecera con X circular de 36, campo de nombre
+    // padding 11x12 radio 9, selector de tipo 46 radio 12 con icono
+    // de 34, burbuja sobre fondo de chat padding 14 radio 12, chip de
+    // variable padding 3x10, seccion de opciones padding 16 radio 16,
+    // filas con numero de 24, campos de 42 radio 12, destino con
+    // icono de 30, boton Guardar Paso pildora y basura en caja de 50.
+    const val V27_EDITOR_SHEET_RADIUS_DP = 20
+    const val V27_EDITOR_SHEET_PAD_DP = 24
+    const val V27_EDITOR_CLOSE_DP = 36
+    const val V27_EDITOR_INPUT_RADIUS_DP = 9
+    const val V27_EDITOR_FIELD_HEIGHT_DP = 42
+    const val V27_EDITOR_FIELD_RADIUS_DP = 12
+    const val V27_EDITOR_SECTION_PAD_DP = 16
+    const val V27_EDITOR_SECTION_RADIUS_DP = 16
+    const val V27_EDITOR_OPT_NUM_DP = 24
+    const val V27_EDITOR_CHAT_PAD_DP = 14
+    const val V27_EDITOR_CHAT_RADIUS_DP = 12
+    const val V27_EDITOR_DELETE_BOX_DP = 50
 
     /**
      * Clientes por paso (v2.5.2), el mismo conteo de escritorio
@@ -235,6 +270,271 @@ object BotSections {
     /** Tipo del destino escrito (icono v27); nuevo/desconocido = mensaje. */
     fun destinationIconKind(steps: List<FlowStep>, name: String): String =
         stepIconKind(steps.firstOrNull { it.id.equals(name.trim(), ignoreCase = true) }?.type ?: "message")
+
+    // ------------------------------------------- editor de paso v2.5.3
+    // Interior identico al modal de escritorio v27 (index.html
+    // #editorModal + flow.js renderFields/renderClientView/saveStep).
+
+    /** Ayuda corta bajo el selector de tipo (flow.js TYPE_HELP). */
+    val STEP_TYPE_HELP: Map<String, String> = mapOf(
+        "menu" to "Botones tocables. También puede escribir la opción.",
+        "filtro" to "Te avisa y espera tu decisión.",
+        "input" to "Pregunta y guarda la respuesta.",
+        "message" to "Manda el mensaje y sigue solo.",
+        "cita" to "Pregunta día y hora, y agenda.",
+        "espera_catalogo" to "Espera la frase exacta.",
+        "cancelar_cita" to "Cancela su cita y libera el lugar.",
+        "fin_bot" to "Mensaje final. El bot se apaga para este cliente."
+    )
+
+    fun stepTypeHelp(type: String): String = STEP_TYPE_HELP[type] ?: ""
+
+    /** Texto corto de «Así lo verá el cliente» (renderClientView). */
+    fun clientViewHelp(type: String): String = when (type) {
+        "cita" -> "Cada burbuja es un mensaje. Día y hora de ejemplo."
+        "menu" -> "Escribe en la burbuja. Hasta 3 botones; de 4 a 10, lista."
+        else -> "Escribe en la burbuja. *negrita* _cursiva_ ~tachado~"
+    }
+
+    /** Placeholder de la burbuja por tipo (flow.js MSG_PLACEHOLDER). */
+    fun messagePlaceholder(type: String): String = when (type) {
+        "menu" -> "Escribe el mensaje que verá el cliente antes de las opciones…"
+        "filtro" -> "Escribe el mensaje que recibirá el cliente…"
+        "input" -> "Escribe la pregunta que hará el bot…"
+        "espera_catalogo" -> "Escribe el mensaje que mandará el bot al recibir la frase…"
+        "cancelar_cita" -> "Escribe el mensaje de confirmación, ej. «Tu cita quedó cancelada. ✅»…"
+        "fin_bot" -> "Escribe el mensaje final…"
+        "cita" -> "Mensaje de introducción (opcional). Toca para escribir…"
+        else -> "Escribe el mensaje que enviará el bot…"
+    }
+
+    /** Textos de cita por defecto (flow.js CITA_DEFAULTS v27). */
+    val CITA_DEFAULTS: Map<String, String> = mapOf(
+        "msg_date" to "\uD83D\uDCC5 ¿Para qué día te gustaría agendar?",
+        "msg_time" to "Perfecto, para el *{{fecha}}*.\n¿A qué hora puedes venir?",
+        "cita_confirm_text" to "Tu cita queda el *{{fecha}}* a las *{{hora}}*.\n¿La confirmamos?",
+        "cita_confirm_label" to "✅ Confirmar",
+        "cita_change_label" to "\uD83D\uDDD3\uFE0F Cambiar",
+        "cita_day_button" to "Ver días",
+        "cita_hour_button" to "Ver horas"
+    )
+
+    fun citaField(value: String, field: String): String =
+        if (value.isNotBlank()) value else (CITA_DEFAULTS[field] ?: "")
+
+    /**
+     * Chips «Insertar dato» (flow.js collectVariables): variables de
+     * sistema en su orden, {{horario_hoy}} (se calcula al enviar, no
+     * vive en settings), las de negocio y los save_var que el propio
+     * flujo guarda en pasos de captura (asi sale {{modelo_moto}} en
+     * el flujo de Hugo; no va inventada ni fija en el codigo).
+     */
+    fun editorVariables(steps: List<FlowStep>): List<String> {
+        val out = mutableListOf<String>()
+        fun push(name: String) {
+            val n = name.trim()
+            if (n.isNotEmpty() && n !in out) out += n
+        }
+        listOf(
+            "saludo", "nombre_primer", "nombre", "telefono", "correo",
+            "fecha_nacimiento", "curp", "rfc", "codigo_postal", "producto_interes"
+        ).forEach(::push)
+        push("horario_hoy")
+        listOf("negocio", "asesor", "ubicacion", "horario").forEach(::push)
+        steps.forEach { push(it.saveVar) }
+        return out
+    }
+
+    /**
+     * Inserta {{variable}} donde esta el cursor (flow.js
+     * insertVariable): reemplaza la seleccion y deja el cursor
+     * despues de la variable. Devuelve texto nuevo y cursor nuevo.
+     */
+    fun insertVariableAt(text: String, selStart: Int, selEnd: Int, name: String): Pair<String, Int> {
+        val start = selStart.coerceIn(0, text.length)
+        val end = selEnd.coerceIn(start, text.length)
+        val token = "{{" + name + "}}"
+        return (text.substring(0, start) + token + text.substring(end)) to (start + token.length)
+    }
+
+    /** normalizeStepId de escritorio y del servidor (database.js). */
+    fun normalizeStepId(id: String): String {
+        val noAccents = java.text.Normalizer.normalize(id, java.text.Normalizer.Form.NFD)
+            .replace(Regex("[\\u0300-\\u036f]"), "")
+        return noAccents.uppercase().trim()
+            .replace(Regex("\\s+"), "_")
+            .replace(Regex("[^A-Z0-9_]"), "")
+    }
+
+    /** Como se previsualizan las opciones en la burbuja (updateMenuOptions). */
+    enum class MenuPreview { NONE, BUTTONS, LIST, NUMBERED }
+
+    fun menuPreviewMode(optionCount: Int): MenuPreview = when {
+        optionCount <= 0 -> MenuPreview.NONE
+        optionCount <= 3 -> MenuPreview.BUTTONS
+        optionCount <= 10 -> MenuPreview.LIST
+        else -> MenuPreview.NUMBERED
+    }
+
+    enum class BubbleSegmentKind { PLAIN, VARIABLE, SYMBOL }
+
+    /**
+     * Resaltado de la burbuja editable (flow.js highlightEditable):
+     * variables {{...}} como un todo y simbolos de formato
+     * (* _ ~ ```) discretos pero visibles, sin tocar el texto.
+     */
+    fun bubbleSegments(text: String): List<Pair<String, BubbleSegmentKind>> {
+        val out = mutableListOf<Pair<String, BubbleSegmentKind>>()
+        val varRegex = Regex("\\{\\{[^}]+\\}\\}")
+        var last = 0
+        fun plain(chunk: String) {
+            if (chunk.isEmpty()) return
+            val symRegex = Regex("(```|[*_~])")
+            var l = 0
+            for (m in symRegex.findAll(chunk)) {
+                if (m.range.first > l) out += chunk.substring(l, m.range.first) to BubbleSegmentKind.PLAIN
+                out += m.value to BubbleSegmentKind.SYMBOL
+                l = m.range.last + 1
+            }
+            if (l < chunk.length) out += chunk.substring(l) to BubbleSegmentKind.PLAIN
+        }
+        for (m in varRegex.findAll(text)) {
+            plain(text.substring(last, m.range.first))
+            out += m.value to BubbleSegmentKind.VARIABLE
+            last = m.range.last + 1
+        }
+        plain(text.substring(last))
+        return out
+    }
+
+    /**
+     * Todo lo que el editor puede cambiar de un paso, tal como lo lee
+     * saveStep() de escritorio de sus campos. La pantalla lo llena;
+     * buildFlowStepSaveBody lo convierte en el cuerpo del POST.
+     */
+    data class FlowStepEdit(
+        val newId: String,
+        val type: String,
+        val message: String,
+        val media: List<String> = emptyList(),
+        val nextStep: String = "",
+        val options: List<FlowOption> = emptyList(),
+        val keywords: String = "",
+        val saveVar: String = "",
+        val adminNumber: String = "",
+        val exactPhrase: String = "",
+        val errorMessage: String = "",
+        val cancelCita: Boolean = false,
+        val msgDate: String = "",
+        val msgTime: String = "",
+        val citaConfirmText: String = "",
+        val citaConfirmLabel: String = "",
+        val citaChangeLabel: String = "",
+        val citaDayButton: String = "",
+        val citaHourButton: String = "",
+        val interval: String = "30"
+    )
+
+    /** El editor de este tipo trae campo «Siguiente Paso» (stNext). */
+    fun editorHasNextStep(type: String): Boolean = type != "menu" && type != "filtro"
+
+    /** El editor de este tipo trae filas de opciones (optsList). */
+    fun editorHasOptions(type: String): Boolean = type == "menu" || type == "filtro"
+
+    /**
+     * Validacion al guardar (saveStep): nombre vacio o nombre nuevo
+     * que ya existe = no se guarda, con el mismo aviso de escritorio.
+     */
+    fun validateStepEdit(steps: List<FlowStep>, oldId: String, newIdRaw: String): String? {
+        val newId = normalizeStepId(newIdRaw)
+        if (newId.isEmpty()) return "\u26A0\uFE0F El nombre del paso no puede estar vacío"
+        if (newId != oldId && steps.any { it.id == newId }) {
+            return "\u26A0\uFE0F Ya existe una tarjeta con el nombre: $newId"
+        }
+        return null
+    }
+
+    /**
+     * Destinos escritos que todavia no existen: al guardar se crean
+     * como pasos de mensaje (saveStep stepsToCreate), una sola vez
+     * aunque varias opciones apunten al mismo nombre nuevo.
+     */
+    fun stepsToCreate(steps: List<FlowStep>, edit: FlowStepEdit): List<String> {
+        val newId = normalizeStepId(edit.newId)
+        val existing = steps.map { it.id }.toSet()
+        val out = mutableListOf<String>()
+        fun consider(raw: String) {
+            val n = normalizeStepId(raw)
+            if (n.isNotEmpty() && n != newId && n !in existing && n !in out) out += n
+        }
+        if (editorHasNextStep(edit.type)) consider(edit.nextStep)
+        if (editorHasOptions(edit.type)) edit.options.forEach { consider(it.nextStep) }
+        return out
+    }
+
+    /** Paso placeholder que crea escritorio para un destino nuevo. */
+    fun buildPlaceholderStepBody(stepId: String): String =
+        buildNewFlowStepBody(stepId, "message", "\uD83D\uDEA7 Paso creado automáticamente. Edítame.")
+
+    /**
+     * Tarjetas que apuntan a [targetId] (next_step, fallback_step u
+     * opciones), sin contar la propia. Lo usan renombrar y borrar,
+     * como saveStep/delStep de escritorio.
+     */
+    fun inboundSteps(steps: List<FlowStep>, targetId: String): List<FlowStep> =
+        steps.filter { s ->
+            if (s.id == targetId) return@filter false
+            val raw = try { JSONObject(s.rawJson) } catch (e: Exception) { JSONObject() }
+            s.nextStep == targetId ||
+                Models.optStrOrEmpty(raw, "fallback_step") == targetId ||
+                s.options.any { it.nextStep == targetId }
+        }
+
+    /**
+     * Cuerpos POST para reapuntar las tarjetas que iban a [oldId]
+     * hacia [newTarget] (renombre: el nombre nuevo; borrado: el
+     * siguiente del paso borrado o vacio). Parte del JSON original
+     * de cada tarjeta: no se pierde ningun campo suyo.
+     */
+    fun buildRepointBodies(steps: List<FlowStep>, oldId: String, newTarget: String): List<String> =
+        inboundSteps(steps, oldId).map { s ->
+            val data = try { JSONObject(s.rawJson) } catch (e: Exception) { JSONObject() }
+            if (Models.optStrOrEmpty(data, "next_step") == oldId) data.put("next_step", newTarget)
+            if (Models.optStrOrEmpty(data, "fallback_step") == oldId) data.put("fallback_step", newTarget)
+            val arr = data.optJSONArray("options")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    if (Models.optStrOrEmpty(o, "next_step") == oldId) o.put("next_step", newTarget)
+                }
+            }
+            JSONObject().apply {
+                put("stepId", s.id)
+                put("stepData", data)
+            }.toString()
+        }
+
+    /**
+     * Aviso de borrado (delStep): BIENVENIDA no se borra; si no, el
+     * detalle con clientes en el paso y tarjetas que apuntan aqui.
+     * Devuelve null si se puede borrar sin aviso especial... en
+     * escritorio la confirmacion se pide SIEMPRE; el detalle es lo
+     * que cambia. BIENVENIDA devuelve su aviso y no se borra.
+     */
+    fun deleteStepWarning(stepId: String): String? =
+        if (stepId == "BIENVENIDA") "\u26A0\uFE0F BIENVENIDA es el inicio del flujo y no se puede eliminar" else null
+
+    fun deleteStepDetail(steps: List<FlowStep>, stepId: String, clientCount: Int): String {
+        val inbound = inboundSteps(steps, stepId).map { it.id }
+        val parts = mutableListOf<String>()
+        if (clientCount > 0) parts += "$clientCount cliente(s) están en este paso y se quedarán sin paso"
+        if (inbound.isNotEmpty()) {
+            parts += "${inbound.size} tarjeta(s) apuntan aquí: ${inbound.joinToString(", ")}"
+            parts += "Las tarjetas que apuntaban aquí pasarán al siguiente paso de este, o quedarán sin destino si no tenía"
+        }
+        if (parts.isEmpty()) parts += "Ningún cliente está en este paso y ninguna tarjeta apunta aquí"
+        return parts.joinToString(". ")
+    }
 
     /** Teléfono de contacto nuevo: mínimo 10 dígitos (contacts.js). */
     fun isValidContactPhone(phone: String): Boolean =
@@ -475,6 +775,14 @@ object BotSections {
                 if (v.isNotBlank() && !v.equals("null", ignoreCase = true)) keywords += v
             }
         }
+        val media = mutableListOf<String>()
+        val mediaArr = step.optJSONArray("media")
+        if (mediaArr != null) {
+            for (i in 0 until mediaArr.length()) {
+                val v = try { mediaArr.optString(i, "") } catch (e: Exception) { "" }
+                if (v.isNotBlank() && !v.equals("null", ignoreCase = true)) media += v
+            }
+        }
         return FlowStep(
             id = id,
             type = Models.optStrOrEmpty(step, "type").ifEmpty { "message" },
@@ -483,40 +791,125 @@ object BotSections {
             options = options,
             keywords = keywords,
             saveVar = Models.optStrOrEmpty(step, "save_var"),
-            rawJson = step.toString()
+            rawJson = step.toString(),
+            media = media,
+            adminNumber = Models.optStrOrEmpty(step, "admin_number"),
+            exactPhrase = Models.optStrOrEmpty(step, "exact_phrase"),
+            errorMessage = Models.optStrOrEmpty(step, "error_message"),
+            action = Models.optStrOrEmpty(step, "action"),
+            msgDate = Models.optStrOrEmpty(step, "msg_date"),
+            msgTime = Models.optStrOrEmpty(step, "msg_time"),
+            citaConfirmText = Models.optStrOrEmpty(step, "cita_confirm_text"),
+            citaConfirmLabel = Models.optStrOrEmpty(step, "cita_confirm_label"),
+            citaChangeLabel = Models.optStrOrEmpty(step, "cita_change_label"),
+            citaDayButton = Models.optStrOrEmpty(step, "cita_day_button"),
+            citaHourButton = Models.optStrOrEmpty(step, "cita_hour_button"),
+            interval = Models.optStrOrEmpty(step, "interval")
         )
     }
 
     /**
-     * Cuerpo de POST /api/flow/step: parte del JSON original del paso
-     * (conserva media, exact_phrase, msg_date...) y pisa solo lo que
-     * la app edita: message, next_step y options. Las opciones con
-     * etiqueta vacía se descartan; el servidor normaliza los ids a
-     * MAYUSCULAS_CON_GUIONES (database.js normalizeStepId).
+     * Cuerpo de POST /api/flow/step (v2.5.3, saveStep de escritorio):
+     * parte del JSON original del paso (conserva fallback_step y
+     * cualquier campo que el editor no muestra) y pisa SOLO lo que
+     * el editor de ese tipo edita, igual que renderFields:
+     *  - siempre: type, message, media.
+     *  - menu: options (label+trigger+next_step, solo filas con
+     *    etiqueta Y destino, como escritorio) y keywords.
+     *  - filtro: options y admin_number.
+     *  - input: save_var y next_step.
+     *  - espera_catalogo: exact_phrase, error_message, next_step.
+     *  - cita: msg_date, msg_time, textos/etiquetas de cita,
+     *    interval y next_step.
+     *  - message/cancelar_cita/fin_bot: next_step y, si la casilla
+     *    va marcada (no en cancelar_cita), action=cancelar_cita;
+     *    desmarcada quita esa accion.
+     * El stepId va normalizado (normalizeStepId): guardar sin
+     * renombrar manda el MISMO id, asi que el servidor reemplaza la
+     * misma tarjeta y no se duplica ningun paso.
      */
-    fun buildFlowStepSaveBody(step: FlowStep, message: String, nextStep: String, options: List<FlowOption>): String {
+    fun buildFlowStepSaveBody(step: FlowStep, edit: FlowStepEdit): String {
         val data = try {
             JSONObject(step.rawJson)
         } catch (e: Exception) {
             JSONObject()
         }
-        data.put("type", step.type)
-        data.put("message", message)
-        data.put("next_step", nextStep)
-        val arr = JSONArray()
-        for (o in options) {
-            if (o.label.isBlank()) continue
-            arr.put(JSONObject().apply {
-                put("label", o.label)
-                put("next_step", o.nextStep)
-            })
+        data.put("type", edit.type)
+        data.put("message", edit.message)
+        data.put("media", JSONArray(edit.media))
+        if (editorHasNextStep(edit.type) || edit.nextStep.isNotBlank()) {
+            data.put("next_step", normalizeStepId(edit.nextStep))
         }
-        data.put("options", arr)
+        if (editorHasOptions(edit.type)) {
+            val arr = JSONArray()
+            for (o in edit.options) {
+                val dest = normalizeStepId(o.nextStep)
+                if (o.label.isBlank() || dest.isEmpty()) continue
+                arr.put(JSONObject().apply {
+                    put("label", o.label)
+                    put("trigger", o.label)
+                    put("next_step", dest)
+                })
+            }
+            data.put("options", arr)
+        }
+        when (edit.type) {
+            "menu" -> data.put(
+                "keywords",
+                JSONArray(edit.keywords.split(",").map { it.trim() }.filter { it.isNotEmpty() })
+            )
+            "filtro" -> data.put("admin_number", edit.adminNumber)
+            "input" -> data.put("save_var", edit.saveVar)
+            "espera_catalogo" -> {
+                data.put("exact_phrase", edit.exactPhrase.trim())
+                data.put("error_message", edit.errorMessage.trim())
+            }
+            "cita" -> {
+                data.put("msg_date", edit.msgDate)
+                data.put("msg_time", edit.msgTime)
+                data.put("cita_confirm_text", edit.citaConfirmText.trim())
+                data.put("cita_confirm_label", edit.citaConfirmLabel.trim())
+                data.put("cita_change_label", edit.citaChangeLabel.trim())
+                data.put("cita_day_button", edit.citaDayButton.trim())
+                data.put("cita_hour_button", edit.citaHourButton.trim())
+                data.put("interval", edit.interval.ifBlank { "30" })
+            }
+            "cancelar_cita" -> { /* la accion ya es el tipo; no se toca */ }
+            else -> {
+                if (edit.cancelCita) data.put("action", "cancelar_cita")
+                else if (Models.optStrOrEmpty(data, "action") == "cancelar_cita") data.remove("action")
+            }
+        }
         return JSONObject().apply {
-            put("stepId", step.id)
+            put("stepId", normalizeStepId(edit.newId).ifEmpty { step.id })
             put("stepData", data)
         }.toString()
     }
+
+    /**
+     * Firma anterior (mensaje, siguiente, opciones): delega en la
+     * completa conservando el resto de campos del paso, para que
+     * ningun llamador viejo pierda datos.
+     */
+    fun buildFlowStepSaveBody(step: FlowStep, message: String, nextStep: String, options: List<FlowOption>): String =
+        buildFlowStepSaveBody(
+            step,
+            FlowStepEdit(
+                newId = step.id, type = step.type, message = message,
+                media = step.media, nextStep = nextStep, options = options,
+                keywords = step.keywords.joinToString(", "),
+                saveVar = step.saveVar, adminNumber = step.adminNumber,
+                exactPhrase = step.exactPhrase, errorMessage = step.errorMessage,
+                cancelCita = step.action == "cancelar_cita",
+                msgDate = step.msgDate, msgTime = step.msgTime,
+                citaConfirmText = step.citaConfirmText,
+                citaConfirmLabel = step.citaConfirmLabel,
+                citaChangeLabel = step.citaChangeLabel,
+                citaDayButton = step.citaDayButton,
+                citaHourButton = step.citaHourButton,
+                interval = step.interval.ifBlank { "30" }
+            )
+        )
 
     /** Paso nuevo de tipo message: lo mínimo que acepta el servidor. */
     fun buildNewFlowStepBody(stepId: String, type: String, message: String): String {

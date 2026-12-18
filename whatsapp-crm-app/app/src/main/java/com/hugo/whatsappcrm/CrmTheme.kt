@@ -111,6 +111,15 @@ data class CrmPalette(
     // chip --hover-soft sobre la tarjeta (claro #f3f4f4, oscuro #1e282d).
     val flowCardHeaderBackground: Color,
     val flowChipBackground: Color,
+    // v2.5.3 interior del editor (modal v27): hoja --modal-bg
+    // (#ffffff claro, #233138 oscuro), X circular --hover-soft sobre
+    // la hoja, y rojo de la basura --danger/--danger-soft.
+    val editorSheetBackground: Color,
+    val editorCloseBackground: Color,
+    val danger: Color,
+    val dangerSoft: Color,
+    /** Tema oscuro activo (para garabatos de la burbuja). */
+    val isDarkTheme: Boolean,
     // La lista del rayito (v2.4.9) vive DENTRO de la píldora de
     // escribir crecida: usa su mismo fondo negro, sin color propio.
 )
@@ -150,7 +159,12 @@ val LightPalette = CrmPalette(
     primarySoft = Color(0x1A00A884),
     sectionHeaderBackground = Color(0xFFF0F2F5),
     flowCardHeaderBackground = Color(0xFFE9EDEF),
-    flowChipBackground = Color(0xFFF3F4F4)
+    flowChipBackground = Color(0xFFF3F4F4),
+    editorSheetBackground = Color(0xFFFFFFFF),
+    editorCloseBackground = Color(0xFFF2F3F4),
+    danger = Color(0xFFEF4444),
+    dangerSoft = Color(0x14EF4444),
+    isDarkTheme = false
 )
 
 val DarkPalette = CrmPalette(
@@ -188,7 +202,12 @@ val DarkPalette = CrmPalette(
     primarySoft = Color(0x2400A884),
     sectionHeaderBackground = Color(0xFF202C33),
     flowCardHeaderBackground = Color(0xFF0C1216),
-    flowChipBackground = Color(0xFF1E282D)
+    flowChipBackground = Color(0xFF1E282D),
+    editorSheetBackground = Color(0xFF233138),
+    editorCloseBackground = Color(0xFF2D3A42),
+    danger = Color(0xFFEF4444),
+    dangerSoft = Color(0x14EF4444),
+    isDarkTheme = true
 )
 
 val LocalCrmPalette = staticCompositionLocalOf { LightPalette }
@@ -302,4 +321,9 @@ object CrmColors {
     val SectionHeaderBackground: Color @Composable get() = LocalCrmPalette.current.sectionHeaderBackground
     val FlowCardHeaderBackground: Color @Composable get() = LocalCrmPalette.current.flowCardHeaderBackground
     val FlowChipBackground: Color @Composable get() = LocalCrmPalette.current.flowChipBackground
+    val EditorSheetBackground: Color @Composable get() = LocalCrmPalette.current.editorSheetBackground
+    val EditorCloseBackground: Color @Composable get() = LocalCrmPalette.current.editorCloseBackground
+    val Danger: Color @Composable get() = LocalCrmPalette.current.danger
+    val DangerSoft: Color @Composable get() = LocalCrmPalette.current.dangerSoft
+    val IsDarkTheme: Boolean @Composable get() = LocalCrmPalette.current.isDarkTheme
 }

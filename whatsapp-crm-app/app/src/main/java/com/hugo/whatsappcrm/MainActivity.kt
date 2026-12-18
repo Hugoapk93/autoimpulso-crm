@@ -255,9 +255,12 @@ class MainActivity : ComponentActivity() {
                     Section.FLUJO -> FlowScreen(
                         sections = sectionsStore,
                         onRefresh = { loadSection(Section.FLUJO) },
-                        onSaveStep = { step, msg, next, opts -> saveFlowStep(step, msg, next, opts) },
+                        onSaveStep = { step, edit -> saveFlowStep(step, edit) },
                         onDeleteStep = { step -> deleteFlowStep(step) },
                         onCreateStep = { id, type, msg -> createFlowStep(id, type, msg) },
+                        onUploadStepImage = { file, cb -> uploadStepImage(file, cb) },
+                        serverUrl = store.loadLink()?.serverUrl ?: "",
+                        deviceToken = store.loadLink()?.deviceToken ?: "",
                         flowViewMode = flowViewMode,
                         clientCounts = BotSections.stepClientCounts(chatStore.chats),
                         onFlowViewModeChange = { mode ->
@@ -1147,32 +1150,136 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun saveFlowStep(step: FlowStep, message: String, nextStep: String, options: List<FlowOption>) {
+    /**
+     * Guardar paso (v2.5.3, saveStep de escritorio v27), en orden:
+     * 1. Crear los destinos nuevos como pasos placeholder.
+     * 2. Guardar el paso con su nombre (normalizado): sin renombre
+     *    es el MISMO id, el servidor reemplaza la misma tarjeta y
+     *    no se duplica nada.
+     * 3. Si se renombro: borrar el nombre viejo y reapuntar las
+     *    tarjetas que apuntaban a el.
+     * Si algo falla a mitad se dice tal cual (sin exito falso): p.
+     * ej. guardado con el nombre nuevo pero sin poder borrar el
+     * viejo, quedan las dos tarjetas y el aviso lo nombra.
+     * OJO: los clientes que estan EN el paso renombrado conservan
+     * su current_step viejo; no hay endpoint para moverlos sin
+     * mandarles el mensaje (POST /api/contacts/update ignora
+     * current_step en el bot v27, y /api/crm/execute manda el paso).
+     * Es el mismo limite que hoy tiene escritorio.
+     */
+    private fun saveFlowStep(step: FlowStep, edit: BotSections.FlowStepEdit) {
         val link = store.loadLink() ?: return
+        val steps = sectionsStore.flowSteps
+        val newId = BotSections.normalizeStepId(edit.newId)
         sectionsStore.setSaving(true)
         thread {
-            val body = BotSections.buildFlowStepSaveBody(step, message, nextStep, options)
-            when (val r = api.saveFlowStep(link.serverUrl, link.deviceToken, body)) {
-                is ApiResult.Ok -> {
-                    runOnUiThread {
-                        sectionsStore.setSaving(false, "Paso ${step.id} guardado")
-                        Toast.makeText(this, "Paso ${step.id} guardado", Toast.LENGTH_SHORT).show()
+            fun fail(message: String, status: Int? = null) {
+                if (status == 401) checkLinkAsync()
+                runOnUiThread {
+                    sectionsStore.setSaving(false, message)
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                }
+                loadSection(Section.FLUJO)
+            }
+            // 1. Destinos nuevos = pasos nuevos (placeholder).
+            for (name in BotSections.stepsToCreate(steps, edit)) {
+                when (val r = api.saveFlowStep(
+                    link.serverUrl, link.deviceToken,
+                    BotSections.buildPlaceholderStepBody(name)
+                )) {
+                    is ApiResult.Ok -> Unit
+                    is ApiResult.HttpError -> {
+                        fail("No se pudo crear el paso $name: ${r.message}", r.status); return@thread
                     }
-                    loadSection(Section.FLUJO)
+                    is ApiResult.NetworkError -> {
+                        fail("Sin conexión con el servidor."); return@thread
+                    }
+                }
+            }
+            // 2. El paso en si.
+            val body = BotSections.buildFlowStepSaveBody(step, edit)
+            when (val r = api.saveFlowStep(link.serverUrl, link.deviceToken, body)) {
+                is ApiResult.Ok -> Unit
+                is ApiResult.HttpError -> {
+                    fail(r.message, r.status); return@thread
+                }
+                is ApiResult.NetworkError -> {
+                    fail("Sin conexión con el servidor."); return@thread
+                }
+            }
+            // 3. Renombre: borrar el viejo y reapuntar rutas.
+            if (newId.isNotEmpty() && newId != step.id) {
+                when (val r = api.deleteFlowStep(link.serverUrl, link.deviceToken, step.id)) {
+                    is ApiResult.Ok -> Unit
+                    is ApiResult.HttpError -> {
+                        fail(
+                            "Paso guardado como $newId, pero no se pudo borrar ${step.id}: ${r.message}",
+                            r.status
+                        ); return@thread
+                    }
+                    is ApiResult.NetworkError -> {
+                        fail("Paso guardado como $newId, pero sin conexión no se borró ${step.id}.")
+                        return@thread
+                    }
+                }
+                for (repoint in BotSections.buildRepointBodies(steps, step.id, newId)) {
+                    when (val r = api.saveFlowStep(link.serverUrl, link.deviceToken, repoint)) {
+                        is ApiResult.Ok -> Unit
+                        is ApiResult.HttpError -> {
+                            fail(
+                                "Paso renombrado a $newId, pero una tarjeta que apuntaba a ${step.id} no se actualizó: ${r.message}",
+                                r.status
+                            ); return@thread
+                        }
+                        is ApiResult.NetworkError -> {
+                            fail("Paso renombrado a $newId, pero sin conexión una ruta quedó apuntando a ${step.id}.")
+                            return@thread
+                        }
+                    }
+                }
+            }
+            runOnUiThread {
+                val msg = if (newId.isNotEmpty() && newId != step.id) {
+                    "✅ Paso guardado y rutas actualizadas"
+                } else {
+                    "✅ Paso guardado"
+                }
+                sectionsStore.setSaving(false, msg)
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            }
+            loadSection(Section.FLUJO)
+        }
+    }
+
+    /**
+     * Adjuntar imagen a un paso (v2.5.3): POST /api/upload, el mismo
+     * endpoint y campo `images` que ya usa el chat; devuelve la URL
+     * '/uploads/...' que se guarda en media[] al guardar el paso.
+     */
+    private fun uploadStepImage(file: PickedFile, onDone: (String?) -> Unit) {
+        val link = store.loadLink()
+        if (link == null) {
+            onDone(null)
+            return
+        }
+        thread {
+            when (val r = api.uploadMedia(
+                link.serverUrl, link.deviceToken, file.fileName, file.mimeType, file.bytes
+            )) {
+                is ApiResult.Ok -> runOnUiThread {
+                    Toast.makeText(this, "✅ Imagen guardada con éxito", Toast.LENGTH_SHORT).show()
+                    onDone(r.value)
                 }
                 is ApiResult.HttpError -> {
                     if (r.status == 401) checkLinkAsync()
                     runOnUiThread {
-                        sectionsStore.setSaving(false, r.message)
-                        Toast.makeText(this, r.message, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "❌ Error al subir la imagen: ${r.message}", Toast.LENGTH_LONG).show()
+                        onDone(null)
                     }
                 }
-                is ApiResult.NetworkError -> {
-                    runOnUiThread {
-                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
-                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
-                    }
-                    handleSectionNetworkError(r) { }
+                is ApiResult.NetworkError -> runOnUiThread {
+                    Toast.makeText(this, "❌ Error al subir la imagen", Toast.LENGTH_LONG).show()
+                    onDone(null)
                 }
             }
         }
@@ -1209,32 +1316,48 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Borrar paso (v2.5.3, executeDelStep de escritorio): primero se
+     * reapuntan las tarjetas que iban a este paso hacia su siguiente
+     * (o quedan sin destino) y despues se borra, para no dejar rutas
+     * rotas. La confirmacion y el bloqueo de BIENVENIDA van en el
+     * editor, como en escritorio.
+     */
     private fun deleteFlowStep(step: FlowStep) {
         val link = store.loadLink() ?: return
+        val steps = sectionsStore.flowSteps
         sectionsStore.setSaving(true)
         thread {
+            fun fail(message: String, status: Int? = null) {
+                if (status == 401) checkLinkAsync()
+                runOnUiThread {
+                    sectionsStore.setSaving(false, message)
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                }
+                loadSection(Section.FLUJO)
+            }
+            for (repoint in BotSections.buildRepointBodies(steps, step.id, step.nextStep)) {
+                when (val r = api.saveFlowStep(link.serverUrl, link.deviceToken, repoint)) {
+                    is ApiResult.Ok -> Unit
+                    is ApiResult.HttpError -> {
+                        fail("No se borró ${step.id}: una tarjeta que apuntaba aquí no se actualizó: ${r.message}", r.status)
+                        return@thread
+                    }
+                    is ApiResult.NetworkError -> {
+                        fail("Sin conexión con el servidor."); return@thread
+                    }
+                }
+            }
             when (val r = api.deleteFlowStep(link.serverUrl, link.deviceToken, step.id)) {
                 is ApiResult.Ok -> {
                     runOnUiThread {
-                        sectionsStore.setSaving(false, "Paso ${step.id} borrado")
-                        Toast.makeText(this, "Paso ${step.id} borrado", Toast.LENGTH_SHORT).show()
+                        sectionsStore.setSaving(false, "\uD83D\uDDD1\uFE0F Paso eliminado")
+                        Toast.makeText(this, "\uD83D\uDDD1\uFE0F Paso eliminado", Toast.LENGTH_SHORT).show()
                     }
                     loadSection(Section.FLUJO)
                 }
-                is ApiResult.HttpError -> {
-                    if (r.status == 401) checkLinkAsync()
-                    runOnUiThread {
-                        sectionsStore.setSaving(false, r.message)
-                        Toast.makeText(this, r.message, Toast.LENGTH_SHORT).show()
-                    }
-                }
-                is ApiResult.NetworkError -> {
-                    runOnUiThread {
-                        sectionsStore.setSaving(false, "Sin conexión con el servidor.")
-                        Toast.makeText(this, R.string.no_connection, Toast.LENGTH_SHORT).show()
-                    }
-                    handleSectionNetworkError(r) { }
-                }
+                is ApiResult.HttpError -> fail(r.message, r.status)
+                is ApiResult.NetworkError -> fail("Sin conexión con el servidor.")
             }
         }
     }

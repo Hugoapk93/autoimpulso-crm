@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * v2.5.2 — Hugo manda la tarjeta de escritorio BIENVENIDA y pide:
+ * v2.5.3 — Hugo manda la tarjeta de escritorio BIENVENIDA y pide:
  *  1. La tarjeta de flujo de la app con ese diseno (acento verde,
  *     cabecera con icono+nombre+insignia de clientes+lapiz, texto
  *     recortado y opciones como filas con flecha, sin destino).
@@ -109,19 +109,20 @@ class V252Test {
         assertTrue(flow.indexOf("FlowStepCard(") < flow.indexOf("FlowStepEditor("))
         // Guardar, borrar y cerrar vuelven a la lista (selectedId null).
         assertEquals(3, flow.split("selectedId = null").size - 1)
-        // El editor ya no es otra tarjeta ni repite "Editar X".
+        // El editor ya no es otra tarjeta: es el interior «Editar
+        // Paso» de escritorio (v2.5.3) dentro de la misma tarjeta.
         val editor = screens.substringAfter("private fun FlowStepEditor(")
             .substringBefore("fun FaqScreen(")
         assertFalse(editor.contains("SectionCard(") || editor.contains("SectionCard {"))
         assertFalse(editor.contains("\"Editar \${step.id}\""))
-        // Los campos del editor siguen completos.
-        assertTrue(editor.contains("label = \"Mensaje\""))
-        assertTrue(editor.contains("label = \"Siguiente paso\""))
-        assertTrue(editor.contains("label = \"Texto del botón\""))
-        assertTrue(editor.contains("label = \"Destino\""))
-        assertTrue(editor.contains("text = \"Guardar\""))
-        assertTrue(editor.contains("text = \"Borrar paso\""))
-        assertTrue(editor.contains("text = \"Cerrar\""))
+        assertTrue(editor.contains("text = \"Editar Paso\""))
+        // Los campos del editor siguen completos, con los textos de
+        // escritorio v27.
+        assertTrue(editor.contains("placeholder = \"Texto del botón\""))
+        assertTrue(editor.contains("label = \"Paso destino\""))
+        assertTrue(editor.contains("text = \"Guardar Paso\""))
+        assertTrue(editor.contains("WaTrashIcon("))
+        assertTrue(editor.contains("WaCloseIcon("))
         // Expandida: el editor sustituye cuerpo y pie de la tarjeta.
         val card = screens.substringAfter("private fun FlowStepCard")
             .substringBefore("private fun CreateFlowStepDialog")
@@ -145,12 +146,12 @@ class V252Test {
 
     // ------------------------------------------ version
     @Test
-    fun `version 2_5_2 versionCode 28 y artefacto de Actions`() {
+    fun `version 2_5_2 versionCode 29 y artefacto de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 28"))
-        assertTrue(gradle.contains("versionName '2.5.2'"))
+        assertTrue(gradle.contains("versionCode 29"))
+        assertTrue(gradle.contains("versionName '2.5.3'"))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.5.2"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.5.2)"))
+        assertTrue(workflow.contains("name: whatsapp-crm-2.5.3"))
+        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.5.3)"))
     }
 }

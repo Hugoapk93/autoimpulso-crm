@@ -57,7 +57,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,6 +77,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -99,7 +103,15 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -2979,9 +2991,11 @@ private fun StepTypeSelector(selected: String, onSelect: (String) -> Unit) {
 }
 
 /**
- * Destino v27: campo buscable con icono del tipo a la izquierda;
- * la lista muestra icono + nombre + tipo. Nombre nuevo = paso nuevo
- * al guardar, igual que escritorio.
+ * Destino v27 (.dest-pick): un solo campo de 42 dp con el icono del
+ * tipo dentro a la izquierda (caja de 30), el nombre en verde y la
+ * flecha a la derecha; la lista muestra icono + nombre + tipo.
+ * Nombre nuevo = paso nuevo al guardar, igual que escritorio.
+ * [label] es el placeholder del campo («Paso destino»).
  */
 @Composable
 private fun DestinationPicker(
@@ -2991,39 +3005,72 @@ private fun DestinationPicker(
     label: String
 ) {
     var open by remember { mutableStateOf(false) }
-    val matches = remember(steps, value) { BotSections.filterStepDestinations(steps, value) }
+    var filtering by remember { mutableStateOf(false) }
+    val matches = remember(steps, value, filtering) {
+        BotSections.filterStepDestinations(steps, if (filtering) value else "")
+    }
     Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .height(BotSections.V27_EDITOR_FIELD_HEIGHT_DP.dp)
+                .background(CrmColors.CardBackground, RoundedCornerShape(BotSections.V27_EDITOR_FIELD_RADIUS_DP.dp))
+                .border(1.dp, CrmColors.CardBorder, RoundedCornerShape(BotSections.V27_EDITOR_FIELD_RADIUS_DP.dp))
+                .padding(start = 6.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 modifier = Modifier.size(BotSections.V27_DEST_ICON_BOX_DP.dp)
                     .background(CrmColors.PrimarySoft, RoundedCornerShape(BotSections.V27_DEST_ICON_RADIUS_DP.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                StepTypeIcon(type = BotSections.destinationIconKind(steps, value),
-                    color = CrmColors.PrimaryDark, iconSize = 17.dp)
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(modifier = Modifier.weight(1f)) {
-                SectionTextField(
-                    value = value,
-                    onValueChange = { onValueChange(it); open = true },
-                    label = label
+                StepTypeIcon(
+                    type = BotSections.destinationIconKind(steps, value),
+                    color = CrmColors.PrimaryDark, iconSize = 17.dp
                 )
             }
-            Text(text = if (open) "▴" else "▾", color = CrmColors.TextSecondary, fontSize = 14.sp,
-                modifier = Modifier.padding(start = 8.dp).clickable { open = !open })
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) {
+                    Text(text = label, fontSize = 15.sp, color = CrmColors.TextSecondary)
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = { onValueChange(it); filtering = true; open = true },
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        color = CrmColors.PrimaryDark
+                    ),
+                    cursorBrush = SolidColor(CrmColors.BrandGreen),
+                    visualTransformation = UppercaseTransformation,
+                    modifier = Modifier.fillMaxWidth()
+                        .onFocusChanged { if (it.isFocused) { filtering = false; open = true } }
+                )
+            }
+            Box(
+                modifier = Modifier.width(28.dp).height(32.dp)
+                    .clickable { filtering = false; open = !open },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (open) "▴" else "▾",
+                    color = CrmColors.TextSecondary, fontSize = 13.sp
+                )
+            }
         }
         if (open) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                     .heightIn(max = 300.dp).verticalScroll(rememberScrollState())
-                    .background(CrmColors.CardBackground, RoundedCornerShape(14.dp))
+                    .background(CrmColors.EditorSheetBackground, RoundedCornerShape(14.dp))
                     .border(1.dp, CrmColors.CardBorder, RoundedCornerShape(14.dp))
                     .padding(6.dp)
             ) {
                 if (matches.isEmpty()) {
-                    Text(text = "Nombre nuevo = paso nuevo", fontSize = 13.sp,
-                        color = CrmColors.TextSecondary, modifier = Modifier.padding(10.dp))
+                    Text(
+                        text = "Nombre nuevo = paso nuevo", fontSize = 14.sp,
+                        color = CrmColors.TextSecondary, modifier = Modifier.padding(10.dp)
+                    )
                 }
                 matches.forEach { step ->
                     Row(
@@ -3034,11 +3081,15 @@ private fun DestinationPicker(
                     ) {
                         StepIconBox(type = step.type, boxDp = BotSections.V27_DEST_ICON_BOX_DP)
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text(text = step.id, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        Text(
+                            text = step.id, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             color = CrmColors.TextPrimary, modifier = Modifier.weight(1f),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(text = BotSections.stepTypeLabel(step.type), fontSize = 12.sp,
-                            color = CrmColors.TextSecondary)
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = BotSections.stepTypeLabel(step.type), fontSize = 13.sp,
+                            color = CrmColors.TextSecondary
+                        )
                     }
                 }
             }
@@ -3103,9 +3154,14 @@ private fun SectionTextField(
 fun FlowScreen(
     sections: SectionsStore,
     onRefresh: () -> Unit,
-    onSaveStep: (FlowStep, String, String, List<FlowOption>) -> Unit,
+    onSaveStep: (FlowStep, BotSections.FlowStepEdit) -> Unit,
     onDeleteStep: (FlowStep) -> Unit,
     onCreateStep: (String, String, String) -> Unit,
+    // v2.5.3: imagen del paso (POST /api/upload, el mismo del chat)
+    // y datos para pintar la media de la burbuja.
+    onUploadStepImage: (PickedFile, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
+    serverUrl: String = "",
+    deviceToken: String = "",
     // Vista Por niveles / Todas (v2.3.0, flow.js btnToggleFlowView):
     // "niveles" es la vista por defecto del panel. El modo lo guarda
     // MainActivity en SecureStore; al cambiarlo el camino se vacía
@@ -3244,8 +3300,12 @@ fun FlowScreen(
                         step = step,
                         steps = steps,
                         saving = sections.saving,
-                        onSave = { msg, next, opts ->
-                            onSaveStep(step, msg, next, opts)
+                        clientCount = clientCounts[step.id] ?: 0,
+                        serverUrl = serverUrl,
+                        deviceToken = deviceToken,
+                        onUploadImage = onUploadStepImage,
+                        onSave = { edit ->
+                            onSaveStep(step, edit)
                             selectedId = null
                         },
                         onDelete = {
@@ -3478,93 +3538,1227 @@ private fun CreateFlowStepDialog(
     )
 }
 
+/**
+ * Resaltado de la burbuja editable (v2.5.3, flow.js
+ * highlightEditable): las variables {{...}} con fondo verde suave y
+ * los simbolos de formato (* _ ~ ```) discretos pero VISIBLES. El
+ * texto no cambia ni un caracter (misma longitud, mapeo identidad):
+ * lo tecleado es lo guardado, byte a byte, como en escritorio.
+ */
+private class BubbleHighlightTransformation(
+    private val varBackground: Color,
+    private val symbolColor: Color
+) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val annotated = buildAnnotatedString {
+            for ((chunk, kind) in BotSections.bubbleSegments(text.text)) {
+                when (kind) {
+                    BotSections.BubbleSegmentKind.VARIABLE ->
+                        withStyle(SpanStyle(background = varBackground)) { append(chunk) }
+                    BotSections.BubbleSegmentKind.SYMBOL ->
+                        withStyle(SpanStyle(color = symbolColor)) { append(chunk) }
+                    BotSections.BubbleSegmentKind.PLAIN -> append(chunk)
+                }
+            }
+        }
+        return TransformedText(annotated, OffsetMapping.Identity)
+    }
+}
+
+/** Nombre del paso en mayusculas visuales (.uppercase-input). */
+private object UppercaseTransformation : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val upper = text.text.uppercase()
+        return if (upper.length == text.text.length) {
+            TransformedText(AnnotatedString(upper), OffsetMapping.Identity)
+        } else {
+            TransformedText(text, OffsetMapping.Identity)
+        }
+    }
+}
+
+/** Etiqueta de campo del editor (.input-label / label de seccion). */
+@Composable
+private fun EditorLabel(text: String, semibold: Boolean = true) {
+    Text(
+        text = text,
+        fontSize = if (semibold) 14.sp else 15.sp,
+        fontWeight = if (semibold) FontWeight.SemiBold else FontWeight.Normal,
+        color = CrmColors.TextPrimary,
+        modifier = Modifier.padding(bottom = 5.dp)
+    )
+}
+
+/** Ayuda corta gris (.field-help: 13 sp, --text-muted). */
+@Composable
+private fun EditorHelp(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = CrmColors.TextSecondary,
+        modifier = modifier
+    )
+}
+
+/**
+ * Campo de texto del editor (v27): alto 42, radio 12, borde y fondo
+ * de tarjeta dentro de una seccion; el de nombre usa fondo de input
+ * y radio 9, como en escritorio.
+ */
+@Composable
+private fun EditorTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String = "",
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    textColor: Color = CrmColors.TextPrimary,
+    fontWeight: FontWeight = FontWeight.Normal,
+    containerColor: Color = CrmColors.CardBackground,
+    cornerDp: Int = BotSections.V27_EDITOR_FIELD_RADIUS_DP,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    focusRequester: FocusRequester? = null
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (singleLine) Modifier.height(BotSections.V27_EDITOR_FIELD_HEIGHT_DP.dp) else Modifier.heightIn(min = BotSections.V27_EDITOR_FIELD_HEIGHT_DP.dp))
+            .background(containerColor, RoundedCornerShape(cornerDp.dp))
+            .border(1.dp, CrmColors.CardBorder, RoundedCornerShape(cornerDp.dp))
+            .padding(horizontal = 12.dp, vertical = if (singleLine) 0.dp else 10.dp),
+        contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart
+    ) {
+        if (value.isEmpty() && placeholder.isNotEmpty()) {
+            Text(text = placeholder, fontSize = 15.sp, color = CrmColors.TextSecondary)
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = singleLine,
+            textStyle = TextStyle(fontSize = 15.sp, color = textColor, fontWeight = fontWeight),
+            cursorBrush = SolidColor(CrmColors.BrandGreen),
+            visualTransformation = visualTransformation,
+            modifier = Modifier.fillMaxWidth()
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+        )
+    }
+}
+
+/** Tarjeta de seccion del editor (.editor-section v25/v27). */
+@Composable
+private fun EditorSection(
+    iconType: String?,
+    title: String,
+    help: String? = null,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .background(CrmColors.CardBackground, RoundedCornerShape(BotSections.V27_EDITOR_SECTION_RADIUS_DP.dp))
+            .border(1.dp, CrmColors.CardBorder, RoundedCornerShape(BotSections.V27_EDITOR_SECTION_RADIUS_DP.dp))
+            .padding(BotSections.V27_EDITOR_SECTION_PAD_DP.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (iconType != null) {
+                StepTypeIcon(type = iconType, color = CrmColors.BrandGreen, iconSize = 17.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+            } else {
+                WaArrowRightIcon(color = CrmColors.BrandGreen, iconSize = 16.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Text(text = title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary)
+        }
+        if (help != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            EditorHelp(help)
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        content()
+    }
+}
+
+/** Imagen de un paso (miniatura o dentro de la burbuja), con MediaLoader. */
+@Composable
+private fun StepMediaImage(
+    url: String,
+    serverUrl: String,
+    deviceToken: String,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop
+) {
+    val absoluteUrl = remember(url, serverUrl) { MediaLoader.resolveMediaUrl(serverUrl, url) }
+    var bitmap by remember(absoluteUrl) { mutableStateOf(MediaLoader.cached(absoluteUrl ?: "")) }
+    LaunchedEffect(absoluteUrl) {
+        if (absoluteUrl == null || bitmap != null) return@LaunchedEffect
+        bitmap = withContext(Dispatchers.IO) { MediaLoader.load(absoluteUrl, deviceToken) }
+    }
+    val loaded = bitmap
+    if (loaded != null) {
+        Image(
+            bitmap = loaded.asImageBitmap(),
+            contentDescription = "Imagen del paso",
+            modifier = modifier,
+            contentScale = contentScale
+        )
+    } else {
+        Box(modifier = modifier.background(CrmColors.Divider), contentAlignment = Alignment.Center) {
+            WaImageIcon(CrmColors.TextSecondary, iconSize = 22.dp)
+        }
+    }
+}
+
+/**
+ * Burbuja editable «Así lo verá el cliente» (v2.5.3): burbuja verde
+ * saliente sobre el fondo de chat con garabatos, texto editable con
+ * variables visibles y, en menu, pie + opciones dentro de la misma
+ * burbuja como las recibe el cliente (flow.js renderClientView).
+ */
+@Composable
+private fun EditableBubble(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    focusRequester: FocusRequester,
+    onFocused: () -> Unit,
+    ghostWhenEmpty: Boolean = false,
+    mediaUrl: String? = null,
+    serverUrl: String = "",
+    deviceToken: String = "",
+    optionsContent: (@Composable () -> Unit)? = null
+) {
+    val ghost = ghostWhenEmpty && value.text.isBlank()
+    val bubbleShape = RoundedCornerShape(
+        topStart = 8.dp, topEnd = 0.dp, bottomEnd = 8.dp, bottomStart = 8.dp
+    )
+    val bubbleColor = CrmColors.OutgoingBubble
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxWidth(0.88f)
+                .clip(bubbleShape)
+                .then(
+                    if (ghost) {
+                        Modifier
+                            .border(1.dp, CrmColors.CardBorder, bubbleShape)
+                    } else {
+                        Modifier.background(bubbleColor, bubbleShape)
+                    }
+                )
+                .clickable { focusRequester.requestFocus() }
+        ) {
+          Column(modifier = Modifier.padding(start = 9.dp, end = 7.dp, top = 6.dp)) {
+            if (mediaUrl != null) {
+                StepMediaImage(
+                    url = mediaUrl, serverUrl = serverUrl, deviceToken = deviceToken,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)
+                        .clip(RoundedCornerShape(6.dp)),
+                    contentScale = ContentScale.FillWidth
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (value.text.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        fontSize = 15.sp, lineHeight = 21.sp,
+                        fontStyle = FontStyle.Italic,
+                        color = CrmColors.TextSecondary
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    textStyle = TextStyle(
+                        fontSize = 15.sp, lineHeight = 21.sp,
+                        color = CrmColors.TextPrimary
+                    ),
+                    cursorBrush = SolidColor(CrmColors.TextPrimary),
+                    visualTransformation = BubbleHighlightTransformation(
+                        varBackground = Color(0x2E00A884),
+                        symbolColor = CrmColors.TextSecondary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { if (it.isFocused) onFocused() }
+                )
+            }
+          }
+            // Las opciones van de borde a borde de la burbuja, como
+            // en el telefono (wa-menu-btns compensa el padding).
+            if (optionsContent != null) optionsContent() else Spacer(modifier = Modifier.height(8.dp))
+        }
+        if (!ghost) {
+            // Cola de la burbuja saliente (triangulito superior derecho).
+            Canvas(
+                modifier = Modifier.align(Alignment.TopEnd)
+                    .offset(x = 7.dp, y = 0.dp).size(8.dp)
+            ) {
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                drawPath(path, color = bubbleColor)
+            }
+        }
+    }
+}
+
+/** Pie «Selecciona una opción» + filas de boton dentro de la burbuja. */
+@Composable
+private fun BubbleMenuOptions(
+    labels: List<String>,
+    onPickLabel: (Int) -> Unit
+) {
+    val mode = BotSections.menuPreviewMode(labels.size)
+    if (mode == BotSections.MenuPreview.NONE) return
+    var expanded by remember(labels.size) { mutableStateOf(false) }
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = "Selecciona una opción",
+        fontSize = 13.sp, color = CrmColors.TextSecondary,
+        modifier = Modifier.padding(start = 11.dp)
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    Column(modifier = Modifier.fillMaxWidth()) {
+        when (mode) {
+            BotSections.MenuPreview.BUTTONS -> labels.forEachIndexed { index, label ->
+                BubbleOptionRow(label = label.ifBlank { "(sin texto)" }) { onPickLabel(index) }
+            }
+            BotSections.MenuPreview.LIST -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .border(0.dp, Color.Transparent)
+                        .clickable { expanded = !expanded }
+                        .padding(vertical = 10.dp, horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StepTypeIcon(type = "menu", color = CrmColors.PrimaryDark, iconSize = 15.dp)
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = "Ver opciones", fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium, color = CrmColors.PrimaryDark
+                    )
+                }
+                if (expanded) {
+                    labels.forEachIndexed { index, label ->
+                        Divider(color = CrmColors.CardBorder, thickness = 1.dp)
+                        Text(
+                            text = label.ifBlank { "(sin texto)" },
+                            fontSize = 15.sp, color = CrmColors.TextPrimary,
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable { onPickLabel(index) }
+                                .padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+            }
+            BotSections.MenuPreview.NUMBERED -> labels.forEachIndexed { index, label ->
+                Text(
+                    text = "${index + 1}. ${label.ifBlank { "(sin texto)" }}",
+                    fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    color = CrmColors.TextPrimary,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+            }
+            BotSections.MenuPreview.NONE -> Unit
+        }
+    }
+}
+
+@Composable
+private fun BubbleOptionRow(label: String, onClick: () -> Unit) {
+    Divider(color = CrmColors.CardBorder, thickness = 1.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = 10.dp, horizontal = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        WaReplyIcon(color = CrmColors.PrimaryDark, iconSize = 14.dp)
+        Spacer(modifier = Modifier.width(7.dp))
+        Text(
+            text = label, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            color = CrmColors.PrimaryDark, textAlign = TextAlign.Center
+        )
+    }
+}
+
+/** Vista previa de lista de cita (Ver dias / Ver horas, ejemplos). */
+@Composable
+private fun BubbleCitaList(buttonText: String, examples: List<String>) {
+    var expanded by remember(buttonText) { mutableStateOf(false) }
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = "Selecciona una opción",
+        fontSize = 13.sp, color = CrmColors.TextSecondary,
+        modifier = Modifier.padding(start = 2.dp)
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    Divider(color = CrmColors.CardBorder, thickness = 1.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clickable { expanded = !expanded }
+            .padding(vertical = 10.dp, horizontal = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        StepTypeIcon(type = "menu", color = CrmColors.PrimaryDark, iconSize = 15.dp)
+        Spacer(modifier = Modifier.width(7.dp))
+        Text(
+            text = buttonText, fontSize = 15.sp,
+            fontWeight = FontWeight.Medium, color = CrmColors.PrimaryDark
+        )
+    }
+    if (expanded) {
+        examples.forEach { example ->
+            Divider(color = CrmColors.CardBorder, thickness = 1.dp)
+            Text(
+                text = example, fontSize = 15.sp, color = CrmColors.TextPrimary,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp)
+            )
+        }
+    }
+}
+
+/** Selector simple del editor (duracion de turno de cita). */
+@Composable
+private fun EditorSelect(
+    selectedLabel: String,
+    options: List<Pair<String, String>>,
+    selectedValue: String,
+    onSelect: (String) -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .height(BotSections.V27_EDITOR_FIELD_HEIGHT_DP.dp)
+                .background(CrmColors.CardBackground, RoundedCornerShape(BotSections.V27_EDITOR_FIELD_RADIUS_DP.dp))
+                .border(1.dp, CrmColors.CardBorder, RoundedCornerShape(BotSections.V27_EDITOR_FIELD_RADIUS_DP.dp))
+                .clickable { open = !open }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = selectedLabel, fontSize = 15.sp,
+                color = CrmColors.TextPrimary, modifier = Modifier.weight(1f)
+            )
+            Text(text = if (open) "▴" else "▾", color = CrmColors.TextSecondary, fontSize = 14.sp)
+        }
+        if (open) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    .background(CrmColors.EditorSheetBackground, RoundedCornerShape(14.dp))
+                    .border(1.dp, CrmColors.CardBorder, RoundedCornerShape(14.dp))
+                    .padding(6.dp)
+            ) {
+                options.forEach { (value, label) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .background(
+                                if (value == selectedValue) CrmColors.PrimarySoft else Color.Transparent,
+                                RoundedCornerShape(10.dp)
+                            )
+                            .clickable { onSelect(value); open = false }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label, fontSize = 15.sp, color = CrmColors.TextPrimary,
+                            fontWeight = if (value == selectedValue) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (value == selectedValue) {
+                            Text(text = "✓", color = CrmColors.PrimaryDark, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Editor de paso (v2.5.3): el interior de la tarjeta es el modal
+ * «Editar Paso» de escritorio v27, bloque por bloque y en su orden:
+ * cabecera con X circular, nombre, tipo con su ayuda, burbuja
+ * editable «Así lo verá el cliente», adjuntar imagen, chips
+ * «Insertar dato», seccion segun el tipo (opciones del menu con
+ * keywords, dato que se guarda, espera, cita o siguiente paso) y
+ * Guardar Paso con la basura a la derecha. La tarjeta se sigue
+ * abriendo en su sitio (v2.5.2): una sola tarjeta, sin duplicado.
+ */
 @Composable
 private fun FlowStepEditor(
     step: FlowStep,
     steps: List<FlowStep>,
     saving: Boolean,
-    onSave: (String, String, List<FlowOption>) -> Unit,
+    clientCount: Int = 0,
+    serverUrl: String = "",
+    deviceToken: String = "",
+    onUploadImage: (PickedFile, (String?) -> Unit) -> Unit = { _, cb -> cb(null) },
+    onSave: (BotSections.FlowStepEdit) -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit
 ) {
-    var message by remember(step) { mutableStateOf(step.message) }
+    val context = LocalContext.current
+    var nameId by remember(step) { mutableStateOf(step.id) }
+    var type by remember(step) { mutableStateOf(BotSections.stepIconKind(step.type)) }
+    var messageField by remember(step) {
+        mutableStateOf(TextFieldValue(step.message, TextRange(step.message.length)))
+    }
+    var media by remember(step) { mutableStateOf(step.media) }
+    var uploading by remember(step) { mutableStateOf(false) }
     var nextStep by remember(step) { mutableStateOf(step.nextStep) }
     var options by remember(step) { mutableStateOf(step.options) }
-    // v2.5.2: sin SectionCard ni cabecera "Editar X" propias; el
-    // editor es el interior de la misma tarjeta que se abrio, cuya
-    // cabecera ya dice el nombre del paso. Una sola tarjeta.
-    Column(modifier = Modifier.fillMaxWidth()) {
-            SectionTextField(value = message, onValueChange = { message = it }, label = "Mensaje", singleLine = false)
-            Spacer(modifier = Modifier.height(8.dp))
-            DestinationPicker(value = nextStep, onValueChange = { nextStep = it }, steps = steps, label = "Siguiente paso")
-            if (step.type == "menu" || step.type == "filtro" || options.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(text = "Opciones", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = CrmColors.TextPrimary)
-                options.forEachIndexed { index, opt ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
+    var keywords by remember(step) { mutableStateOf(step.keywords.joinToString(", ")) }
+    var saveVar by remember(step) { mutableStateOf(step.saveVar) }
+    var adminNumber by remember(step) { mutableStateOf(step.adminNumber) }
+    var exactPhrase by remember(step) { mutableStateOf(step.exactPhrase) }
+    var errorMessage by remember(step) { mutableStateOf(step.errorMessage) }
+    var cancelCita by remember(step) { mutableStateOf(step.action == "cancelar_cita") }
+    var msgDateField by remember(step) {
+        val v = BotSections.citaField(step.msgDate, "msg_date")
+        mutableStateOf(TextFieldValue(v, TextRange(v.length)))
+    }
+    var msgTimeField by remember(step) {
+        val v = BotSections.citaField(step.msgTime, "msg_time")
+        mutableStateOf(TextFieldValue(v, TextRange(v.length)))
+    }
+    var citaConfirmField by remember(step) {
+        val v = BotSections.citaField(step.citaConfirmText, "cita_confirm_text")
+        mutableStateOf(TextFieldValue(v, TextRange(v.length)))
+    }
+    var citaConfirmLabel by remember(step) {
+        mutableStateOf(BotSections.citaField(step.citaConfirmLabel, "cita_confirm_label"))
+    }
+    var citaChangeLabel by remember(step) {
+        mutableStateOf(BotSections.citaField(step.citaChangeLabel, "cita_change_label"))
+    }
+    var citaDayButton by remember(step) {
+        mutableStateOf(BotSections.citaField(step.citaDayButton, "cita_day_button"))
+    }
+    var citaHourButton by remember(step) {
+        mutableStateOf(BotSections.citaField(step.citaHourButton, "cita_hour_button"))
+    }
+    var interval by remember(step) { mutableStateOf(step.interval.ifBlank { "30" }) }
+    var error by remember(step) { mutableStateOf<String?>(null) }
+    var showDeleteConfirm by remember(step) { mutableStateOf(false) }
+
+    // Ultima burbuja con cursor: ahi insertan los chips (en cita hay
+    // cuatro burbujas), como lastEditable de escritorio.
+    var focusedBubble by remember(step) { mutableStateOf("message") }
+    val messageFocus = remember(step) { FocusRequester() }
+    val dateFocus = remember(step) { FocusRequester() }
+    val timeFocus = remember(step) { FocusRequester() }
+    val confirmFocus = remember(step) { FocusRequester() }
+    val optionLabelFocus = remember(step) { mutableStateListOf<FocusRequester>() }
+    while (optionLabelFocus.size < options.size) optionLabelFocus.add(FocusRequester())
+
+    fun insertVariable(name: String) {
+        fun apply(field: TextFieldValue, set: (TextFieldValue) -> Unit, focus: FocusRequester) {
+            val (text, cursor) = BotSections.insertVariableAt(
+                field.text, field.selection.start, field.selection.end, name
+            )
+            set(TextFieldValue(text, TextRange(cursor)))
+            focus.requestFocus()
+        }
+        when (focusedBubble) {
+            "date" -> apply(msgDateField, { msgDateField = it }, dateFocus)
+            "time" -> apply(msgTimeField, { msgTimeField = it }, timeFocus)
+            "confirm" -> apply(citaConfirmField, { citaConfirmField = it }, confirmFocus)
+            else -> apply(messageField, { messageField = it }, messageFocus)
+        }
+    }
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val picked = MediaPicker.readPickedFile(context, uri)
+        if (picked == null) {
+            Toast.makeText(context, "No se pudo leer esa imagen", Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        val err = ChatMedia.validateImageFile(picked.mimeType, picked.sizeBytes)
+        if (err != null) {
+            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+            return@rememberLauncherForActivityResult
+        }
+        uploading = true
+        onUploadImage(picked) { url ->
+            uploading = false
+            if (url != null) media = media + url
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .background(
+                CrmColors.EditorSheetBackground,
+                RoundedCornerShape(BotSections.V27_EDITOR_SHEET_RADIUS_DP.dp)
+            )
+            .border(
+                1.dp, CrmColors.CardBorder,
+                RoundedCornerShape(BotSections.V27_EDITOR_SHEET_RADIUS_DP.dp)
+            )
+            .padding(BotSections.V27_EDITOR_SHEET_PAD_DP.dp)
+    ) {
+        // 1. Cabecera «Editar Paso» con X circular para cerrar.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            WaEditSquareIcon(color = CrmColors.BrandGreen, iconSize = 20.dp)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Editar Paso", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                color = CrmColors.TextPrimary, modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier.size(BotSections.V27_EDITOR_CLOSE_DP.dp)
+                    .background(CrmColors.EditorCloseBackground, CircleShape)
+                    .clickable { onClose() },
+                contentAlignment = Alignment.Center
+            ) {
+                WaCloseIcon(color = CrmColors.TextPrimary, iconSize = 15.dp)
+            }
+        }
+        Spacer(modifier = Modifier.height(15.dp))
+
+        // 2. Nombre / ID del Paso (Tarjeta), en verde.
+        EditorLabel("Nombre / ID del Paso (Tarjeta)")
+        EditorTextField(
+            value = nameId,
+            onValueChange = { nameId = it },
+            placeholder = "Ej: OPCION_NO",
+            textColor = CrmColors.PrimaryDark,
+            fontWeight = FontWeight.Bold,
+            containerColor = CrmColors.InputBackground,
+            cornerDp = BotSections.V27_EDITOR_INPUT_RADIUS_DP,
+            visualTransformation = UppercaseTransformation
+        )
+        Spacer(modifier = Modifier.height(15.dp))
+
+        // 3. Tipo de paso con icono y su descripcion corta.
+        EditorLabel("Tipo de paso", semibold = false)
+        StepTypeSelector(selected = type, onSelect = { type = it })
+        Spacer(modifier = Modifier.height(6.dp))
+        EditorHelp(BotSections.stepTypeHelp(type))
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // 4. Así lo verá el cliente: burbuja editable.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            WaWhatsAppIcon(color = CrmColors.BrandGreen, iconSize = 15.dp)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Así lo verá el cliente", fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold, color = CrmColors.TextSecondary
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        EditorHelp(BotSections.clientViewHelp(type))
+        Spacer(modifier = Modifier.height(10.dp))
+        Box(
+            modifier = Modifier.fillMaxWidth()
+                .background(
+                    CrmColors.ChatBackground,
+                    RoundedCornerShape(BotSections.V27_EDITOR_CHAT_RADIUS_DP.dp)
+                )
+                .border(
+                    1.dp, CrmColors.CardBorder,
+                    RoundedCornerShape(BotSections.V27_EDITOR_CHAT_RADIUS_DP.dp)
+                )
+                .clip(RoundedCornerShape(BotSections.V27_EDITOR_CHAT_RADIUS_DP.dp))
+        ) {
+            WaDoodleBackground(
+                modifier = Modifier.matchParentSize(),
+                darkOverride = CrmColors.IsDarkTheme
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(BotSections.V27_EDITOR_CHAT_PAD_DP.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (type == "cita") {
+                    Text(
+                        text = "Introducción (opcional)", fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold, color = CrmColors.TextSecondary,
+                        modifier = Modifier.align(Alignment.End)
+                    )
+                    EditableBubble(
+                        value = messageField,
+                        onValueChange = { messageField = it },
+                        placeholder = BotSections.messagePlaceholder("cita"),
+                        focusRequester = messageFocus,
+                        onFocused = { focusedBubble = "message" },
+                        ghostWhenEmpty = true
+                    )
+                    Text(
+                        text = "Pregunta del día", fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold, color = CrmColors.TextSecondary,
+                        modifier = Modifier.align(Alignment.End)
+                    )
+                    EditableBubble(
+                        value = msgDateField,
+                        onValueChange = { msgDateField = it },
+                        placeholder = "Pregunta para el día",
+                        focusRequester = dateFocus,
+                        onFocused = { focusedBubble = "date" },
+                        mediaUrl = media.firstOrNull(),
+                        serverUrl = serverUrl, deviceToken = deviceToken
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            SectionTextField(
-                                value = opt.label,
-                                onValueChange = { v ->
-                                    options = options.toMutableList().also { it[index] = it[index].copy(label = v) }
-                                },
-                                label = "Texto del botón"
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            DestinationPicker(
-                                value = opt.nextStep,
-                                onValueChange = { v ->
-                                    options = options.toMutableList().also { it[index] = it[index].copy(nextStep = v) }
-                                },
-                                steps = steps,
-                                label = "Destino"
+                        BubbleCitaList(
+                            buttonText = citaDayButton.ifBlank {
+                                BotSections.CITA_DEFAULTS["cita_day_button"] ?: "Ver días"
+                            },
+                            examples = listOf("Hoy martes 16", "Mañana miércoles 17", "Jueves 18", "Viernes 19")
+                        )
+                    }
+                    Text(
+                        text = "Pregunta de la hora", fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold, color = CrmColors.TextSecondary,
+                        modifier = Modifier.align(Alignment.End)
+                    )
+                    EditableBubble(
+                        value = msgTimeField,
+                        onValueChange = { msgTimeField = it },
+                        placeholder = "Pregunta para la hora",
+                        focusRequester = timeFocus,
+                        onFocused = { focusedBubble = "time" }
+                    ) {
+                        BubbleCitaList(
+                            buttonText = citaHourButton.ifBlank {
+                                BotSections.CITA_DEFAULTS["cita_hour_button"] ?: "Ver horas"
+                            },
+                            examples = listOf("9:00 a. m.", "10:30 a. m.", "12:00 p. m.", "4:00 p. m.")
+                        )
+                    }
+                    Text(
+                        text = "Confirmación", fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold, color = CrmColors.TextSecondary,
+                        modifier = Modifier.align(Alignment.End)
+                    )
+                    EditableBubble(
+                        value = citaConfirmField,
+                        onValueChange = { citaConfirmField = it },
+                        placeholder = "Texto de confirmación. {{fecha}} y {{hora}} se reemplazan.",
+                        focusRequester = confirmFocus,
+                        onFocused = { focusedBubble = "confirm" }
+                    ) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Selecciona una opción", fontSize = 13.sp,
+                            color = CrmColors.TextSecondary,
+                            modifier = Modifier.padding(start = 11.dp)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        BubbleOptionRow(
+                            label = citaConfirmLabel.ifBlank {
+                                BotSections.CITA_DEFAULTS["cita_confirm_label"] ?: "✅ Confirmar"
+                            }
+                        ) { }
+                        BubbleOptionRow(
+                            label = citaChangeLabel.ifBlank {
+                                BotSections.CITA_DEFAULTS["cita_change_label"] ?: "\uD83D\uDDD3\uFE0F Cambiar"
+                            }
+                        ) { }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    EditorLabel("Botón confirmar")
+                    EditorTextField(
+                        value = citaConfirmLabel,
+                        onValueChange = { citaConfirmLabel = it },
+                        containerColor = CrmColors.InputBackground
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    EditorLabel("Botón cambiar")
+                    EditorTextField(
+                        value = citaChangeLabel,
+                        onValueChange = { citaChangeLabel = it },
+                        containerColor = CrmColors.InputBackground
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    EditorLabel("Botón de días")
+                    EditorTextField(
+                        value = citaDayButton,
+                        onValueChange = { citaDayButton = it },
+                        containerColor = CrmColors.InputBackground
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    EditorLabel("Botón de horas")
+                    EditorTextField(
+                        value = citaHourButton,
+                        onValueChange = { citaHourButton = it },
+                        containerColor = CrmColors.InputBackground
+                    )
+                } else {
+                    EditableBubble(
+                        value = messageField,
+                        onValueChange = { messageField = it },
+                        placeholder = BotSections.messagePlaceholder(type),
+                        focusRequester = messageFocus,
+                        onFocused = { focusedBubble = "message" },
+                        mediaUrl = media.firstOrNull(),
+                        serverUrl = serverUrl, deviceToken = deviceToken
+                    ) {
+                        if (type == "menu") {
+                            BubbleMenuOptions(
+                                labels = options.map { it.label },
+                                onPickLabel = { index ->
+                                    optionLabelFocus.getOrNull(index)?.requestFocus()
+                                }
                             )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        WaCloseIcon(
-                            color = CrmColors.ErrorRed,
-                            iconSize = 18.dp,
-                            modifier = Modifier.clickable {
-                                options = options.toMutableList().also { it.removeAt(index) }
+                    }
+                }
+            }
+        }
+
+        // 5. Adjuntar imagen + miniaturas con su X.
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
+                    .border(1.dp, CrmColors.CardBorder, RoundedCornerShape(999.dp))
+                    .clickable(enabled = !uploading) {
+                        imagePickerLauncher.launch(arrayOf("image/*"))
+                    }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WaClipIcon(color = CrmColors.PrimaryDark, iconSize = 16.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (uploading) "Subiendo imagen…" else "Adjuntar imagen",
+                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    color = CrmColors.PrimaryDark
+                )
+            }
+        }
+        if (media.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                media.forEachIndexed { index, url ->
+                    Box(modifier = Modifier.size(60.dp)) {
+                        StepMediaImage(
+                            url = url, serverUrl = serverUrl, deviceToken = deviceToken,
+                            modifier = Modifier.fillMaxSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(2.dp, CrmColors.BrandGreen, RoundedCornerShape(8.dp))
+                        )
+                        Box(
+                            modifier = Modifier.align(Alignment.TopEnd)
+                                .padding(2.dp).size(18.dp)
+                                .background(Color(0xE6EF4444), CircleShape)
+                                .clickable {
+                                    media = media.toMutableList().also { it.removeAt(index) }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            WaCloseIcon(color = Color.White, iconSize = 10.dp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. Insertar dato: chips de variables reales del bot.
+        Spacer(modifier = Modifier.height(10.dp))
+        VariableChips(
+            variables = BotSections.editorVariables(steps),
+            onInsert = { insertVariable(it) }
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        EditorHelp("{{nombre_primer}} se reemplaza al enviar.")
+
+        // 7. Seccion segun el tipo (renderFields de escritorio).
+        Spacer(modifier = Modifier.height(14.dp))
+        when (type) {
+            "menu", "filtro" -> {
+                val isMenu = type == "menu"
+                EditorSection(
+                    iconType = type,
+                    title = if (isMenu) "Opciones del Menú" else "Opciones para Ti (Asesor)",
+                    help = if (isMenu) {
+                        "Botón → paso destino. Nombre nuevo = paso nuevo."
+                    } else {
+                        "Botones de tu notificación → paso destino."
+                    }
+                ) {
+                    options.forEachIndexed { index, opt ->
+                        // Fila movil de escritorio (<=768px): numero,
+                        // etiqueta y X; el destino baja a la segunda
+                        // linea, alineado con la etiqueta.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier.size(BotSections.V27_EDITOR_OPT_NUM_DP.dp)
+                                    .background(CrmColors.PrimarySoft, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = (index + 1).toString(), fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold, color = CrmColors.PrimaryDark
+                                )
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(modifier = Modifier.weight(1f)) {
+                                EditorTextField(
+                                    value = opt.label,
+                                    onValueChange = { v ->
+                                        options = options.toMutableList()
+                                            .also { it[index] = it[index].copy(label = v) }
+                                    },
+                                    placeholder = "Texto del botón",
+                                    focusRequester = optionLabelFocus.getOrNull(index)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier.width(32.dp)
+                                    .height(BotSections.V27_EDITOR_FIELD_HEIGHT_DP.dp)
+                                    .clickable {
+                                        options = options.toMutableList().also { it.removeAt(index) }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                WaCloseIcon(color = CrmColors.TextSecondary, iconSize = 14.dp)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Spacer(modifier = Modifier.width(32.dp))
+                            Box(modifier = Modifier.weight(1f)) {
+                                DestinationPicker(
+                                    value = opt.nextStep,
+                                    onValueChange = { v ->
+                                        options = options.toMutableList()
+                                            .also { it[index] = it[index].copy(nextStep = v) }
+                                    },
+                                    steps = steps,
+                                    label = "Paso destino"
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(32.dp))
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    Row(
+                        modifier = Modifier
+                            .background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
+                            .border(
+                                1.dp, CrmColors.BrandGreen.copy(alpha = 0.35f),
+                                RoundedCornerShape(999.dp)
+                            )
+                            .clickable { options = options + FlowOption("", "") }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "+ Opción", fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold, color = CrmColors.PrimaryDark
+                        )
+                    }
+                    if (isMenu) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        EditorLabel("Keywords")
+                        EditorTextField(value = keywords, onValueChange = { keywords = it })
+                        Spacer(modifier = Modifier.height(4.dp))
+                        EditorHelp("Si el cliente las escribe, llega a este paso.")
+                    } else {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        EditorLabel("Tu WhatsApp (Admin Tel)")
+                        EditorTextField(value = adminNumber, onValueChange = { adminNumber = it })
+                        Spacer(modifier = Modifier.height(4.dp))
+                        EditorHelp("Los avisos llegan por la app y el panel.")
+                    }
+                }
+            }
+            "input" -> EditorSection(iconType = "input", title = "Dato que se Guarda") {
+                EditorLabel("Variable a Guardar")
+                EditorTextField(value = saveVar, onValueChange = { saveVar = it })
+                Spacer(modifier = Modifier.height(4.dp))
+                EditorHelp("Úsala luego como {{nombre}}.")
+                Spacer(modifier = Modifier.height(14.dp))
+                EditorLabel("Siguiente Paso Automático")
+                DestinationPicker(
+                    value = nextStep, onValueChange = { nextStep = it },
+                    steps = steps, label = "Escribe para crear nuevo..."
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                EditorHelp("Nombre nuevo = paso nuevo.")
+            }
+            "espera_catalogo" -> EditorSection(
+                iconType = "espera_catalogo", title = "Configuración de Espera"
+            ) {
+                EditorLabel("Frase EXACTA que debe enviar el cliente para avanzar")
+                EditorTextField(
+                    value = exactPhrase, onValueChange = { exactPhrase = it },
+                    placeholder = "Ej: Sí, quiero confirmar mi pedido.",
+                    singleLine = false
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                EditorHelp("Frase exacta. * guarda el dato. Ej: Quiero el *")
+                Spacer(modifier = Modifier.height(14.dp))
+                EditorLabel("Mensaje de error (Si el cliente escribe otra cosa)")
+                EditorTextField(
+                    value = errorMessage, onValueChange = { errorMessage = it },
+                    placeholder = "\u26A0\uFE0F Por favor, responde con la frase exacta para continuar.",
+                    singleLine = false
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                EditorHelp("Si escribe otra cosa.")
+                Spacer(modifier = Modifier.height(14.dp))
+                EditorLabel("Siguiente Paso (Al recibir la frase correcta)")
+                DestinationPicker(
+                    value = nextStep, onValueChange = { nextStep = it },
+                    steps = steps, label = "Paso destino"
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                EditorHelp("Al escribir la frase correcta.")
+            }
+            "cita" -> EditorSection(iconType = "cita", title = "Configuración del Agendador") {
+                EditorLabel("Duración de cada turno")
+                val intervalOptions = listOf(
+                    "15" to "Cada 15 minutos",
+                    "30" to "Cada 30 minutos",
+                    "60" to "Cada 1 hora",
+                    "1440" to "Todo el día"
+                )
+                EditorSelect(
+                    selectedLabel = intervalOptions.firstOrNull { it.first == interval }?.second
+                        ?: "Cada 30 minutos",
+                    options = intervalOptions,
+                    selectedValue = interval,
+                    onSelect = { interval = it }
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                EditorHelp("Ej: 30 min → 9:00, 9:30, 10:00…")
+                Spacer(modifier = Modifier.height(14.dp))
+                EditorLabel("Siguiente Paso (Al terminar de agendar)")
+                DestinationPicker(
+                    value = nextStep, onValueChange = { nextStep = it },
+                    steps = steps, label = "Paso destino"
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                EditorHelp("Al quedar agendada.")
+            }
+            else -> EditorSection(iconType = null, title = "Siguiente Paso") {
+                EditorLabel("Siguiente Paso Automático")
+                DestinationPicker(
+                    value = nextStep, onValueChange = { nextStep = it },
+                    steps = steps, label = "Paso destino"
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                EditorHelp(
+                    when (type) {
+                        "fin_bot" -> "En este tipo de paso el bot se apaga para el cliente, así que el siguiente paso no se usa."
+                        else -> "Al mandar el mensaje, el bot sigue solo a este paso. Si lo dejas vacío, el cliente se queda aquí. Si escribes un nombre nuevo, el paso se crea solo."
+                    }
+                )
+                if (type == "cancelar_cita") {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    EditorHelp("Cancela su cita y libera el lugar.")
+                } else {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = cancelCita,
+                            onCheckedChange = { cancelCita = it },
+                            colors = CheckboxDefaults.colors(checkedColor = CrmColors.BrandGreen)
+                        )
+                        Text(
+                            text = "Al llegar a este paso, cancelar la cita del cliente",
+                            fontSize = 14.sp, color = CrmColors.TextPrimary,
+                            modifier = Modifier.clickable { cancelCita = !cancelCita }
+                        )
+                    }
+                    EditorHelp("Cancela su cita y libera el lugar.")
+                }
+            }
+        }
+
+        if (error != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(text = error ?: "", fontSize = 14.sp, color = CrmColors.Danger)
+        }
+
+        // 8. Guardar Paso ancho + basura en su caja.
+        Spacer(modifier = Modifier.height(25.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).height(46.dp)
+                    .background(
+                        if (saving) CrmColors.BrandGreen.copy(alpha = 0.55f) else CrmColors.BrandGreen,
+                        RoundedCornerShape(999.dp)
+                    )
+                    .clickable(enabled = !saving) {
+                        val validation = BotSections.validateStepEdit(steps, step.id, nameId)
+                        if (validation != null) {
+                            error = validation
+                        } else {
+                            error = null
+                            onSave(
+                                BotSections.FlowStepEdit(
+                                    newId = nameId,
+                                    type = type,
+                                    message = messageField.text,
+                                    media = media,
+                                    nextStep = nextStep,
+                                    options = options,
+                                    keywords = keywords,
+                                    saveVar = saveVar,
+                                    adminNumber = adminNumber,
+                                    exactPhrase = exactPhrase,
+                                    errorMessage = errorMessage,
+                                    cancelCita = cancelCita,
+                                    msgDate = msgDateField.text,
+                                    msgTime = msgTimeField.text,
+                                    citaConfirmText = citaConfirmField.text,
+                                    citaConfirmLabel = citaConfirmLabel,
+                                    citaChangeLabel = citaChangeLabel,
+                                    citaDayButton = citaDayButton,
+                                    citaHourButton = citaHourButton,
+                                    interval = interval
+                                )
+                            )
+                        }
+                    },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WaSaveIcon(color = Color.White, iconSize = 16.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Guardar Paso", fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold, color = Color.White
+                )
+            }
+            Box(
+                modifier = Modifier.width(BotSections.V27_EDITOR_DELETE_BOX_DP.dp).height(46.dp)
+                    .background(CrmColors.DangerSoft, RoundedCornerShape(10.dp))
+                    .border(
+                        1.dp, CrmColors.Danger.copy(alpha = 0.35f),
+                        RoundedCornerShape(10.dp)
+                    )
+                    .clickable(enabled = !saving) {
+                        val warning = BotSections.deleteStepWarning(step.id)
+                        if (warning != null) error = warning else showDeleteConfirm = true
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                WaTrashIcon(color = CrmColors.Danger, iconSize = 18.dp)
+            }
+        }
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            containerColor = CrmColors.EditorSheetBackground,
+            title = {
+                Text(
+                    text = "¿Eliminar Paso?", fontWeight = FontWeight.Bold,
+                    color = CrmColors.TextPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = "Se eliminará la tarjeta ${step.id}. " +
+                        BotSections.deleteStepDetail(steps, step.id, clientCount),
+                    fontSize = 14.sp, color = CrmColors.TextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.Danger)
+                ) {
+                    Text(text = "Eliminar de todos modos", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
+                }
+            }
+        )
+    }
+}
+
+/** Chips «Insertar dato» con salto de linea como flex-wrap. */
+@Composable
+private fun VariableChips(variables: List<String>, onInsert: (String) -> Unit) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val maxWidthDp = maxWidth.value
+        // Ancho estimado de cada chip: monoespaciada 12.5 sp
+        // (~7.5 dp por caracter) + padding 20 + borde.
+        fun chipWidth(name: String): Float = (name.length + 4) * 7.5f + 22f
+        val rows = mutableListOf<MutableList<String>>()
+        var current = mutableListOf<String>()
+        var used = 0f
+        // La etiqueta «Insertar dato:» va en la primera fila.
+        var firstRowExtra = 92f
+        for (name in variables) {
+            val w = chipWidth(name)
+            val limit = maxWidthDp - firstRowExtra
+            if (current.isNotEmpty() && used + 6f + w > limit) {
+                rows += current
+                current = mutableListOf()
+                used = 0f
+                firstRowExtra = 0f
+            }
+            if (current.isNotEmpty()) used += 6f
+            used += w
+            current += name
+        }
+        if (current.isNotEmpty()) rows += current
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            rows.forEachIndexed { rowIndex, row ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (rowIndex == 0) {
+                        Text(
+                            text = "Insertar dato:", fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CrmColors.TextSecondary
+                        )
+                    }
+                    row.forEach { name ->
+                        Text(
+                            text = "{{" + name + "}}",
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = CrmColors.PrimaryDark,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
+                                .border(1.dp, CrmColors.CardBorder, RoundedCornerShape(999.dp))
+                                .clickable { onInsert(name) }
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
                         )
                     }
                 }
-                TextButton(onClick = { options = options + FlowOption("", "") }) {
-                    Text(text = "+ Opción", color = CrmColors.BrandGreen)
-                }
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { onSave(message, nextStep, options) },
-                    enabled = !saving,
-                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(text = "Guardar", color = Color.White)
-                }
-                Button(
-                    onClick = onDelete,
-                    enabled = !saving,
-                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.ErrorRed),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(text = "Borrar paso", color = Color.White)
-                }
-                TextButton(onClick = onClose) {
-                    Text(text = "Cerrar", color = CrmColors.TextSecondary)
-                }
-            }
-            if (step.keywords.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(text = "Palabras clave: ${step.keywords.joinToString(", ")}", fontSize = 13.sp, color = CrmColors.TextSecondary)
-            }
-            if (step.saveVar.isNotBlank()) {
-                Text(text = "Guarda en variable: ${step.saveVar}", fontSize = 13.sp, color = CrmColors.TextSecondary)
-            }
+        }
     }
 }
 

@@ -587,8 +587,8 @@ fun WaSwitchCameraIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = 
  * en WhatsApp real; la lista y las secciones quedan lisas.
  */
 @Composable
-fun WaDoodleBackground(modifier: Modifier = Modifier) {
-    val dark = isSystemInDarkTheme()
+fun WaDoodleBackground(modifier: Modifier = Modifier, darkOverride: Boolean? = null) {
+    val dark = darkOverride ?: isSystemInDarkTheme()
     val color = if (dark) Color.White else Color(0xFF111B21)
     val alpha = if (dark) 0.05f else 0.06f
     Canvas(modifier = modifier) {
@@ -713,6 +713,136 @@ fun WaShareIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifie
             moveTo(w * 0.52f, h * 0.22f)
             lineTo(w * 0.84f, h * 0.44f)
             lineTo(w * 0.52f, h * 0.66f)
+        }
+    }
+}
+
+/** Editar en cuadro (v2.5.3, fa-edit de escritorio): cuadro + lapiz. */
+@Composable
+fun WaEditSquareIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
+    WaCanvas(iconSize, modifier) {
+        val w = size.width
+        val h = size.height
+        waPath(color, w) {
+            moveTo(w * 0.62f, h * 0.14f)
+            lineTo(w * 0.20f, h * 0.14f)
+            quadraticBezierTo(w * 0.12f, h * 0.14f, w * 0.12f, h * 0.22f)
+            lineTo(w * 0.12f, h * 0.78f)
+            quadraticBezierTo(w * 0.12f, h * 0.86f, w * 0.20f, h * 0.86f)
+            lineTo(w * 0.78f, h * 0.86f)
+            quadraticBezierTo(w * 0.86f, h * 0.86f, w * 0.86f, h * 0.78f)
+            lineTo(w * 0.86f, h * 0.40f)
+        }
+        waPath(color, w) {
+            moveTo(w * 0.42f, h * 0.62f)
+            lineTo(w * 0.46f, h * 0.48f)
+            lineTo(w * 0.78f, h * 0.16f)
+            lineTo(w * 0.88f, h * 0.26f)
+            lineTo(w * 0.56f, h * 0.58f)
+            close()
+        }
+    }
+}
+
+/** Basura (v2.5.3, fa-trash): tapa, asa y cubo con rayas. */
+@Composable
+fun WaTrashIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
+    WaCanvas(iconSize, modifier) {
+        val w = size.width
+        val h = size.height
+        waLine(color, Offset(w * 0.14f, h * 0.24f), Offset(w * 0.86f, h * 0.24f), w)
+        waPath(color, w) {
+            moveTo(w * 0.38f, h * 0.24f)
+            lineTo(w * 0.42f, h * 0.12f)
+            lineTo(w * 0.58f, h * 0.12f)
+            lineTo(w * 0.62f, h * 0.24f)
+        }
+        waPath(color, w) {
+            moveTo(w * 0.22f, h * 0.24f)
+            lineTo(w * 0.27f, h * 0.82f)
+            quadraticBezierTo(w * 0.28f, h * 0.88f, w * 0.34f, h * 0.88f)
+            lineTo(w * 0.66f, h * 0.88f)
+            quadraticBezierTo(w * 0.72f, h * 0.88f, w * 0.73f, h * 0.82f)
+            lineTo(w * 0.78f, h * 0.24f)
+        }
+        waLine(color, Offset(w * 0.42f, h * 0.40f), Offset(w * 0.44f, h * 0.72f), w)
+        waLine(color, Offset(w * 0.58f, h * 0.40f), Offset(w * 0.56f, h * 0.72f), w)
+    }
+}
+
+/** Guardar (v2.5.3, fa-save): disquete. */
+@Composable
+fun WaSaveIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
+    WaCanvas(iconSize, modifier) {
+        val w = size.width
+        val h = size.height
+        waPath(color, w) {
+            moveTo(w * 0.16f, h * 0.12f)
+            lineTo(w * 0.66f, h * 0.12f)
+            lineTo(w * 0.86f, h * 0.32f)
+            lineTo(w * 0.86f, h * 0.88f)
+            lineTo(w * 0.16f, h * 0.88f)
+            close()
+        }
+        waPath(color, w) {
+            moveTo(w * 0.30f, h * 0.12f)
+            lineTo(w * 0.30f, h * 0.40f)
+            lineTo(w * 0.66f, h * 0.40f)
+            lineTo(w * 0.66f, h * 0.12f)
+        }
+        waPath(color, w) {
+            moveTo(w * 0.30f, h * 0.88f)
+            lineTo(w * 0.30f, h * 0.60f)
+            lineTo(w * 0.72f, h * 0.60f)
+            lineTo(w * 0.72f, h * 0.88f)
+        }
+    }
+}
+
+/** WhatsApp (v2.5.3, fab fa-whatsapp): globo con colita y telefono. */
+@Composable
+fun WaWhatsAppIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
+    WaCanvas(iconSize, modifier) {
+        val w = size.width
+        val h = size.height
+        drawArc(
+            color, -40f, 300f, false,
+            topLeft = Offset(w * 0.14f, h * 0.08f), size = Size(w * 0.72f, h * 0.72f),
+            style = waStroke(w)
+        )
+        waPath(color, w) {
+            moveTo(w * 0.24f, h * 0.66f)
+            lineTo(w * 0.16f, h * 0.90f)
+            lineTo(w * 0.42f, h * 0.80f)
+        }
+        waPath(color, w) {
+            moveTo(w * 0.38f, h * 0.30f)
+            quadraticBezierTo(w * 0.34f, h * 0.44f, w * 0.44f, h * 0.56f)
+            quadraticBezierTo(w * 0.54f, h * 0.68f, w * 0.68f, h * 0.66f)
+            lineTo(w * 0.66f, h * 0.56f)
+            lineTo(w * 0.57f, h * 0.54f)
+            quadraticBezierTo(w * 0.48f, h * 0.48f, w * 0.46f, h * 0.39f)
+            lineTo(w * 0.48f, h * 0.30f)
+            close()
+        }
+    }
+}
+
+/** Flecha curva de respuesta (v2.5.3, el ↩ de los botones del menu). */
+@Composable
+fun WaReplyIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
+    WaCanvas(iconSize, modifier) {
+        val w = size.width
+        val h = size.height
+        waPath(color, w) {
+            moveTo(w * 0.84f, h * 0.78f)
+            quadraticBezierTo(w * 0.84f, h * 0.44f, w * 0.50f, h * 0.40f)
+            lineTo(w * 0.30f, h * 0.40f)
+        }
+        waPath(color, w) {
+            moveTo(w * 0.44f, h * 0.20f)
+            lineTo(w * 0.22f, h * 0.40f)
+            lineTo(w * 0.44f, h * 0.60f)
         }
     }
 }
