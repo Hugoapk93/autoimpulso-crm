@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -149,23 +151,27 @@ sealed class AppScreen {
 
 // ------------------------------------------------------------ componentes
 @Composable
-fun InitialsAvatar(phone: String, name: String, sizeDp: Int = 48) {
-    // La fuente escala con el círculo: 18 sp a 48 dp (lista) y
-    // proporcional en el círculo grande de la pantalla de contacto.
-    val fontSp = (sizeDp * 18f / 48f)
-    val color = Color(Models.AVATAR_COLORS[Models.avatarColorIndex(phone)])
+fun ContactAvatar(phone: String, sizeDp: Int = 48) {
+    // v2.5.6: como WhatsApp real (captura de Hugo): circulo pastel
+    // con la silueta de persona (monito) en tono oscuro del mismo
+    // color, sin iniciales. Color estable por telefono.
+    val idx = Models.avatarColorIndex(phone)
+    val bg = Color(Models.AVATAR_PASTEL_COLORS[idx])
+    val person = Color(Models.AVATAR_PERSON_COLORS[idx])
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
-            .background(color, CircleShape),
+            .clip(CircleShape)
+            .background(bg, CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = Models.initials(name.ifBlank { phone }),
-            color = Color.White,
-            fontSize = fontSp.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Canvas(modifier = Modifier.size(sizeDp.dp)) {
+            val w = size.width; val h = size.height
+            // Cabeza
+            drawCircle(person, radius = w * 0.17f, center = Offset(w * 0.50f, h * 0.40f))
+            // Hombros: arco inferior recortado por el circulo
+            drawCircle(person, radius = w * 0.30f, center = Offset(w * 0.50f, h * 0.98f))
+        }
     }
 }
 
@@ -685,7 +691,7 @@ fun ChatRow(chat: ChatUser, unread: Int, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        InitialsAvatar(phone = chat.phone, name = chat.displayName)
+        ContactAvatar(phone = chat.phone)
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1101,7 +1107,7 @@ fun ChatScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable { showContactProfile = true }
                     ) {
-                        InitialsAvatar(phone = phone, name = name, sizeDp = 40)
+                        ContactAvatar(phone = phone, sizeDp = 40)
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(text = name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1907,7 +1913,7 @@ fun ChatScreen(
                                     }.padding(vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    InitialsAvatar(phone = c.phone, name = c.name.ifBlank { c.phone }, sizeDp = 36)
+                                    ContactAvatar(phone = c.phone, sizeDp = 36)
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column {
                                         Text(text = c.name.ifBlank { c.phone }, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -6154,7 +6160,7 @@ fun ContactsScreen(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        InitialsAvatar(phone = contact.phone, name = contact.name, sizeDp = 44)
+                        ContactAvatar(phone = contact.phone, sizeDp = 44)
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(text = contact.name.ifBlank { contact.phone },
@@ -6226,7 +6232,7 @@ fun NewChatScreen(
                 SectionCard(onClick = { onOpenNumber(contact.phone) }) {
                     Row(modifier = Modifier.fillMaxWidth().padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        InitialsAvatar(phone = contact.phone, name = contact.name, sizeDp = 44)
+                        ContactAvatar(phone = contact.phone, sizeDp = 44)
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(text = contact.name.ifBlank { contact.phone },
@@ -6248,7 +6254,7 @@ fun NewChatScreen(
                     SectionCard(onClick = { onOpenExisting(chat.phone) }) {
                         Row(modifier = Modifier.fillMaxWidth().padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            InitialsAvatar(phone = chat.phone, name = chat.displayName, sizeDp = 44)
+                            ContactAvatar(phone = chat.phone, sizeDp = 44)
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(text = chat.displayName, fontWeight = FontWeight.Bold,
@@ -6340,7 +6346,7 @@ fun ContactProfileScreen(
         }
         Spacer(modifier = Modifier.height(8.dp))
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            InitialsAvatar(phone = contactPhone, name = contactName, sizeDp = 140)
+            ContactAvatar(phone = contactPhone, sizeDp = 140)
         }
         Spacer(modifier = Modifier.height(16.dp))
         // Nombre centrado con su lapicito (número en ambos si no hay nombre).
@@ -6612,25 +6618,34 @@ fun CrmBottomBar(
     onSelect: (Section) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    // v2.5.6: dimensiones y posicion proporcionales a la captura
+    // de Instagram de Hugo (861x146 px en 945 px de ancho), no dp
+    // fijo: a 360 dp, 328x55,6 dp; a 411 dp, 374,5x63,5 dp.
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .background(Color.Transparent)
-            .padding(
-                start = FLOATING_BAR_SIDE_MARGIN_DP.dp,
-                end = FLOATING_BAR_SIDE_MARGIN_DP.dp,
-                bottom = FLOATING_BAR_BOTTOM_MARGIN_DP.dp
-            ),
-        contentAlignment = Alignment.Center
+            .background(Color.Transparent),
+        contentAlignment = Alignment.BottomCenter
     ) {
+        val screenWidthDp = maxWidth.value
+        val density = LocalDensity.current
+        val navInsetDp = with(density) {
+            WindowInsets.navigationBars.getBottom(density).toDp().value
+        }
+        val bottomPadDp = (floatingBarBottomGapDp(screenWidthDp) - navInsetDp)
+            .coerceAtLeast(4f)
         Row(
             modifier = Modifier
+                .padding(
+                    start = floatingBarSideMarginDp(screenWidthDp).dp,
+                    end = floatingBarSideMarginDp(screenWidthDp).dp,
+                    bottom = bottomPadDp.dp
+                )
                 .fillMaxWidth()
-                .height(FLOATING_BAR_HEIGHT_DP.dp)
-                .shadow(8.dp, RoundedCornerShape(FLOATING_BAR_CORNER_DP.dp))
-                .background(CrmColors.FloatingBarBackground, RoundedCornerShape(FLOATING_BAR_CORNER_DP.dp))
-                .border(1.dp, CrmColors.FloatingBarBorder, RoundedCornerShape(FLOATING_BAR_CORNER_DP.dp))
+                .height(floatingBarHeightDp(screenWidthDp).dp)
+                .shadow(8.dp, RoundedCornerShape((floatingBarHeightDp(screenWidthDp) / 2f).dp))
+                .background(CrmColors.FloatingBarBackground, RoundedCornerShape((floatingBarHeightDp(screenWidthDp) / 2f).dp))
+                .border(1.dp, CrmColors.FloatingBarBorder, RoundedCornerShape((floatingBarHeightDp(screenWidthDp) / 2f).dp))
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
@@ -6645,21 +6660,23 @@ fun CrmBottomBar(
                         .semantics { contentDescription = section.title },
                     contentAlignment = Alignment.Center
                 ) {
-                    // Activo como el calendario de la imagen de
-                    // Hugo (v2.4.8): cuadrado redondeado translúcido
-                    // detrás del icono, que sigue en contorno blanco.
-                    // v2.5.5 Instagram: ovalo gris detras del icono
-                    // seleccionado (solido), no cuadrado translucido.
                     Box(
                         modifier = Modifier
-                            .size(width = 62.dp, height = 32.dp)
+                            .size(
+                                width = floatingBarOvalWidthDp(screenWidthDp).dp,
+                                height = floatingBarOvalHeightDp(screenWidthDp).dp
+                            )
                             .background(
                                 if (selected) CrmColors.SelectedIndicator else Color.Transparent,
                                 RoundedCornerShape(999.dp)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        SectionIcon(section = section, selected = selected)
+                        SectionIcon(
+                            section = section,
+                            selected = selected,
+                            iconSizeDp = floatingBarIconDp(screenWidthDp)
+                        )
                     }
                 }
             }

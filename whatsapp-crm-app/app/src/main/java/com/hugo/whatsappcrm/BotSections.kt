@@ -575,7 +575,7 @@ object BotSections {
      * 16), que bastaban cuando el Scaffold principal reservaba los
      * 80 dp de la huella; con la píldora como overlay ya no.
      */
-    const val FAB_BOTTOM_PADDING_DP = 62
+    const val FAB_BOTTOM_PADDING_DP = 97 // v2.5.6: huella pildora a 411 dp + aire
 
     /**
      * Validación del formulario de crear paso (v2.2.2): el servidor

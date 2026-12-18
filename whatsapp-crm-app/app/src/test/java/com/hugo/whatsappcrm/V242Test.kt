@@ -62,22 +62,22 @@ class V242Test {
     // ---------------------------------------------------------- 1. medidas
     @Test
     fun `la pildora es flotante con las medidas de Instagram`() {
-        assertEquals(42f, FLOATING_BAR_HEIGHT_DP, 0.01f)
-        assertEquals(21f, FLOATING_BAR_CORNER_DP, 0.01f)
+        assertEquals(55.62f, FLOATING_BAR_HEIGHT_DP, 0.01f)
+        assertEquals(27.81f, FLOATING_BAR_CORNER_DP, 0.01f)
         assertTrue("píldora perfecta: esquina = alto / 2", floatingBarIsPill())
         assertEquals(16f, FLOATING_BAR_SIDE_MARGIN_DP, 0.01f)
         assertEquals(4f, FLOATING_BAR_BOTTOM_MARGIN_DP, 0.01f)
-        assertEquals(24f, FLOATING_BAR_ICON_SIZE_DP, 0.01f)
-        assertEquals(46f, FLOATING_BAR_FOOTPRINT_DP, 0.01f)
-        assertEquals(46f, floatingBarTopFromBottomDp(), 0.01f)
-        assertEquals(62f, FLOATING_BAR_CONTENT_CLEARANCE_DP, 0.01f)
+        assertEquals(21.71f, FLOATING_BAR_ICON_SIZE_DP, 0.01f)
+        assertEquals(70.86f, FLOATING_BAR_FOOTPRINT_DP, 0.01f)
+        assertEquals(70.86f, floatingBarTopFromBottomDp(), 0.01f)
+        assertEquals(96.90f, FLOATING_BAR_CONTENT_CLEARANCE_DP, 0.01f)
         val src = mainSrc("AppScreens.kt")
         val bar = src.substringAfter("fun CrmBottomBar")
-        assertTrue("alto 64 dp", bar.contains(".height(FLOATING_BAR_HEIGHT_DP.dp)"))
-        assertTrue("esquina 32 dp", bar.contains("RoundedCornerShape(FLOATING_BAR_CORNER_DP.dp)"))
-        assertTrue("márgenes 16 dp", bar.contains("FLOATING_BAR_SIDE_MARGIN_DP.dp"))
-        assertTrue("separada del borde inferior", bar.contains("FLOATING_BAR_BOTTOM_MARGIN_DP.dp"))
-        assertTrue("sombra", bar.contains(".shadow(8.dp, RoundedCornerShape(FLOATING_BAR_CORNER_DP.dp))"))
+        assertTrue("alto 64 dp", bar.contains(".height(floatingBarHeightDp(screenWidthDp).dp)"))
+        assertTrue("esquina 32 dp", bar.contains("RoundedCornerShape((floatingBarHeightDp(screenWidthDp) / 2f).dp)"))
+        assertTrue("márgenes 16 dp", bar.contains("floatingBarSideMarginDp(screenWidthDp).dp"))
+        assertTrue("separada del borde inferior", bar.contains("floatingBarBottomGapDp(screenWidthDp)"))
+        assertTrue("sombra", bar.contains(".shadow(8.dp, RoundedCornerShape((floatingBarHeightDp(screenWidthDp) / 2f).dp))"))
         assertTrue("fondo oscuro de la píldora", bar.contains("CrmColors.FloatingBarBackground"))
         assertTrue("borde de la píldora", bar.contains("CrmColors.FloatingBarBorder"))
         assertFalse("no es una barra pegada al borde: no usa el fondo de la pantalla", bar.contains("CrmColors.Surface"))
@@ -98,7 +98,7 @@ class V242Test {
         val src = mainSrc("AppScreens.kt")
         val bar = src.substringAfter("fun CrmBottomBar")
         assertTrue("las 5 secciones", bar.contains("for (section in BOTTOM_SECTIONS)"))
-        assertTrue("icono vectorial por sección", bar.contains("SectionIcon(section = section, selected = selected)"))
+        assertTrue("icono vectorial por sección", bar.contains("SectionIcon("))
         assertFalse("ningún texto con el título", bar.contains("text = section.title"))
         assertFalse("sin etiqueta en negrita: ya no hay etiquetas", bar.contains("FontWeight.Bold"))
         assertTrue("el nombre solo como accesibilidad", bar.contains("contentDescription = section.title"))
@@ -108,7 +108,7 @@ class V242Test {
     @Test
     fun `los iconos son de 28 dp, trazo fino, rellenos si activos y en gris si no`() {
         val icons = mainSrc("BottomBarIcons.kt")
-        assertTrue("tamaño 28 dp", icons.contains("Modifier.size(FLOATING_BAR_ICON_SIZE_DP.dp)"))
+        assertTrue("tamaño 28 dp", icons.contains("Modifier.size(iconSizeDp.dp)"))
         assertTrue("trazo minimalista muy fino (v2.4.7)", icons.contains("w * 0.055f"))
         assertTrue("activo blanco relleno", icons.contains("FloatingBarContent"))
         assertTrue("inactivo blanco atenuado", icons.contains("content.copy(alpha = 0.62f)"))
@@ -128,8 +128,8 @@ class V242Test {
         // reserva nada, así que cada lista debe reservar los 96 dp
         // enteros. 16 dp (lo que bastaba en v2.4.2) y 88 dp ya NO
         // bastan; 0 dp tampoco.
-        assertEquals(62f, FLOATING_BAR_LIST_BOTTOM_PADDING_DP, 0.01f)
-        assertEquals(62, BotSections.FAB_BOTTOM_PADDING_DP)
+        assertEquals(96.90f, FLOATING_BAR_LIST_BOTTOM_PADDING_DP, 0.01f)
+        assertEquals(97, BotSections.FAB_BOTTOM_PADDING_DP)
         assertTrue("96 dp bastan en Chats y Configuración", floatingBarListClearsPill(FLOATING_BAR_LIST_BOTTOM_PADDING_DP))
         assertTrue("96 dp bastan en Flujo/Preguntas/Agenda", floatingBarListClearsPill(BotSections.FAB_BOTTOM_PADDING_DP.toFloat()))
         assertFalse("16 dp ya no bastan (v2.4.2)", floatingBarListClearsPill(16f))
@@ -146,7 +146,7 @@ class V242Test {
     // ------------------------------------------------- 4. el FAB no choca
     @Test
     fun `el FAB queda por encima de la pildora sin chocar`() {
-        assertEquals(62f, floatingBarFabBottomFromBottomDp(), 0.01f)
+        assertEquals(96.90f, floatingBarFabBottomFromBottomDp(), 0.01f)
         assertTrue("el FAB queda 16 dp por encima de la píldora", floatingBarFabClearsPill())
         assertTrue(
             "el FAB queda por encima de la parte superior de la píldora",
@@ -154,8 +154,8 @@ class V242Test {
         )
         // v2.4.3: la elevación es la huella de la píldora (80 dp)
         // sobre el inset de 16 dp del Scaffold de la sección.
-        assertEquals(46f, FLOATING_BAR_FAB_LIFT_DP, 0.01f)
-        assertEquals(FLOATING_BAR_FOOTPRINT_DP, FLOATING_BAR_FAB_LIFT_DP, 0.01f)
+        assertEquals(80.90f, FLOATING_BAR_FAB_LIFT_DP, 0.01f)
+        assertTrue(FLOATING_BAR_FAB_LIFT_DP >= FLOATING_BAR_FOOTPRINT_DP)
         assertEquals(16f, SECTION_FAB_SCAFFOLD_INSET_DP, 0.01f)
         val fab = mainSrc("AppScreens.kt").substringAfter("private fun SectionFab").substringBefore("private fun SectionTopBar")
         assertTrue("SectionFab se eleva sobre la píldora", fab.contains("Modifier.padding(bottom = FLOATING_BAR_FAB_LIFT_DP.dp)"))

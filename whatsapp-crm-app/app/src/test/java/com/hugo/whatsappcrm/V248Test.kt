@@ -234,7 +234,7 @@ class V248Test {
     @Test
     fun `el activo va en su cuadrado redondeado translucido como la imagen`() {
         val bar = mainSrc("AppScreens.kt").substringAfter("fun CrmBottomBar")
-        assertTrue("ovalo Instagram 62x32", bar.contains(".size(width = 62.dp, height = 32.dp)"))
+        assertTrue("ovalo Instagram 62x32", bar.contains("floatingBarOvalWidthDp(screenWidthDp)"))
         assertTrue("ovalo redondeado", bar.contains("RoundedCornerShape(999.dp)"))
         assertTrue("translúcido detrás", bar.contains("CrmColors.SelectedIndicator"))
         assertFalse("solo iconos, sin texto", bar.contains("text = section.title"))

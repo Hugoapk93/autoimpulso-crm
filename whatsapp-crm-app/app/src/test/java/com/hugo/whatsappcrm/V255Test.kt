@@ -46,11 +46,11 @@ class V255Test {
     }
 
     @Test fun `pildora instagram medida blanca en claro icono solido`() {
-        assertEquals(42f, FLOATING_BAR_HEIGHT_DP, 0.01f)
-        assertEquals(21f, FLOATING_BAR_CORNER_DP, 0.01f)
+        assertEquals(55.62f, FLOATING_BAR_HEIGHT_DP, 0.01f)
+        assertEquals(27.81f, FLOATING_BAR_CORNER_DP, 0.01f)
         assertEquals(16f, FLOATING_BAR_SIDE_MARGIN_DP, 0.01f)
         assertEquals(4f, FLOATING_BAR_BOTTOM_MARGIN_DP, 0.01f)
-        assertEquals(24f, FLOATING_BAR_ICON_SIZE_DP, 0.01f)
+        assertEquals(21.71f, FLOATING_BAR_ICON_SIZE_DP, 0.01f)
         val theme = mainSrc("CrmTheme.kt")
         assertTrue(theme.contains("floatingBarBackground = Color(0xFFFFFFFF)"))
         assertTrue(theme.contains("floatingBarContent = Color(0xFF000000)"))
@@ -59,7 +59,7 @@ class V255Test {
         assertTrue(icons.contains("filled: Boolean"))
         assertTrue(icons.contains("FloatingBarContent"))
         val bar = mainSrc("AppScreens.kt").substringAfter("fun CrmBottomBar")
-        assertTrue(bar.contains(".size(width = 62.dp, height = 32.dp)"))
+        assertTrue(bar.contains("floatingBarOvalWidthDp(screenWidthDp)"))
     }
 
     @Test fun `barra de gestos transparente sin franja solida`() {
@@ -73,8 +73,8 @@ class V255Test {
 
     @Test fun `version 2_5_5 artefacto fijo`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 31"))
-        assertTrue(gradle.contains("versionName '2.5.5'"))
+        assertTrue(gradle.contains("versionCode 32"))
+        assertTrue(gradle.contains("versionName '2.5.6'"))
         val wf = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(wf.contains("name: Build WhatsApp CRM Nativa"))
         assertTrue(wf.contains("name: whatsapp-crm"))

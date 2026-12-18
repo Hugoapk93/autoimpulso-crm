@@ -296,7 +296,7 @@ class V220Test {
         // propios de Canvas, sin glifos de texto, 5 secciones.
         val screens = mainSrc("AppScreens.kt")
         val bar = screens.substringAfter("fun CrmBottomBar")
-        assertTrue(bar.contains("SectionIcon(section = section"))
+        assertTrue(bar.contains("SectionIcon("))
         assertFalse("ya no hay glifos genéricos de texto", bar.contains("\"✉\""))
         assertFalse(bar.contains("\"↗\""))
         assertFalse(bar.contains("\"▦\""))

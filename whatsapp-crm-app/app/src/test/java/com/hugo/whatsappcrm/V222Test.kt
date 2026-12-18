@@ -79,7 +79,7 @@ class V222Test {
         // + margen 16 + respiro 16, que bastaban cuando el Scaffold
         // principal reservaba los 80 dp de la huella; con la píldora
         // como overlay, la lista debe reservar los 96 dp enteros).
-        assertEquals(62, BotSections.FAB_BOTTOM_PADDING_DP)
+        assertEquals(97, BotSections.FAB_BOTTOM_PADDING_DP)
         val src = mainSrc("AppScreens.kt")
         val flow = screenBlock(src, "fun FlowScreen", "fun FlowStepEditor")
         val faq = screenBlock(src, "fun FaqScreen", "fun FaqRuleEditor")

@@ -296,7 +296,7 @@ class MediaNullBarTest {
         // iconos en la píldora flotante), así que ya no hay maxLines
         // ni softWrap en ella; lo que se comprueba es la píldora.
         assertTrue("la barra es la píldora flotante", src.contains("fun CrmBottomBar"))
-        assertTrue(src.contains("FLOATING_BAR_HEIGHT_DP"))
+        assertTrue(src.contains("floatingBarHeightDp(screenWidthDp)"))
         assertFalse("nada abre el navegador", src.contains("ACTION_VIEW"))
     }
 }

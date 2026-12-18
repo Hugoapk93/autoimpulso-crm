@@ -261,7 +261,7 @@ class V240Test {
         val row = src.substringAfter("fun ChatRow").substringBefore("fun ChatScreen")
         assertTrue("insignia verde", row.contains("CrmColors.UnreadBadge"))
         assertTrue("hora en verde si no leído", row.contains("if (unread > 0) CrmColors.BrandGreen"))
-        assertTrue("avatar de iniciales", row.contains("InitialsAvatar"))
+        assertTrue("avatar de iniciales", row.contains("ContactAvatar"))
         assertTrue("divisor de WhatsApp", src.contains("Divider(color = CrmColors.Divider)"))
     }
 
@@ -315,7 +315,7 @@ class V240Test {
         val src = mainSrc("AppScreens.kt")
         val bar = src.substringAfter("fun CrmBottomBar")
         assertTrue("píldora del activo", bar.contains("CrmColors.SelectedIndicator"))
-        assertTrue("icono vectorial", bar.contains("SectionIcon(section = section, selected = selected)"))
+        assertTrue("icono vectorial", bar.contains("SectionIcon("))
         assertFalse("sin etiquetas visibles en la píldora", bar.contains("text = section.title"))
         assertTrue("el nombre solo va como descripción de accesibilidad", bar.contains("contentDescription = section.title"))
         val icons = mainSrc("BottomBarIcons.kt")

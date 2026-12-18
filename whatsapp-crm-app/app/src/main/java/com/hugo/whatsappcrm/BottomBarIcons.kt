@@ -40,11 +40,11 @@ import kotlin.math.sin
  */
 
 @Composable
-fun SectionIcon(section: Section, selected: Boolean, modifier: Modifier = Modifier) {
+fun SectionIcon(section: Section, selected: Boolean, modifier: Modifier = Modifier, iconSizeDp: Float = FLOATING_BAR_ICON_SIZE_DP) {
     val content = CrmColors.FloatingBarContent
     val color = if (selected) content else content.copy(alpha = 0.62f)
     val bg = CrmColors.FloatingBarBackground
-    val size = Modifier.size(FLOATING_BAR_ICON_SIZE_DP.dp).then(modifier)
+    val size = Modifier.size(iconSizeDp.dp).then(modifier)
     when (section) {
         Section.CHATS -> ChatBubbleIcon(color, bg, size, selected)
         Section.FLUJO -> FlowIcon(color, bg, size, selected)

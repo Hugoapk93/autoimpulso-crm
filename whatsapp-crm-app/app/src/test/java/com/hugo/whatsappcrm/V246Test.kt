@@ -217,7 +217,7 @@ class V246Test {
         val screens = mainSrc("AppScreens.kt")
         val profile = screens.substringAfter("fun ContactProfileScreen(")
             .substringBefore("// ------------------------------------------------------- barra de navegación")
-        assertTrue("iniciales grandes, sin foto", profile.contains("InitialsAvatar(phone = contactPhone, name = contactName, sizeDp = 140)"))
+        assertTrue("iniciales grandes, sin foto", profile.contains("ContactAvatar(phone = contactPhone, sizeDp = 140)"))
         assertTrue("nombre y teléfono", profile.contains("text = contactName") && profile.contains("text = contactPhone"))
         assertTrue("lapicitos", profile.split("WaPencilIcon(").size - 1 >= 3)
         assertTrue("variables llenadas arriba", profile.contains("Models.sortedContactVariables(history, flowSaveVars)"))

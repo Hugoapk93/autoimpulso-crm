@@ -142,7 +142,7 @@ class V247Test {
         // Y el último chat sigue pudiendo subir por encima de la
         // píldora de navegación (96 dp de despeje, v2.4.3).
         assertTrue(list.contains("contentPadding = PaddingValues(bottom = FLOATING_BAR_LIST_BOTTOM_PADDING_DP.dp)"))
-        assertEquals(62f, FLOATING_BAR_LIST_BOTTOM_PADDING_DP, 0.01f)
+        assertEquals(96.90f, FLOATING_BAR_LIST_BOTTOM_PADDING_DP, 0.01f)
     }
 
     // -------------------------------------- 3. caja de texto flotante

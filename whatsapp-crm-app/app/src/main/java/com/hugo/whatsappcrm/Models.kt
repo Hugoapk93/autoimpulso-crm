@@ -583,10 +583,18 @@ object Models {
         return h % AVATAR_COLORS.size
     }
 
-    val AVATAR_COLORS = listOf(
-        0xFF008069, 0xFF7F6AC4, 0xFF128C7E, 0xFF00A884, 0xFF6B7C93,
-        0xFF9B6B4F, 0xFF5B7DB1, 0xFF8E44AD
+    // v2.5.6: avatar como WhatsApp real (captura de Hugo): circulo
+    // pastel con la silueta de persona en tono oscuro del mismo
+    // color, sin iniciales. Pares fondo/monito por indice estable.
+    val AVATAR_PASTEL_COLORS = listOf(
+        0xFFCBF2EF, 0xFFD2E8FF, 0xFFCAEBFA, 0xFFE7E0FF,
+        0xFFFFD8E4, 0xFFD3E8D2, 0xFFFFE8C2, 0xFFE8DEF8
     )
+    val AVATAR_PERSON_COLORS = listOf(
+        0xFF036B64, 0xFF0B57D0, 0xFF0277BD, 0xFF6750A4,
+        0xFFC2185B, 0xFF2E7D32, 0xFFB26A00, 0xFF7B1FA2
+    )
+    val AVATAR_COLORS = AVATAR_PASTEL_COLORS
 
     /**
      * Sala de socket.io del chat. Espejo EXACTO de roomKey de
@@ -781,11 +789,34 @@ fun bottomBarLabelFits(label: String, screenWidthDp: Float = 360f, sections: Int
 //   El FAB "+" queda con su base a 96 dp del borde (16 dp por
 //   encima de la píldora): el Scaffold de la sección le deja su
 //   inset de 16 dp y SectionFab se eleva otros 80 dp (la huella).
-const val FLOATING_BAR_HEIGHT_DP = 42f
-const val FLOATING_BAR_CORNER_DP = 21f
+// v2.5.6: medido de nuevo en la captura de Instagram de Hugo
+// (945 px de ancho, mismo telefono): pildora 861x146 px, margenes
+// laterales 42 px, borde inferior a 40 px del borde de pantalla,
+// icono ~57 px, ovalo del seleccionado ~164x94 px. La v2.5.5 uso
+// 116 px de alto y en su telefono se miro muy chiquita. Ahora todo
+// es PROPORCION del ancho de pantalla, no dp fijo: a 360 dp queda
+// 328x55,6 dp con lados de 16 dp y hueco inferior total de 15,2 dp;
+// a 411 dp, 374,5x63,5 dp, lados 18,3 dp, hueco 17,4 dp.
+const val FLOATING_BAR_WIDTH_FRACTION = 861f / 945f
+const val FLOATING_BAR_HEIGHT_FRACTION = 146f / 945f
+const val FLOATING_BAR_SIDE_MARGIN_FRACTION = 42f / 945f
+const val FLOATING_BAR_BOTTOM_GAP_FRACTION = 40f / 945f
+const val FLOATING_BAR_OVAL_WIDTH_FRACTION = 164f / 945f
+const val FLOATING_BAR_OVAL_HEIGHT_FRACTION = 94f / 945f
+const val FLOATING_BAR_ICON_FRACTION = 57f / 945f
+fun floatingBarHeightDp(screenWidthDp: Float): Float = screenWidthDp * FLOATING_BAR_HEIGHT_FRACTION
+fun floatingBarWidthDp(screenWidthDp: Float): Float = screenWidthDp * FLOATING_BAR_WIDTH_FRACTION
+fun floatingBarSideMarginDp(screenWidthDp: Float): Float = screenWidthDp * FLOATING_BAR_SIDE_MARGIN_FRACTION
+fun floatingBarBottomGapDp(screenWidthDp: Float): Float = screenWidthDp * FLOATING_BAR_BOTTOM_GAP_FRACTION
+fun floatingBarOvalWidthDp(screenWidthDp: Float): Float = screenWidthDp * FLOATING_BAR_OVAL_WIDTH_FRACTION
+fun floatingBarOvalHeightDp(screenWidthDp: Float): Float = screenWidthDp * FLOATING_BAR_OVAL_HEIGHT_FRACTION
+fun floatingBarIconDp(screenWidthDp: Float): Float = screenWidthDp * FLOATING_BAR_ICON_FRACTION
+// Valores de referencia a 360 dp (compatibilidad con pruebas viejas)
+const val FLOATING_BAR_HEIGHT_DP = 360f * 146f / 945f
+const val FLOATING_BAR_CORNER_DP = FLOATING_BAR_HEIGHT_DP / 2f
 const val FLOATING_BAR_SIDE_MARGIN_DP = 16f
 const val FLOATING_BAR_BOTTOM_MARGIN_DP = 4f
-const val FLOATING_BAR_ICON_SIZE_DP = 24f
+const val FLOATING_BAR_ICON_SIZE_DP = 360f * 57f / 945f
 // Icono de Preguntas (v2.4.10, captura de Hugo): el signo dentro
 // de su círculo no se distinguía a 28 dp en la píldora negra — el
 // arco medía 0,22 del ancho con trazo de 0,055 (1,54 dp). Ahora el
@@ -804,9 +835,9 @@ const val FAQ_ICON_DOT_RADIUS_FRACTION = 0.055f
 fun faqIconGlyphStrokeDp(iconSizeDp: Float): Float =
     iconSizeDp * FAQ_ICON_GLYPH_STROKE_FRACTION
 /** Hueco vertical que la píldora ocupa desde el borde inferior. */
-const val FLOATING_BAR_FOOTPRINT_DP = 46f // 42 alto + 4 margen inferior (v2.5.5 Instagram medido)
+const val FLOATING_BAR_FOOTPRINT_DP = 360f * 186f / 945f // alto + hueco inferior a 360 dp (v2.5.6)
 /** Hasta dónde debe poder subir el último elemento (16 dp por encima de la píldora). */
-const val FLOATING_BAR_CONTENT_CLEARANCE_DP = 62f
+const val FLOATING_BAR_CONTENT_CLEARANCE_DP = 411f * 186f / 945f + 16f // huella a 411 dp + 16 de aire: el ultimo chat no queda tapado
 /** Espacio al final de las listas sin FAB (Chats, Configuración):
  * los 96 dp enteros del despeje, porque la píldora ya es un
  * overlay y ningún Scaffold reserva hueco abajo (v2.4.3). */
@@ -816,7 +847,7 @@ const val SECTION_FAB_SCAFFOLD_INSET_DP = 16f
 /** Elevación del FAB "+" sobre su posición normal: la huella de la
  * píldora (80 dp), para que su base quede 16 dp por encima de
  * ella (v2.4.3). */
-const val FLOATING_BAR_FAB_LIFT_DP = FLOATING_BAR_FOOTPRINT_DP
+const val FLOATING_BAR_FAB_LIFT_DP = 411f * 186f / 945f
 
 // --------------------------------- cabecera compacta lista de chats (v2.4.3)
 // Defecto 3: la cabecera + buscador de la lista de chats medían
@@ -859,8 +890,8 @@ const val CHAT_LIST_SEARCH_VERTICAL_PADDING_DP = 8f
 fun floatingBarIsPill(): Boolean = FLOATING_BAR_CORNER_DP * 2f == FLOATING_BAR_HEIGHT_DP
 
 /** Altura de la parte superior de la píldora desde el borde inferior. */
-fun floatingBarTopFromBottomDp(): Float =
-    FLOATING_BAR_BOTTOM_MARGIN_DP + FLOATING_BAR_HEIGHT_DP
+fun floatingBarTopFromBottomDp(screenWidthDp: Float = 360f): Float =
+    floatingBarBottomGapDp(screenWidthDp) + floatingBarHeightDp(screenWidthDp)
 
 /** Borde inferior del FAB "+" desde el borde de la pantalla (inset
  * de 16 dp del Scaffold de la sección + elevación de 80 dp sobre la
