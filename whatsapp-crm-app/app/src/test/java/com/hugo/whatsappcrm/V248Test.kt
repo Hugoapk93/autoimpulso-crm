@@ -177,12 +177,12 @@ class V248Test {
     fun `los 5 iconos son los de la imagen de Hugo de una sola linea`() {
         val icons = mainSrc("BottomBarIcons.kt")
         assertTrue("trazo fino", icons.contains("Stroke(width = w * 0.055f"))
-        assertFalse("sin relleno, también el activo", icons.contains("filled: Boolean"))
+        assertTrue("seleccionado solido (v2.5.5)", icons.contains("filled: Boolean"))
         assertTrue("blanco activo, blanco al 62 % inactivo",
-            icons.contains("if (selected) Color.White else Color.White.copy(alpha = 0.62f)"))
+            icons.contains("if (selected) content else content.copy(alpha = 0.62f)"))
         assertFalse("sin emojis", icons.contains("📎") || icons.contains("🎤"))
         val theme = mainSrc("CrmTheme.kt")
-        assertEquals(2, theme.split("floatingBarBackground = Color(0xFF000000)").size - 1)
+        assertEquals(1, theme.split("floatingBarBackground = Color(0xFF000000)").size - 1)
     }
 
     @Test
@@ -234,8 +234,8 @@ class V248Test {
     @Test
     fun `el activo va en su cuadrado redondeado translucido como la imagen`() {
         val bar = mainSrc("AppScreens.kt").substringAfter("fun CrmBottomBar")
-        assertTrue("cuadrado de 44 dp", bar.contains(".size(44.dp)"))
-        assertTrue("esquina redondeada", bar.contains("RoundedCornerShape(12.dp)"))
+        assertTrue("ovalo Instagram 62x32", bar.contains(".size(width = 62.dp, height = 32.dp)"))
+        assertTrue("ovalo redondeado", bar.contains("RoundedCornerShape(999.dp)"))
         assertTrue("translúcido detrás", bar.contains("CrmColors.SelectedIndicator"))
         assertFalse("solo iconos, sin texto", bar.contains("text = section.title"))
     }

@@ -72,12 +72,12 @@ class V243Test {
         // Scaffold reserva nada, la lista debe reservar los 96 dp
         // enteros (en v2.4.2 bastaban 16 dp en Chats/Configuración
         // y 88 dp en Flujo/Preguntas/Agenda).
-        assertEquals(80f, FLOATING_BAR_FOOTPRINT_DP, 0.01f)
-        assertEquals(96f, FLOATING_BAR_CONTENT_CLEARANCE_DP, 0.01f)
-        assertEquals(96f, FLOATING_BAR_LIST_BOTTOM_PADDING_DP, 0.01f)
-        assertEquals(96, BotSections.FAB_BOTTOM_PADDING_DP)
-        assertTrue(floatingBarListClearsPill(96f))
-        assertFalse("95 dp no bastarían", floatingBarListClearsPill(95f))
+        assertEquals(46f, FLOATING_BAR_FOOTPRINT_DP, 0.01f)
+        assertEquals(62f, FLOATING_BAR_CONTENT_CLEARANCE_DP, 0.01f)
+        assertEquals(62f, FLOATING_BAR_LIST_BOTTOM_PADDING_DP, 0.01f)
+        assertEquals(62, BotSections.FAB_BOTTOM_PADDING_DP)
+        assertTrue(floatingBarListClearsPill(62f))
+        assertFalse("61 dp no bastarían", floatingBarListClearsPill(61f))
         val src = mainSrc("AppScreens.kt")
         val chats = screenBlock(src, "fun ChatListScreen", "fun ChatRow")
         assertTrue("Chats reserva 96 dp al final", chats.contains("contentPadding = PaddingValues(bottom = FLOATING_BAR_LIST_BOTTOM_PADDING_DP.dp)"))
@@ -114,8 +114,8 @@ class V243Test {
 
     @Test
     fun `el FAB queda 16 dp por encima de la parte superior de la pildora`() {
-        assertEquals(96f, floatingBarFabBottomFromBottomDp(), 0.01f)
-        assertEquals(80f, floatingBarTopFromBottomDp(), 0.01f)
+        assertEquals(62f, floatingBarFabBottomFromBottomDp(), 0.01f)
+        assertEquals(46f, floatingBarTopFromBottomDp(), 0.01f)
         assertTrue(floatingBarFabClearsPill())
         val fab = screenBlock(mainSrc("AppScreens.kt"), "private fun SectionFab", "private fun SectionTopBar")
         assertTrue("el FAB se eleva la huella de la píldora", fab.contains("FLOATING_BAR_FAB_LIFT_DP"))

@@ -781,11 +781,11 @@ fun bottomBarLabelFits(label: String, screenWidthDp: Float = 360f, sections: Int
 //   El FAB "+" queda con su base a 96 dp del borde (16 dp por
 //   encima de la píldora): el Scaffold de la sección le deja su
 //   inset de 16 dp y SectionFab se eleva otros 80 dp (la huella).
-const val FLOATING_BAR_HEIGHT_DP = 64f
-const val FLOATING_BAR_CORNER_DP = 32f
+const val FLOATING_BAR_HEIGHT_DP = 42f
+const val FLOATING_BAR_CORNER_DP = 21f
 const val FLOATING_BAR_SIDE_MARGIN_DP = 16f
-const val FLOATING_BAR_BOTTOM_MARGIN_DP = 16f
-const val FLOATING_BAR_ICON_SIZE_DP = 28f
+const val FLOATING_BAR_BOTTOM_MARGIN_DP = 4f
+const val FLOATING_BAR_ICON_SIZE_DP = 24f
 // Icono de Preguntas (v2.4.10, captura de Hugo): el signo dentro
 // de su círculo no se distinguía a 28 dp en la píldora negra — el
 // arco medía 0,22 del ancho con trazo de 0,055 (1,54 dp). Ahora el
@@ -804,9 +804,9 @@ const val FAQ_ICON_DOT_RADIUS_FRACTION = 0.055f
 fun faqIconGlyphStrokeDp(iconSizeDp: Float): Float =
     iconSizeDp * FAQ_ICON_GLYPH_STROKE_FRACTION
 /** Hueco vertical que la píldora ocupa desde el borde inferior. */
-const val FLOATING_BAR_FOOTPRINT_DP = 80f // 64 alto + 16 margen inferior
+const val FLOATING_BAR_FOOTPRINT_DP = 46f // 42 alto + 4 margen inferior (v2.5.5 Instagram medido)
 /** Hasta dónde debe poder subir el último elemento (16 dp por encima de la píldora). */
-const val FLOATING_BAR_CONTENT_CLEARANCE_DP = 96f
+const val FLOATING_BAR_CONTENT_CLEARANCE_DP = 62f
 /** Espacio al final de las listas sin FAB (Chats, Configuración):
  * los 96 dp enteros del despeje, porque la píldora ya es un
  * overlay y ningún Scaffold reserva hueco abajo (v2.4.3). */

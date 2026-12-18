@@ -319,7 +319,7 @@ class V240Test {
         assertFalse("sin etiquetas visibles en la píldora", bar.contains("text = section.title"))
         assertTrue("el nombre solo va como descripción de accesibilidad", bar.contains("contentDescription = section.title"))
         val icons = mainSrc("BottomBarIcons.kt")
-        assertTrue("activo blanco relleno (v2.4.6)", icons.contains("Color.White"))
+        assertTrue("activo blanco relleno (v2.4.6)", icons.contains("FloatingBarContent"))
         for (section in listOf("Section.CHATS", "Section.FLUJO", "Section.PREGUNTAS", "Section.AGENDA", "Section.CONFIG")) {
             assertTrue("falta $section", icons.contains(section))
         }

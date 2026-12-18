@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -124,7 +125,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Tema sistema/claro/oscuro (v2.5.1, Configuración).
             CrmTheme(themeMode = themeMode) {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
                     key(uiTick) {
                         CrmApp()
                     }

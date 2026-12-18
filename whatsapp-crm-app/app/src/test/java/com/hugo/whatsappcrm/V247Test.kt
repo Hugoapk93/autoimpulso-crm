@@ -70,11 +70,11 @@ class V247Test {
             assertTrue("falta $name", icons.contains("fun $name"))
         }
         assertTrue("blanco activo, blanco al 62 % inactivo",
-            icons.contains("if (selected) Color.White else Color.White.copy(alpha = 0.62f)"))
+            icons.contains("if (selected) content else content.copy(alpha = 0.62f)"))
         assertTrue("huecos recortados con el negro", icons.contains("CrmColors.FloatingBarBackground"))
         assertFalse("sin emojis", icons.contains("📎") || icons.contains("🎤"))
         val theme = mainSrc("CrmTheme.kt")
-        assertEquals(2, theme.split("floatingBarBackground = Color(0xFF000000)").size - 1)
+        assertEquals(1, theme.split("floatingBarBackground = Color(0xFF000000)").size - 1)
     }
 
     @Test
@@ -142,7 +142,7 @@ class V247Test {
         // Y el último chat sigue pudiendo subir por encima de la
         // píldora de navegación (96 dp de despeje, v2.4.3).
         assertTrue(list.contains("contentPadding = PaddingValues(bottom = FLOATING_BAR_LIST_BOTTOM_PADDING_DP.dp)"))
-        assertEquals(96f, FLOATING_BAR_LIST_BOTTOM_PADDING_DP, 0.01f)
+        assertEquals(62f, FLOATING_BAR_LIST_BOTTOM_PADDING_DP, 0.01f)
     }
 
     // -------------------------------------- 3. caja de texto flotante
@@ -154,7 +154,7 @@ class V247Test {
         assertEquals(8f, CHAT_FLOATING_INPUT_SIDE_MARGIN_DP, 0.01f)
         assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
         assertEquals(8f, CHAT_FLOATING_INPUT_SHADOW_DP, 0.01f)
-        assertEquals(FLOATING_BAR_BOTTOM_MARGIN_DP, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
+        assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
         assertEquals(52f, CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f)
         // Borde superior de la caja: 16 de margen + 56 de píldora.
         assertEquals(72f, chatFloatingInputTopFromBottomDp(), 0.01f)

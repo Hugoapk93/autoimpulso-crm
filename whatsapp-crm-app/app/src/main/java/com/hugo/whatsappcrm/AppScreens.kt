@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1285,6 +1286,7 @@ fun ChatScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
                     .imePadding()
             ) {
                 // La lista del rayito ya NO va aquí como segundo
@@ -2900,8 +2902,8 @@ private fun FlowViewToggleButton(label: String, selected: Boolean, onClick: () -
 
 /**
  * Encabezado de seccion v27 (view-header): alto minimo 64 dp, fondo
- * #f0f2f5 claro / #202c33 oscuro, titulo 19 sp negrita y accion
- * Actualizar como pildora verde suave. La cabecera del chat y la
+ * #f0f2f5 claro / #202c33 oscuro, titulo 19 sp negrita, sin
+ * boton Actualizar desde la v2.5.5 (refresca al entrar). La cabecera del chat y la
  * lista conservan el verde que Hugo pulio (decision en NOTAS.md).
  */
 @Composable
@@ -2919,12 +2921,8 @@ private fun SectionTopBar(title: String, onRefresh: () -> Unit, onBack: (() -> U
         }
         Text(text = title, color = CrmColors.TextPrimary, fontSize = 19.sp,
             fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text(
-            text = "Actualizar", color = CrmColors.PrimaryDark, fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
-                .clickable { onRefresh() }.padding(horizontal = 14.dp, vertical = 7.dp)
-        )
+        // v2.5.5: sin boton Actualizar (pedido de Hugo); cada
+        // seccion refresca al entrar (loadSection en MainActivity).
     }
 }
 
@@ -5229,6 +5227,42 @@ private fun ConfigChoiceChips(
     }
 }
 
+
+/** Fila del menu de Configuracion v2.5.5, como escritorio:
+ * icono en caja verde suave, titulo, descripcion corta y flecha. */
+@Composable
+private fun ConfigMenuRow(icon: @Composable () -> Unit, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(38.dp)
+                .background(CrmColors.PrimarySoft, RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center
+        ) { icon() }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
+            Text(text = subtitle, fontSize = 13.sp, color = CrmColors.TextSecondary)
+        }
+        Text(text = "›", fontSize = 22.sp, color = CrmColors.TextSecondary)
+    }
+}
+
+@Composable
+private fun ConfigMenuGroup(rows: List<@Composable () -> Unit>) {
+    SectionCard {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            rows.forEachIndexed { index, row ->
+                if (index > 0) Divider(color = CrmColors.Divider, modifier = Modifier.padding(start = 64.dp))
+                row()
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConfigScreen(
@@ -5258,6 +5292,9 @@ fun ConfigScreen(
     var confirmRestoreUri by remember { mutableStateOf<Uri?>(null) }
     var confirmRestoreLocal by remember { mutableStateOf<String?>(null) }
     var pendingBackupName by remember { mutableStateOf<String?>(null) }
+    // v2.5.5: null = menu de ajustes como escritorio; con valor,
+    // solo ese ajuste en su vista propia con regreso.
+    var configPage by remember { mutableStateOf<String?>(null) }
 
     // Archivos con SAF: el teléfono sí da selector (CreateDocument /
     // OpenDocument), sin permisos de almacenamiento.
@@ -5339,7 +5376,21 @@ fun ConfigScreen(
         )
     }
 
-    Scaffold(containerColor = CrmColors.GlobalBackground, topBar = { SectionTopBar("Configuración", onRefresh) }) { padding ->
+    Scaffold(containerColor = CrmColors.GlobalBackground, topBar = {
+        SectionTopBar(
+            title = when (configPage) {
+                "sistema" -> "Sistema y Apariencia"; "negocio" -> "Información del Negocio"
+                "horarios" -> "Horarios de Atención"; "variables" -> "Variables Dinámicas"
+                "errores" -> "Manejo de Errores"; "recordatorio" -> "Recordatorio de citas"
+                "respaldo" -> "Respaldo y Restauración"; "token" -> "Token del panel"
+                "exportar" -> "Exportar contactos"; "bot" -> "Bot y conexión"
+                "url" -> "URL pública de Cloudflare"; "tunel" -> "Túnel automático"
+                "telefono" -> "Este teléfono"; else -> "Configuración"
+            },
+            onRefresh = onRefresh,
+            onBack = if (configPage != null) ({ configPage = null }) else null
+        )
+    }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = FLOATING_BAR_LIST_BOTTOM_PADDING_DP.dp)
@@ -5352,7 +5403,39 @@ fun ConfigScreen(
                     isEmpty = settings == null
                 )
 
+
+                // v2.5.5 menu como escritorio: grupos y filas; tocar
+                // entra a ese ajuste. Contactos va en su fila de abajo.
+                if (configPage == null) {
+                    ConfigGroupTitle("PREFERENCIAS")
+                    ConfigMenuGroup(listOf(
+                        { ConfigMenuRow({ WaPhoneIcon(CrmColors.PrimaryDark, 20.dp) }, "Sistema y Apariencia", "Tema, zona horaria y notificaciones") { configPage = "sistema" } },
+                        { ConfigMenuRow({ WaShopIcon(CrmColors.PrimaryDark, 20.dp) }, "Información del Negocio", "Nombre, asesor y ubicación") { configPage = "negocio" } },
+                        { ConfigMenuRow({ WaCalendarIcon(CrmColors.PrimaryDark, 20.dp) }, "Horarios de Atención", "Días y horas en que el bot atiende") { configPage = "horarios" } }
+                    ))
+                    ConfigGroupTitle("PERSONALIZACIÓN DEL BOT")
+                    ConfigMenuGroup(listOf(
+                        { ConfigMenuRow({ WaEditSquareIcon(CrmColors.PrimaryDark, 20.dp) }, "Variables Dinámicas", "Datos que el bot usa en sus mensajes") { configPage = "variables" } },
+                        { ConfigMenuRow({ WaBoltIcon(CrmColors.PrimaryDark, 20.dp) }, "Manejo de Errores", "Qué hace el bot cuando no entiende") { configPage = "errores" } },
+                        { ConfigMenuRow({ WaBellIcon(CrmColors.PrimaryDark, 20.dp) }, "Recordatorio de citas", "Mueve al cliente a un paso a su hora") { configPage = "recordatorio" } }
+                    ))
+                    ConfigGroupTitle("RESPALDO")
+                    ConfigMenuGroup(listOf(
+                        { ConfigMenuRow({ WaDocIcon(CrmColors.PrimaryDark, 20.dp) }, "Respaldo y Restauración", "Descargar o cargar los datos del bot") { configPage = "respaldo" } },
+                        { ConfigMenuRow({ WaSearchIcon(CrmColors.PrimaryDark, 20.dp) }, "Token del panel", "Consultar el token de acceso") { configPage = "token" } },
+                        { ConfigMenuRow({ WaContactIcon(CrmColors.PrimaryDark, 20.dp) }, "Exportar contactos", "Descargar los contactos en Excel") { configPage = "exportar" } }
+                    ))
+                    ConfigGroupTitle("MÓVIL")
+                    ConfigMenuGroup(listOf(
+                        { ConfigMenuRow({ WaWhatsAppIcon(CrmColors.PrimaryDark, 20.dp) }, "Bot y conexión", "Estado del bot y de este teléfono") { configPage = "bot" } },
+                        { ConfigMenuRow({ WaShareIcon(CrmColors.PrimaryDark, 20.dp) }, "URL pública de Cloudflare", "La app se conecta a esta dirección") { configPage = "url" } },
+                        { ConfigMenuRow({ WaBoltIcon(CrmColors.PrimaryDark, 20.dp) }, "Túnel automático", "Cloudflare al arrancar el bot") { configPage = "tunel" } },
+                        { ConfigMenuRow({ WaPhoneIcon(CrmColors.PrimaryDark, 20.dp) }, "Este teléfono", "Vinculación de la app") { configPage = "telefono" } }
+                    ))
+                }
+
                 // ---------- Contactos (se queda aquí, v2.5.0)
+                if (configPage == null) {
                 SectionCard(onClick = onOpenContacts) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -5371,9 +5454,11 @@ fun ConfigScreen(
                         Text(text = "›", fontSize = 20.sp, color = CrmColors.TextSecondary)
                     }
                 }
+                }
 
                 // ---------- Preferencias
-                ConfigGroupTitle("Preferencias")
+                if (configPage == null) ConfigGroupTitle("PREFERENCIAS")
+                if (configPage == "sistema") {
                 ConfigCard("Sistema y Apariencia", "Tema y zona horaria") {
                     Text(text = "Modo Oscuro", fontSize = 15.sp, color = CrmColors.TextPrimary)
                     Spacer(modifier = Modifier.height(6.dp))
@@ -5412,8 +5497,10 @@ fun ConfigScreen(
                         }
                     }
                 }
+                }
 
                 if (settings != null) {
+                    if (configPage == "negocio") {
                     ConfigCard("Información del Negocio", "Nombre, asesor y ubicación") {
                         var businessName by remember(settings) { mutableStateOf(settings.businessName) }
                         var advisorName by remember(settings) { mutableStateOf(settings.advisorName) }
@@ -5434,7 +5521,9 @@ fun ConfigScreen(
                             )
                         }
                     }
+                    }
 
+                    if (configPage == "horarios") {
                     ConfigCard("Horarios de Atención", "Días y horas en que el bot atiende") {
                         var days by remember(settings) { mutableStateOf(settings.scheduleDays) }
                         val dayNames = BotSections.SCHEDULE_DAYS.toMap()
@@ -5492,9 +5581,11 @@ fun ConfigScreen(
                             onSavePatch(BotSections.buildSchedulePatchBody(days), "Horarios guardados")
                         }
                     }
+                    }
 
                     // ---------- Personalización del Bot
-                    ConfigGroupTitle("Personalización del Bot")
+                    if (configPage == null) ConfigGroupTitle("PERSONALIZACIÓN DEL BOT")
+                    if (configPage == "variables") {
                     ConfigCard("Variables Dinámicas", "Datos que el bot usa en sus mensajes") {
                         val editable = settings.customVars.filter {
                             !it.system && it.key !in BotSections.BUSINESS_VAR_KEYS
@@ -5550,7 +5641,9 @@ fun ConfigScreen(
                             fontSize = 13.sp, color = CrmColors.TextSecondary
                         )
                     }
+                    }
 
+                    if (configPage == "errores") {
                     ConfigCard("Manejo de Errores", "Qué hace el bot cuando no entiende") {
                         val initial = settings.globalErrors ?: GlobalErrors(
                             active = true,
@@ -5666,7 +5759,9 @@ fun ConfigScreen(
                             onSavePatch(BotSections.buildGlobalErrorsPatchBody(ge), "Errores guardados")
                         }
                     }
+                    }
 
+                    if (configPage == "recordatorio") {
                     ConfigCard("Recordatorio de citas", "Mueve al cliente a un paso a su hora") {
                         var schActive by remember(settings) { mutableStateOf(settings.schedulerActive) }
                         var schTime by remember(settings) {
@@ -5706,9 +5801,11 @@ fun ConfigScreen(
                             )
                         }
                     }
+                    }
 
                     // ---------- Respaldo
-                    ConfigGroupTitle("Respaldo")
+                    if (configPage == null) ConfigGroupTitle("RESPALDO")
+                    if (configPage == "respaldo") {
                     ConfigCard("Respaldo y Restauración", "Descargar o cargar los datos del bot") {
                         ConfigRow("Descargar respaldo", "crm.db")
                         Text(
@@ -5801,7 +5898,9 @@ fun ConfigScreen(
                             }
                         }
                     }
+                    }
 
+                    if (configPage == "token") {
                     ConfigCard("Token del panel", "Consultar el token de acceso") {
                         ConfigRow("API_TOKEN", "En tu .env")
                         Text(
@@ -5809,7 +5908,9 @@ fun ConfigScreen(
                             fontSize = 13.sp, color = CrmColors.TextSecondary
                         )
                     }
+                    }
 
+                    if (configPage == "exportar") {
                     ConfigCard("Exportar contactos", "Descargar los contactos en Excel") {
                         ConfigRow("Exportar contactos", "contactos.xlsx")
                         Text(
@@ -5821,10 +5922,12 @@ fun ConfigScreen(
                             exportCreateLauncher.launch("contactos.xlsx")
                         }
                     }
+                    }
                 }
 
                 // ---------- Móvil
-                ConfigGroupTitle("Móvil")
+                if (configPage == null) ConfigGroupTitle("MÓVIL")
+                if (configPage == "bot") {
                 ConfigCard("Bot y conexión", "Estado del bot y de este teléfono") {
                     ConfigRow(
                         "Bot de WhatsApp",
@@ -5868,8 +5971,10 @@ fun ConfigScreen(
                         )
                     }
                 }
+                }
 
                 if (settings != null) {
+                    if (configPage == "url") {
                     ConfigCard("URL pública de Cloudflare", "La app se conecta a esta dirección") {
                         var publicUrlInput by remember(settings, mobile) {
                             mutableStateOf(mobile?.publicUrl ?: settings.mobilePublicUrl)
@@ -5885,7 +5990,9 @@ fun ConfigScreen(
                             publicUrlInput.trim().startsWith("https://") && !sections.saving
                         ) { onSavePublicUrl(publicUrlInput.trim()) }
                     }
+                    }
 
+                    if (configPage == "tunel") {
                     ConfigCard(
                         "Túnel automático de Cloudflare",
                         "La dirección cambia en cada reinicio: genera un QR nuevo para la app"
@@ -5918,8 +6025,10 @@ fun ConfigScreen(
                             }
                         }
                     }
+                    }
                 }
 
+                if (configPage == "telefono") {
                 ConfigCard("Este teléfono", "Vinculación de la app") {
                     ConfigRow("Dispositivos vinculados", if (mobile?.linked == true) "1/1" else "0/1")
                     Text(
@@ -5935,6 +6044,7 @@ fun ConfigScreen(
                     ) {
                         Text(text = "Desvincular este teléfono", color = Color.White)
                     }
+                }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
@@ -6505,6 +6615,7 @@ fun CrmBottomBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
             .background(Color.Transparent)
             .padding(
                 start = FLOATING_BAR_SIDE_MARGIN_DP.dp,
@@ -6537,12 +6648,14 @@ fun CrmBottomBar(
                     // Activo como el calendario de la imagen de
                     // Hugo (v2.4.8): cuadrado redondeado translúcido
                     // detrás del icono, que sigue en contorno blanco.
+                    // v2.5.5 Instagram: ovalo gris detras del icono
+                    // seleccionado (solido), no cuadrado translucido.
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(width = 62.dp, height = 32.dp)
                             .background(
                                 if (selected) CrmColors.SelectedIndicator else Color.Transparent,
-                                RoundedCornerShape(12.dp)
+                                RoundedCornerShape(999.dp)
                             ),
                         contentAlignment = Alignment.Center
                     ) {

@@ -158,11 +158,11 @@ class V2410Test {
         assertEquals(0.42f, FAQ_ICON_CIRCLE_RADIUS_FRACTION, 0.001f)
         assertEquals(0.09f, FAQ_ICON_GLYPH_STROKE_FRACTION, 0.001f)
         assertEquals(0.055f, FAQ_ICON_DOT_RADIUS_FRACTION, 0.001f)
-        assertEquals(2.52f, faqIconGlyphStrokeDp(FLOATING_BAR_ICON_SIZE_DP), 0.01f)
+        assertEquals(2.16f, faqIconGlyphStrokeDp(FLOATING_BAR_ICON_SIZE_DP), 0.01f)
         assertTrue("más grueso que el trazo fino de los demás",
             faqIconGlyphStrokeDp(FLOATING_BAR_ICON_SIZE_DP) >
                 FLOATING_BAR_ICON_SIZE_DP * 0.055f)
-        assertEquals(28f, FLOATING_BAR_ICON_SIZE_DP, 0.01f)
+        assertEquals(24f, FLOATING_BAR_ICON_SIZE_DP, 0.01f)
     }
 
     @Test

@@ -41,16 +41,17 @@ import kotlin.math.sin
 
 @Composable
 fun SectionIcon(section: Section, selected: Boolean, modifier: Modifier = Modifier) {
-    val color = if (selected) Color.White else Color.White.copy(alpha = 0.62f)
+    val content = CrmColors.FloatingBarContent
+    val color = if (selected) content else content.copy(alpha = 0.62f)
     val bg = CrmColors.FloatingBarBackground
     val size = Modifier.size(FLOATING_BAR_ICON_SIZE_DP.dp).then(modifier)
     when (section) {
-        Section.CHATS -> ChatBubbleIcon(color, bg, size)
-        Section.FLUJO -> FlowIcon(color, bg, size)
-        Section.PREGUNTAS -> FaqIcon(color, bg, size)
-        Section.AGENDA -> AgendaIcon(color, bg, size)
-        Section.CONFIG -> GearIcon(color, bg, size)
-        Section.CONTACTOS -> ChatBubbleIcon(color, bg, size)
+        Section.CHATS -> ChatBubbleIcon(color, bg, size, selected)
+        Section.FLUJO -> FlowIcon(color, bg, size, selected)
+        Section.PREGUNTAS -> FaqIcon(color, bg, size, selected)
+        Section.AGENDA -> AgendaIcon(color, bg, size, selected)
+        Section.CONFIG -> GearIcon(color, bg, size, selected)
+        Section.CONTACTOS -> ChatBubbleIcon(color, bg, size, selected)
     }
 }
 
@@ -59,7 +60,7 @@ private fun fineStroke(w: Float): Stroke =
     Stroke(width = w * 0.055f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
 @Composable
-private fun ChatBubbleIcon(color: Color, bg: Color, modifier: Modifier) {
+private fun ChatBubbleIcon(color: Color, bg: Color, modifier: Modifier, filled: Boolean = false) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -76,12 +77,12 @@ private fun ChatBubbleIcon(color: Color, bg: Color, modifier: Modifier) {
             quadraticBezierTo(w * 0.12f, h * 0.10f, w * 0.50f, h * 0.10f)
             close()
         }
-        drawPath(bubble, color, style = fineStroke(w))
+        if (filled) drawPath(bubble, color) else drawPath(bubble, color, style = fineStroke(w))
     }
 }
 
 @Composable
-private fun FlowIcon(color: Color, bg: Color, modifier: Modifier) {
+private fun FlowIcon(color: Color, bg: Color, modifier: Modifier, filled: Boolean = false) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -96,13 +97,14 @@ private fun FlowIcon(color: Color, bg: Color, modifier: Modifier) {
             // Fondo de la píldora dentro del círculo para que la
             // línea no se vea cruzándolo.
             drawCircle(bg, w * 0.12f, center)
-            drawCircle(color, w * 0.12f, center, style = fineStroke(w))
+            if (filled) drawCircle(color, w * 0.12f, center)
+            else drawCircle(color, w * 0.12f, center, style = fineStroke(w))
         }
     }
 }
 
 @Composable
-private fun FaqIcon(color: Color, bg: Color, modifier: Modifier) {
+private fun FaqIcon(color: Color, bg: Color, modifier: Modifier, filled: Boolean = false) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -115,10 +117,12 @@ private fun FaqIcon(color: Color, bg: Color, modifier: Modifier) {
         // arriba, la bajada al centro y el punto grande debajo;
         // el círculo crece a 0,42 de radio. Los otros 4 iconos
         // conservan su trazo fino de 0,055.
-        drawCircle(
+        if (filled) drawCircle(color, w * FAQ_ICON_CIRCLE_RADIUS_FRACTION, Offset(w * 0.50f, h * 0.50f))
+        else drawCircle(
             color, w * FAQ_ICON_CIRCLE_RADIUS_FRACTION,
             Offset(w * 0.50f, h * 0.50f), style = fineStroke(w)
         )
+        val glyphColor = if (filled) bg else color
         val glyph = Path().apply {
             moveTo(w * 0.375f, h * 0.365f)
             cubicTo(
@@ -134,18 +138,18 @@ private fun FaqIcon(color: Color, bg: Color, modifier: Modifier) {
             lineTo(w * 0.500f, h * 0.600f)
         }
         drawPath(
-            glyph, color,
+            glyph, glyphColor,
             style = Stroke(
                 width = w * FAQ_ICON_GLYPH_STROKE_FRACTION,
                 cap = StrokeCap.Round, join = StrokeJoin.Round
             )
         )
-        drawCircle(color, w * FAQ_ICON_DOT_RADIUS_FRACTION, Offset(w * 0.50f, h * 0.720f))
+        drawCircle(glyphColor, w * FAQ_ICON_DOT_RADIUS_FRACTION, Offset(w * 0.50f, h * 0.720f))
     }
 }
 
 @Composable
-private fun AgendaIcon(color: Color, bg: Color, modifier: Modifier) {
+private fun AgendaIcon(color: Color, bg: Color, modifier: Modifier, filled: Boolean = false) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -154,15 +158,17 @@ private fun AgendaIcon(color: Color, bg: Color, modifier: Modifier) {
         val frame = Offset(w * 0.16f, h * 0.20f)
         val frameSize = Size(w * 0.68f, h * 0.64f)
         val corner = CornerRadius(w * 0.10f, w * 0.10f)
-        drawRoundRect(color, topLeft = frame, size = frameSize, cornerRadius = corner, style = fineStroke(w))
-        drawLine(color, Offset(w * 0.16f, h * 0.42f), Offset(w * 0.84f, h * 0.42f), strokeWidth = w * 0.055f, cap = StrokeCap.Round)
+        if (filled) drawRoundRect(color, topLeft = frame, size = frameSize, cornerRadius = corner)
+        else drawRoundRect(color, topLeft = frame, size = frameSize, cornerRadius = corner, style = fineStroke(w))
+        val lineColor = if (filled) bg else color
+        drawLine(lineColor, Offset(w * 0.16f, h * 0.42f), Offset(w * 0.84f, h * 0.42f), strokeWidth = w * 0.055f, cap = StrokeCap.Round)
         drawLine(color, Offset(w * 0.36f, h * 0.10f), Offset(w * 0.36f, h * 0.30f), strokeWidth = w * 0.055f, cap = StrokeCap.Round)
         drawLine(color, Offset(w * 0.64f, h * 0.10f), Offset(w * 0.64f, h * 0.30f), strokeWidth = w * 0.055f, cap = StrokeCap.Round)
     }
 }
 
 @Composable
-private fun GearIcon(color: Color, bg: Color, modifier: Modifier) {
+private fun GearIcon(color: Color, bg: Color, modifier: Modifier, filled: Boolean = false) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -193,7 +199,12 @@ private fun GearIcon(color: Color, bg: Color, modifier: Modifier) {
             }
         }
         gear.close()
-        drawPath(gear, color, style = fineStroke(w))
-        drawCircle(color, w * 0.14f, Offset(cx, cy), style = fineStroke(w))
+        if (filled) {
+            drawPath(gear, color)
+            drawCircle(bg, w * 0.14f, Offset(cx, cy))
+        } else {
+            drawPath(gear, color, style = fineStroke(w))
+            drawCircle(color, w * 0.14f, Offset(cx, cy), style = fineStroke(w))
+        }
     }
 }

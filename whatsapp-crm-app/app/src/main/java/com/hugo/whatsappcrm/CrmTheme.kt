@@ -79,6 +79,7 @@ data class CrmPalette(
      * fondo blanco por contraste, como la píldora de Instagram.
      */
     val floatingBarBackground: Color,
+    val floatingBarContent: Color,
     /** Borde de 1 dp de la píldora (oscuro #2A3942; en claro no se ve). */
     val floatingBarBorder: Color,
     /**
@@ -145,10 +146,11 @@ val LightPalette = CrmPalette(
     inputBackground = Color(0xFFFFFFFF),
     inputBarBackground = Color(0xFFF0F2F5),
     dayChipBackground = Color(0xFFFFFFFF),
-    selectedIndicator = Color(0x29FFFFFF),
+    selectedIndicator = Color(0xFFF0F2F5),
     errorRed = Color(0xFFB00020),
-    floatingBarBackground = Color(0xFF000000),
-    floatingBarBorder = Color.Transparent,
+    floatingBarBackground = Color(0xFFFFFFFF),
+    floatingBarContent = Color(0xFF000000),
+    floatingBarBorder = Color(0xFFE3E7EA),
     chatInputPillBackground = Color(0xFF000000),
     chatInputPillContent = Color(0xFFFFFFFF),
     chatInputPillPlaceholder = Color(0xFF8696A0),
@@ -191,6 +193,7 @@ val DarkPalette = CrmPalette(
     selectedIndicator = Color(0x29FFFFFF),
     errorRed = Color(0xFFF15C6D),
     floatingBarBackground = Color(0xFF000000),
+    floatingBarContent = Color(0xFFFFFFFF),
     floatingBarBorder = Color(0xFF2A3942),
     chatInputPillBackground = Color(0xFF000000),
     chatInputPillContent = Color(0xFFFFFFFF),
@@ -231,6 +234,14 @@ fun CrmTheme(themeMode: String = BotSections.THEME_SISTEMA, content: @Composable
     SideEffect {
         val window = (context as? Activity)?.window ?: return@SideEffect
         window.statusBarColor = statusBarColorArgb(dark)
+        // v2.5.5: barra de gestos transparente como Instagram:
+        // sin franja solida, el contenido pasa detras y el
+        // indicador se ve sobre el contenido.
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         @Suppress("DEPRECATION")
         var flags = window.decorView.systemUiVisibility
         flags = if (statusBarLightIcons(dark)) {
@@ -239,6 +250,11 @@ fun CrmTheme(themeMode: String = BotSections.THEME_SISTEMA, content: @Composable
             flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
         }
         @Suppress("DEPRECATION")
+        flags = if (dark) {
+            flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+        } else {
+            flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
         window.decorView.systemUiVisibility = flags
     }
     CompositionLocalProvider(LocalCrmPalette provides palette) {
@@ -309,6 +325,7 @@ object CrmColors {
     val SelectedIndicator: Color @Composable get() = LocalCrmPalette.current.selectedIndicator
     val ErrorRed: Color @Composable get() = LocalCrmPalette.current.errorRed
     val FloatingBarBackground: Color @Composable get() = LocalCrmPalette.current.floatingBarBackground
+    val FloatingBarContent: Color @Composable get() = LocalCrmPalette.current.floatingBarContent
     val FloatingBarBorder: Color @Composable get() = LocalCrmPalette.current.floatingBarBorder
     val ChatInputPillBackground: Color @Composable get() = LocalCrmPalette.current.chatInputPillBackground
     val ChatInputPillContent: Color @Composable get() = LocalCrmPalette.current.chatInputPillContent

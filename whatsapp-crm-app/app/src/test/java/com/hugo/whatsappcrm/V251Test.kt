@@ -218,16 +218,16 @@ class V251Test {
             .substringBefore("fun ContactsScreen")
         // Grupos y tarjetas de escritorio, en su orden.
         val orden = listOf(
-            "Preferencias", "Sistema y Apariencia", "Información del Negocio",
-            "Horarios de Atención", "Personalización del Bot", "Variables Dinámicas",
-            "Manejo de Errores", "Recordatorio de citas", "Respaldo",
+            "PREFERENCIAS", "Sistema y Apariencia", "Información del Negocio",
+            "Horarios de Atención", "PERSONALIZACIÓN DEL BOT", "Variables Dinámicas",
+            "Manejo de Errores", "Recordatorio de citas", "RESPALDO",
             "Respaldo y Restauración", "Token del panel", "Exportar contactos",
-            "ConfigGroupTitle(\"Móvil\")", "Bot y conexión", "URL pública de Cloudflare",
-            "Túnel automático de Cloudflare", "ConfigCard(\"Este teléfono\""
+            "MÓVIL", "Bot y conexión", "URL pública de Cloudflare",
+            "Túnel automático", "Este teléfono"
         )
-        var pos = -1
+        var pos = config.indexOf("v2.5.5 menu como escritorio")
         for (titulo in orden) {
-            val i = config.indexOf(titulo)
+            val i = config.indexOf(titulo, pos + 1)
             assertTrue("falta o fuera de orden: $titulo", i > pos)
             pos = i
         }

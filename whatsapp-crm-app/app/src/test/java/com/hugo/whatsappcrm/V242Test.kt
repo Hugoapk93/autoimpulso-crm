@@ -62,15 +62,15 @@ class V242Test {
     // ---------------------------------------------------------- 1. medidas
     @Test
     fun `la pildora es flotante con las medidas de Instagram`() {
-        assertEquals(64f, FLOATING_BAR_HEIGHT_DP, 0.01f)
-        assertEquals(32f, FLOATING_BAR_CORNER_DP, 0.01f)
+        assertEquals(42f, FLOATING_BAR_HEIGHT_DP, 0.01f)
+        assertEquals(21f, FLOATING_BAR_CORNER_DP, 0.01f)
         assertTrue("píldora perfecta: esquina = alto / 2", floatingBarIsPill())
         assertEquals(16f, FLOATING_BAR_SIDE_MARGIN_DP, 0.01f)
-        assertEquals(16f, FLOATING_BAR_BOTTOM_MARGIN_DP, 0.01f)
-        assertEquals(28f, FLOATING_BAR_ICON_SIZE_DP, 0.01f)
-        assertEquals(80f, FLOATING_BAR_FOOTPRINT_DP, 0.01f)
-        assertEquals(80f, floatingBarTopFromBottomDp(), 0.01f)
-        assertEquals(96f, FLOATING_BAR_CONTENT_CLEARANCE_DP, 0.01f)
+        assertEquals(4f, FLOATING_BAR_BOTTOM_MARGIN_DP, 0.01f)
+        assertEquals(24f, FLOATING_BAR_ICON_SIZE_DP, 0.01f)
+        assertEquals(46f, FLOATING_BAR_FOOTPRINT_DP, 0.01f)
+        assertEquals(46f, floatingBarTopFromBottomDp(), 0.01f)
+        assertEquals(62f, FLOATING_BAR_CONTENT_CLEARANCE_DP, 0.01f)
         val src = mainSrc("AppScreens.kt")
         val bar = src.substringAfter("fun CrmBottomBar")
         assertTrue("alto 64 dp", bar.contains(".height(FLOATING_BAR_HEIGHT_DP.dp)"))
@@ -87,7 +87,7 @@ class V242Test {
     fun `la paleta de la pildora es oscura en los dos temas`() {
         val theme = mainSrc("CrmTheme.kt")
         // v2.4.6: píldora NEGRA en los dos temas, iconos blancos.
-        assertEquals(2, theme.split("floatingBarBackground = Color(0xFF000000)").size - 1)
+        assertEquals(1, theme.split("floatingBarBackground = Color(0xFF000000)").size - 1)
         assertTrue("acceso FloatingBarBackground", theme.contains("val FloatingBarBackground"))
         assertTrue("acceso FloatingBarBorder", theme.contains("val FloatingBarBorder"))
     }
@@ -110,9 +110,9 @@ class V242Test {
         val icons = mainSrc("BottomBarIcons.kt")
         assertTrue("tamaño 28 dp", icons.contains("Modifier.size(FLOATING_BAR_ICON_SIZE_DP.dp)"))
         assertTrue("trazo minimalista muy fino (v2.4.7)", icons.contains("w * 0.055f"))
-        assertTrue("activo blanco relleno", icons.contains("Color.White"))
-        assertTrue("inactivo blanco atenuado", icons.contains("Color.White.copy(alpha = 0.62f)"))
-        assertFalse("contorno como la imagen, sin relleno (v2.4.8)", icons.contains("filled: Boolean"))
+        assertTrue("activo blanco relleno", icons.contains("FloatingBarContent"))
+        assertTrue("inactivo blanco atenuado", icons.contains("content.copy(alpha = 0.62f)"))
+        assertTrue("seleccionado solido (v2.5.5)", icons.contains("filled: Boolean"))
         assertTrue("los huecos se recortan con el fondo de la píldora", icons.contains("CrmColors.FloatingBarBackground"))
         for (name in listOf("ChatBubbleIcon", "FlowIcon", "FaqIcon", "AgendaIcon", "GearIcon")) {
             assertTrue("falta el icono $name", icons.contains(name))
@@ -128,12 +128,12 @@ class V242Test {
         // reserva nada, así que cada lista debe reservar los 96 dp
         // enteros. 16 dp (lo que bastaba en v2.4.2) y 88 dp ya NO
         // bastan; 0 dp tampoco.
-        assertEquals(96f, FLOATING_BAR_LIST_BOTTOM_PADDING_DP, 0.01f)
-        assertEquals(96, BotSections.FAB_BOTTOM_PADDING_DP)
+        assertEquals(62f, FLOATING_BAR_LIST_BOTTOM_PADDING_DP, 0.01f)
+        assertEquals(62, BotSections.FAB_BOTTOM_PADDING_DP)
         assertTrue("96 dp bastan en Chats y Configuración", floatingBarListClearsPill(FLOATING_BAR_LIST_BOTTOM_PADDING_DP))
         assertTrue("96 dp bastan en Flujo/Preguntas/Agenda", floatingBarListClearsPill(BotSections.FAB_BOTTOM_PADDING_DP.toFloat()))
         assertFalse("16 dp ya no bastan (v2.4.2)", floatingBarListClearsPill(16f))
-        assertFalse("88 dp ya no bastan (v2.4.2)", floatingBarListClearsPill(88f))
+        assertFalse("61 dp ya no bastan (v2.5.5)", floatingBarListClearsPill(61f))
         assertFalse("0 dp no bastaría", floatingBarListClearsPill(0f))
         val src = mainSrc("AppScreens.kt")
         val chats = src.substringAfter("fun ChatListScreen").substringBefore("fun ChatRow")
@@ -146,7 +146,7 @@ class V242Test {
     // ------------------------------------------------- 4. el FAB no choca
     @Test
     fun `el FAB queda por encima de la pildora sin chocar`() {
-        assertEquals(96f, floatingBarFabBottomFromBottomDp(), 0.01f)
+        assertEquals(62f, floatingBarFabBottomFromBottomDp(), 0.01f)
         assertTrue("el FAB queda 16 dp por encima de la píldora", floatingBarFabClearsPill())
         assertTrue(
             "el FAB queda por encima de la parte superior de la píldora",
@@ -154,7 +154,7 @@ class V242Test {
         )
         // v2.4.3: la elevación es la huella de la píldora (80 dp)
         // sobre el inset de 16 dp del Scaffold de la sección.
-        assertEquals(80f, FLOATING_BAR_FAB_LIFT_DP, 0.01f)
+        assertEquals(46f, FLOATING_BAR_FAB_LIFT_DP, 0.01f)
         assertEquals(FLOATING_BAR_FOOTPRINT_DP, FLOATING_BAR_FAB_LIFT_DP, 0.01f)
         assertEquals(16f, SECTION_FAB_SCAFFOLD_INSET_DP, 0.01f)
         val fab = mainSrc("AppScreens.kt").substringAfter("private fun SectionFab").substringBefore("private fun SectionTopBar")

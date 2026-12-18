@@ -249,7 +249,7 @@ class V246Test {
     @Test
     fun `la pildora es negra en los dos temas`() {
         val theme = mainSrc("CrmTheme.kt")
-        assertEquals(2, theme.split("floatingBarBackground = Color(0xFF000000)").size - 1)
+        assertEquals(1, theme.split("floatingBarBackground = Color(0xFF000000)").size - 1)
         assertFalse(theme.contains("floatingBarBackground = Color(0xFF1F2C34)"))
         assertFalse(theme.contains("floatingBarBackground = Color(0xFF111B21)"))
     }
@@ -257,7 +257,7 @@ class V246Test {
     @Test
     fun `los iconos son blancos y el activo se distingue relleno`() {
         val icons = mainSrc("BottomBarIcons.kt")
-        assertTrue(icons.contains("if (selected) Color.White else Color.White.copy(alpha = 0.62f)"))
+        assertTrue(icons.contains("if (selected) content else content.copy(alpha = 0.62f)"))
         assertFalse("sin verde en la píldora", icons.contains("BrandGreen"))
         assertFalse("sin gris de texto en la píldora", icons.contains("TextSecondary"))
         assertTrue("huecos recortados con el negro", icons.contains("CrmColors.FloatingBarBackground"))
