@@ -85,7 +85,19 @@ data class ChatMessage(
     val type: String,
     val reaction: String?,
     val deleted: Boolean,
-    val status: Int
+    val status: Int,
+    // Extras que el bot guarda en `extra` y messageRowToObject
+    // esparce en el mensaje (v2.5.8): nombre real del documento,
+    // contacto y encuesta. Sin ellos la app solo tenia la etiqueta
+    // sintetica del texto y la pintaba como si fuera contenido.
+    val fileName: String? = null,
+    val contactName: String? = null,
+    val contactPhone: String? = null,
+    val pollQuestion: String? = null,
+    val pollOptions: List<String> = emptyList(),
+    // Solo la burbuja optimista de un audio propio lo trae (los
+    // segundos grabados); el bot no entrega duracion.
+    val durationSeconds: Int? = null
 ) {
     /** Milisegundos desde epoch del timestamp ISO (0 si no se puede leer). */
     val epochMs: Long get() = Models.parseIsoMs(timestamp)
@@ -116,6 +128,18 @@ data class ChatMessage(
         type.equals("sticker", ignoreCase = true) ||
             (Models.isStickerPreview(safeText) &&
                 (safeMediaUrl?.lowercase()?.endsWith(".webp") == true))
+
+    /** Tipo de media para pintar la burbuja (v2.5.8). */
+    val mediaKind: String get() = Models.mediaKind(type, safeMediaUrl)
+
+    /**
+     * Pie REAL del mensaje (v2.5.8, captura de Hugo): si el bot
+     * guardo su etiqueta sintetica porque no habia pie, el pie es
+     * vacio y NO se pinta nada debajo de la foto. Solo se pinta el
+     * texto que el cliente/Hugo escribio de verdad.
+     * Ver Models.mediaCaption.
+     */
+    val caption: String get() = Models.mediaCaption(safeText, type, safeMediaUrl)
 }
 
 object Models {
@@ -173,6 +197,95 @@ object Models {
     fun isStickerPreview(text: String?): Boolean {
         val t = text?.trim() ?: return false
         return t == "Sticker" || t == "\uD83D\uDC7E Sticker"
+    }
+
+    /**
+     * Etiquetas sinteticas que el BOT guarda en `text` cuando la
+     * media no trae pie (client.js: audio, sticker, video, imagen,
+     * documento y multimedia con su emoji delante; messageSender.js
+     * repite las de audio/imagen al enviar). Son marca interna para
+     * la lista, NO contenido: el panel de escritorio ya las borra
+     * antes de pintar (chatWindow.js) y la app no lo hacia: por eso
+     * la foto de Hugo llevaba la etiqueta de imagen debajo, texto
+     * que el nunca escribio (v2.5.8). Se comparan con escapes para
+     * que el grep de "cero emojis como icono" no las confunda: aqui
+     * el emoji es un dato del bot, no un icono de la interfaz.
+     */
+    val BOT_MEDIA_PLACEHOLDERS = setOf(
+        "\uD83C\uDFB5 Audio",
+        "\uD83D\uDC7E Sticker",
+        "\uD83C\uDFA5 Video",
+        "\uD83D\uDCF7 Imagen",
+        "\uD83D\uDCC4 Documento",
+        "\uD83D\uDCCE Multimedia",
+        "\uD83D\uDC64 Contacto",
+        "\uD83D\uDCCA Encuesta"
+    )
+
+    /** true si [text] es solo una etiqueta sintetica del bot. */
+    fun isBotMediaPlaceholder(text: String?): Boolean =
+        text?.trim() in BOT_MEDIA_PLACEHOLDERS
+
+    /**
+     * Pie que se pinta en la burbuja: el texto real, o "" si es la
+     * etiqueta sintetica del bot. En documento/contacto/encuesta el
+     * texto tambien es marca (nombre de archivo, nombre con emoji o
+     * la pregunta): eso va en su tarjeta, no como pie suelto, igual
+     * que en el panel de escritorio. Un mensaje de texto normal
+     * nunca se toca, aunque diga "Imagen".
+     */
+    fun mediaCaption(text: String?, type: String?, mediaUrl: String?): String {
+        val t = text?.trim().orEmpty()
+        if (t.isEmpty()) return ""
+        val kind = mediaKind(type, mediaUrl)
+        if (kind == "text") return text ?: ""
+        if (isBotMediaPlaceholder(t)) return ""
+        if (kind == "document" || kind == "contact" || kind == "poll") return ""
+        return text ?: ""
+    }
+
+    /**
+     * Tipo de media de la burbuja: manda `type` del bot; sin tipo
+     * util se decide por la extension, como el panel. "text" si no
+     * hay media que pintar.
+     */
+    fun mediaKind(type: String?, mediaUrl: String?): String {
+        when (type?.lowercase()?.trim()) {
+            "image", "video", "audio", "document", "contact", "poll", "sticker" ->
+                return type.lowercase().trim()
+        }
+        val lower = mediaUrl?.lowercase().orEmpty()
+        if (lower.isEmpty()) return "text"
+        return when {
+            lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
+                lower.endsWith(".png") || lower.endsWith(".gif") -> "image"
+            lower.endsWith(".webp") -> "sticker"
+            lower.endsWith(".mp4") || lower.endsWith(".mov") ||
+                lower.endsWith(".webm") -> "video"
+            lower.endsWith(".ogg") || lower.endsWith(".mp3") ||
+                lower.endsWith(".opus") || lower.endsWith(".m4a") ||
+                lower.endsWith(".aac") || lower.endsWith(".wav") -> "audio"
+            else -> "document"
+        }
+    }
+
+    /**
+     * Alturas (0..1) de la onda del audio, como WhatsApp real: el
+     * bot no entrega la onda, asi que se deriva del id del mensaje
+     * (estable entre recomposiciones y al reabrir el chat, nunca
+     * aleatoria en cada pintado). La duracion y el avance si son
+     * reales (MediaPlayer).
+     */
+    fun audioWaveform(seed: String, bars: Int = AUDIO_WAVEFORM_BARS): List<Float> {
+        var h = 2166136261L
+        for (c in seed) {
+            h = (h xor c.code.toLong()) * 16777619L
+            h = h and 0xFFFFFFFFL
+        }
+        return List(bars) {
+            h = (h * 1103515245L + 12345L) and 0x7FFFFFFFL
+            0.25f + ((h % 1000L) / 1000f) * 0.75f
+        }
     }
 
     /**
@@ -540,7 +653,18 @@ object Models {
             deleted = json.optBoolean("deleted", false),
             // status: la BD ya trae 1 por defecto si falta (database.js:257);
             // aquí se guarda tal cual y la vista aplica msgStatus() del panel.
-            status = json.optInt("status", 1)
+            status = json.optInt("status", 1),
+            fileName = optStr(json, "fileName"),
+            contactName = optStr(json, "contactName"),
+            contactPhone = optStr(json, "contactPhone"),
+            pollQuestion = optStr(json, "pollQuestion"),
+            pollOptions = run {
+                val arr = json.optJSONArray("pollOptions")
+                if (arr == null) emptyList()
+                else (0 until arr.length()).mapNotNull { i ->
+                    nullSafe(arr.optString(i, ""))
+                }
+            }
         )
     }
 
@@ -946,7 +1070,7 @@ fun chatListSearchTopDp(): Float =
 // reservan el despeje al final de la lista invertida (un
 // espaciador como primer ítem, que en reverseLayout queda abajo)
 // para que el último mensaje se lea completo por encima de la
-// caja: despeje 88 dp = 16 de margen inferior + 56 de alto de la
+// caja: despeje 92 dp = 16 de margen inferior + 60 de alto de la
 // píldora de texto + 16 de aire hasta el último mensaje. Dentro
 // del chat sigue sin aparecer la píldora de navegación.
 /** Margen lateral de la caja flotante del chat (v2.4.12, Hugo:
@@ -958,17 +1082,33 @@ const val CHAT_FLOATING_INPUT_SIDE_MARGIN_DP = 8f
 const val CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP = 16f
 /** Sombra de la caja flotante y del botón redondo, como la píldora principal. */
 const val CHAT_FLOATING_INPUT_SHADOW_DP = 8f
-/** Esquina de la píldora de texto flotante (alto ~56 dp, píldora perfecta). */
+/** Esquina de la píldora de texto flotante (alto 60 dp, casi píldora perfecta). */
 const val CHAT_FLOATING_INPUT_CORNER_DP = 28f
-/** Alto aproximado de la píldora de texto (el TextField de una línea). */
-const val CHAT_FLOATING_INPUT_PILL_HEIGHT_DP = 56f
+/**
+ * Alto REAL de la píldora con una línea (v2.5.8, bug del video de
+ * Hugo): el TextField de Material3 mide 56 dp y la fila que lo
+ * lleva suma 2 dp de padding arriba y 2 abajo = 60 dp. La constante
+ * valía 56, así que al entrar a un chat la píldora nacía de 56 y
+ * la animación de altura la llevaba a los 60 medidos en 250 ms:
+ * se veía crecer. Y como MainActivity recrea la pantalla con
+ * key(uiTick) en cada refresco de datos, el crecimiento se repetía
+ * solo dentro del chat (medido en el video: el borde superior sube
+ * 12 px en ~230 ms, varias veces). Con el alto inicial igual al
+ * medido no hay nada que animar al entrar; además la primera
+ * medición se aplica sin animación (ver ChatScreen).
+ */
+const val CHAT_FLOATING_INPUT_PILL_HEIGHT_DP = 60f
+/** Alto del TextField de una línea dentro de la píldora. */
+const val CHAT_INPUT_TEXT_FIELD_HEIGHT_DP = 56f
+/** Padding vertical de la fila de escribir, arriba y abajo. */
+const val CHAT_INPUT_ROW_VERTICAL_PADDING_DP = 2f
 /** Diámetro del botón redondo de micrófono/enviar (v2.4.12:
  * 52 dp, antes 48 dp; sigue siendo un círculo, sin deformarse,
- * y con su padding inferior de 4 dp alinea con la píldora de
- * 56 dp: 52 + 4 = 56). */
+ * y con su padding inferior de 4 dp queda casi centrado con la
+ * píldora de 60 dp). */
 const val CHAT_FLOATING_INPUT_BUTTON_SIZE_DP = 52f
-/** Despeje al final de los mensajes: 16 + 56 + 16 de aire = 88 dp. */
-const val CHAT_FLOATING_INPUT_CLEARANCE_DP = 88f
+/** Despeje al final de los mensajes: 16 + 60 + 16 de aire = 92 dp. */
+const val CHAT_FLOATING_INPUT_CLEARANCE_DP = 92f
 
 // Controles de la cámara (v2.4.12, captura de Hugo): galería a la
 // izquierda y cambiar cámara a la derecha, cada uno en su esquina,
@@ -1016,13 +1156,13 @@ fun chatFloatingInputClearanceDp(
     (if (showClipMenu) CLIP_SHEET_CLEARANCE_DP else 0f) +
     (if (hasFilterOpts) 48f else 0f)
 
-/** Borde superior de la caja flotante desde el borde inferior: 16 + 56 = 72 dp. */
+/** Borde superior de la caja flotante desde el borde inferior: 16 + 60 = 76 dp. */
 fun chatFloatingInputTopFromBottomDp(): Float =
     CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP + CHAT_FLOATING_INPUT_PILL_HEIGHT_DP
 
 /** ¿El despeje deja el último mensaje entero por encima de la caja
- * flotante, con aire? Hacen falta los 72 dp de la caja más 16 dp
- * de aire: 88 dp. Menos que eso lo deja tapado o pegado. */
+ * flotante, con aire? Hacen falta los 76 dp de la caja más 16 dp
+ * de aire: 92 dp. Menos que eso lo deja tapado o pegado. */
 fun chatFloatingInputClearsLastMessage(clearanceDp: Float): Boolean =
     clearanceDp >= chatFloatingInputTopFromBottomDp() + 16f
 
@@ -1068,6 +1208,15 @@ fun chatSendButtonShowsPlane(draftText: String): Boolean = draftText.isNotBlank(
 fun chatCameraIconVisible(draftText: String): Boolean = draftText.isEmpty()
 fun chatBoltIconVisible(draftText: String, movePanelOpen: Boolean): Boolean =
     draftText.isEmpty() || movePanelOpen
+
+/** Duracion del deslizamiento de camara/rayito al escribir/borrar
+ * (v2.5.8, como WhatsApp real): salen hacia la derecha y regresan
+ * desde la derecha, con el ancho animado para que el texto gane o
+ * pierda el espacio sin saltos. */
+const val CHAT_ICON_SLIDE_ANIM_MS = 220
+
+/** Barras de la onda del audio en su burbuja. */
+const val AUDIO_WAVEFORM_BARS = 28
 
 // Hoja del clip (v2.4.9, video de Hugo): al tocar el clip ya no
 // sale un diálogo con filas; sube una hoja inferior con rejilla
@@ -1120,10 +1269,42 @@ fun moveConfirmQuestion(name: String, step: String): String =
  * esquina superior del remitente casi recta (2 dp), de donde sale
  * la cola triangular pequeña de 8 dp pegada arriba.
  */
-const val BUBBLE_CORNER_DP = 8f
+const val BUBBLE_CORNER_DP = 10f
 const val BUBBLE_TAIL_CORNER_DP = 2f
 const val BUBBLE_TAIL_SIZE_DP = 8f
 const val BUBBLE_MAX_WIDTH_DP = 300f
+/** Padding de la burbuja de texto, como WhatsApp real. */
+const val BUBBLE_TEXT_PADDING_H_DP = 10f
+const val BUBBLE_TEXT_PADDING_V_DP = 7f
+/** Marco de color alrededor de la foto/video sin pie: fino, como
+ * el real (antes la foto llevaba el padding de texto, 12/8, y se
+ * veia un marco verde grueso con la etiqueta inventada debajo). */
+const val BUBBLE_MEDIA_PADDING_DP = 4f
+/** Radio de la foto/video dentro de la burbuja. */
+const val BUBBLE_MEDIA_CORNER_DP = 8f
+
+/**
+ * La hora y las palomitas van EN LA MISMA LINEA que el texto, abajo
+ * a la derecha, como WhatsApp real, cuando el texto es corto de una
+ * linea; si es largo o de varias lineas van debajo a la derecha
+ * (la burbuja del menu de las capturas de Hugo). Antes iban siempre
+ * en una fila debajo y cada burbuja corta se veia alta y vacia.
+ */
+fun bubbleMetaInline(text: String): Boolean =
+    text.isNotEmpty() && !text.contains('\n') && text.length <= 30
+
+// Fondo de garabatos (v2.5.8, capturas de Hugo de WhatsApp real en
+// claro): el patron real es DENSO, con muchos dibujitos grandes
+// casi tocandose, no un simbolito por celda de 132 dp como el de
+// v2.4.0. La celda lleva DOODLE_GLYPHS_PER_TILE dibujos de
+// DOODLE_GLYPH_MIN_DP a DOODLE_GLYPH_MAX_DP; el color es un tono
+// tierra tenue en claro y blanco tenue en oscuro, como el real.
+const val DOODLE_TILE_DP = 176f
+const val DOODLE_GLYPHS_PER_TILE = 14
+const val DOODLE_GLYPH_MIN_DP = 16f
+const val DOODLE_GLYPH_MAX_DP = 34f
+const val DOODLE_ALPHA_LIGHT = 0.16f
+const val DOODLE_ALPHA_DARK = 0.07f
 
 /**
  * Barra de estado (v2.4.14, pedido de Hugo): del mismo color que

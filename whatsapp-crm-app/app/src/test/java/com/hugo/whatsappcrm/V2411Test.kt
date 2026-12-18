@@ -58,8 +58,9 @@ class V2411Test {
         )
         assertTrue(
             "altura animada de la caja",
-            chat.contains("val pillAnimatedHeightDp by animateDpAsState(") &&
-                chat.contains("targetValue = pillContentHeightDp.dp") &&
+            chat.contains("val pillHeightAnim = remember {") &&
+                chat.contains("pillHeightAnim.snapTo(pillContentHeightDp)") &&
+                chat.contains("pillHeightAnim.animateTo(") &&
                 chat.contains("animationSpec = tween(MOVE_PANEL_ANIM_MS)") &&
                 chat.contains(".height(pillAnimatedHeightDp)")
         )
@@ -87,11 +88,11 @@ class V2411Test {
         assertTrue("el botón redondo se queda abajo",
             chat.contains("verticalAlignment = Alignment.Bottom"))
         assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
-        assertEquals(72f, chatFloatingInputTopFromBottomDp(), 0.01f)
+        assertEquals(76f, chatFloatingInputTopFromBottomDp(), 0.01f)
         assertEquals(250, MOVE_PANEL_ANIM_MS)
         // Y la conversación sigue sin moverse (v2.4.10): el
         // despeje no depende del rayito.
-        assertEquals(88f, chatFloatingInputClearanceDp(
+        assertEquals(92f, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = false, hasFilterOpts = false), 0.01f)
     }
 

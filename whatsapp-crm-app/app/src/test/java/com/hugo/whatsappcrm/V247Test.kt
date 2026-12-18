@@ -157,12 +157,12 @@ class V247Test {
         assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
         assertEquals(52f, CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f)
         // Borde superior de la caja: 16 de margen + 56 de píldora.
-        assertEquals(72f, chatFloatingInputTopFromBottomDp(), 0.01f)
+        assertEquals(76f, chatFloatingInputTopFromBottomDp(), 0.01f)
         // Despeje: 88 dp dejan el último mensaje entero con 16 dp
         // de aire; 72 dp (pegado) y 80 dp ya no bastan.
-        assertEquals(88f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
+        assertEquals(92f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
         assertTrue(chatFloatingInputClearsLastMessage(CHAT_FLOATING_INPUT_CLEARANCE_DP))
-        assertFalse(chatFloatingInputClearsLastMessage(72f))
+        assertFalse(chatFloatingInputClearsLastMessage(76f))
         assertFalse(chatFloatingInputClearsLastMessage(80f))
         assertFalse(chatFloatingInputClearsLastMessage(0f))
     }

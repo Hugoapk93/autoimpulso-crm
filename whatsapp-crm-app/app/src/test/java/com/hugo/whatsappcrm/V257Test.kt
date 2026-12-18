@@ -46,8 +46,8 @@ class V257Test {
         // Solo el margen de 16 dp desde el borde; antes se sumaba
         // el inset de gestos y flotaba muy arriba.
         assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
-        assertEquals(72f, chatFloatingInputTopFromBottomDp(), 0.01f)
-        assertEquals(88f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
+        assertEquals(76f, chatFloatingInputTopFromBottomDp(), 0.01f)
+        assertEquals(92f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
         val screens = mainSrc("AppScreens.kt")
         assertFalse(screens.contains("navigationBarsPadding()"))
         // Con teclado sube pegada a el, sin hueco ni salto.
@@ -67,18 +67,17 @@ class V257Test {
         // Con la lista del rayito abierta se queda para cerrarla.
         assertTrue(chatBoltIconVisible("/", movePanelOpen = true))
         val screens = mainSrc("AppScreens.kt")
-        assertTrue(screens.contains("if (chatCameraIconVisible(draft.text)) WaCameraIcon("))
-        assertTrue(screens.contains(
-            "onExecuteStep != null && chatBoltIconVisible(draft.text, showMovePanel)"))
+        assertTrue(screens.contains("visible = chatCameraIconVisible(draft.text)"))
+        assertTrue(screens.contains("chatBoltIconVisible(draft.text, showMovePanel)"))
         // El clip y la cara no se esconden nunca.
         assertTrue(screens.contains("WaClipIcon("))
         assertTrue(screens.contains("WaSmileIcon("))
     }
 
-    @Test fun `version 2_5_7 artefacto fijo`() {
+    @Test fun `version 2_5_8 artefacto fijo`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 33"))
-        assertTrue(gradle.contains("versionName '2.5.7'"))
+        assertTrue(gradle.contains("versionCode 34"))
+        assertTrue(gradle.contains("versionName '2.5.8'"))
         val wf = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(wf.contains("name: Build WhatsApp CRM Nativa"))
         assertTrue(wf.contains("name: whatsapp-crm"))

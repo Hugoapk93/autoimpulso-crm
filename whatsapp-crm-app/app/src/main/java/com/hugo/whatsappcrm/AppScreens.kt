@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.app.Activity
 import android.media.MediaPlayer
+import android.view.View
 import android.view.SurfaceView
 import android.widget.Toast
 import android.widget.VideoView
@@ -13,12 +15,20 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -101,6 +111,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -122,8 +133,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // --------------------------------------------------------------- navegación
@@ -1093,6 +1106,38 @@ fun ChatScreen(
     }
 
 
+    // Barra de estado del chat (v2.5.8): del color de la cabecera
+    // del chat, como WhatsApp real (blanca con iconos oscuros en
+    // claro, #0B141A con iconos claros en oscuro). Al salir se
+    // restaura la de la app (verde en claro) para la lista.
+    val chatDarkTheme = CrmColors.IsDarkTheme
+    val chatView = LocalView.current
+    DisposableEffect(chatDarkTheme) {
+        val window = (chatView.context as? Activity)?.window
+        if (window != null) {
+            window.statusBarColor = if (chatDarkTheme) 0xFF0B141A.toInt() else 0xFFFFFFFF.toInt()
+            @Suppress("DEPRECATION")
+            var flags = window.decorView.systemUiVisibility
+            flags = if (chatDarkTheme) {
+                flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            } else {
+                flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            }
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = flags
+        }
+        onDispose {
+            val w = (chatView.context as? Activity)?.window
+            if (w != null) {
+                w.statusBarColor = statusBarColorArgb(chatDarkTheme)
+                @Suppress("DEPRECATION")
+                w.decorView.systemUiVisibility =
+                    w.decorView.systemUiVisibility and
+                        View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -1107,11 +1152,11 @@ fun ChatScreen(
                         ContactAvatar(phone = phone, sizeDp = 40)
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
-                            Text(text = name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(text = name, color = CrmColors.ChatHeaderContent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (chat != null) {
                                 Text(
                                     text = if (botEnabled) "Bot activado" else "Bot pausado",
-                                    color = Color.White.copy(alpha = 0.85f),
+                                    color = CrmColors.ChatHeaderSecondary,
                                     fontSize = 13.sp
                                 )
                             }
@@ -1120,7 +1165,7 @@ fun ChatScreen(
                 },
                 navigationIcon = {
                     WaBackIcon(
-                        color = Color.White,
+                        color = CrmColors.ChatHeaderContent,
                         iconSize = 28.dp,
                         modifier = Modifier.padding(start = 12.dp, end = 4.dp).clickable { onBack() }
                     )
@@ -1157,7 +1202,7 @@ fun ChatScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.smallTopAppBarColors(containerColor = CrmColors.HeaderGreen)
+                colors = TopAppBarDefaults.smallTopAppBarColors(containerColor = CrmColors.ChatHeaderBackground)
             )
         },
     ) { padding ->
@@ -1215,10 +1260,11 @@ fun ChatScreen(
                                     Text(
                                         text = item.label,
                                         fontSize = 13.sp,
-                                        color = CrmColors.TextPrimary,
+                                        color = CrmColors.TextSecondary,
                                         modifier = Modifier
-                                            .background(CrmColors.DayChipBackground, RoundedCornerShape(8.dp))
-                                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                                            .shadow(1.dp, RoundedCornerShape(10.dp))
+                                            .background(CrmColors.DayChipBackground, RoundedCornerShape(10.dp))
+                                            .padding(horizontal = 12.dp, vertical = 5.dp)
                                     )
                                 }
                             }
@@ -1329,20 +1375,6 @@ fun ChatScreen(
                     }
                 }
                 if (recording) {
-                    // Altura animada de la píldora (v2.4.11): se
-                    // mide el contenido real (fila de escribir, o
-                    // lista del rayito + fila) y se anima SOLO la
-                    // altura de la caja, con el contenido pegado
-                    // abajo. El borde inferior no se mueve nunca;
-                    // crece/se reduce solo la parte de arriba.
-                    var pillContentHeightDp by remember {
-                        mutableStateOf(CHAT_FLOATING_INPUT_PILL_HEIGHT_DP)
-                    }
-                    val pillAnimatedHeightDp by animateDpAsState(
-                        targetValue = pillContentHeightDp.dp,
-                        animationSpec = tween(MOVE_PANEL_ANIM_MS)
-                    )
-                    val pillDensity = LocalDensity.current
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1389,20 +1421,6 @@ fun ChatScreen(
                         }
                     }
                 } else if (audioPreview != null) {
-                    // Altura animada de la píldora (v2.4.11): se
-                    // mide el contenido real (fila de escribir, o
-                    // lista del rayito + fila) y se anima SOLO la
-                    // altura de la caja, con el contenido pegado
-                    // abajo. El borde inferior no se mueve nunca;
-                    // crece/se reduce solo la parte de arriba.
-                    var pillContentHeightDp by remember {
-                        mutableStateOf(CHAT_FLOATING_INPUT_PILL_HEIGHT_DP)
-                    }
-                    val pillAnimatedHeightDp by animateDpAsState(
-                        targetValue = pillContentHeightDp.dp,
-                        animationSpec = tween(MOVE_PANEL_ANIM_MS)
-                    )
-                    val pillDensity = LocalDensity.current
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1480,19 +1498,39 @@ fun ChatScreen(
                     // real: el anterior no cabía en la píldora a
                     // 360 dp y se partía en dos líneas (ver
                     // Models.messagePlaceholderFits).
-                    // Altura animada de la píldora (v2.4.11): se
-                    // mide el contenido real (fila de escribir, o
-                    // lista del rayito + fila) y se anima SOLO la
-                    // altura de la caja, con el contenido pegado
-                    // abajo. El borde inferior no se mueve nunca;
-                    // crece/se reduce solo la parte de arriba.
+                    // Altura de la píldora (v2.5.8, bug del video
+                    // de Hugo): la píldora nace YA en su alto final
+                    // de una línea (60 dp, el medido) y la PRIMERA
+                    // medición se aplica de golpe (snapTo), sin
+                    // animación. Antes nacía en 56 y animateDpAsState
+                    // la llevaba a 60 en 250 ms al entrar a cada
+                    // chat, y otra vez en cada refresco de datos
+                    // (key(uiTick) recrea la pantalla): se veía
+                    // crecer sola. La animación queda solo para los
+                    // cambios ya dentro del chat: abrir/cerrar la
+                    // lista del rayito y escribir varias líneas.
                     var pillContentHeightDp by remember {
                         mutableStateOf(CHAT_FLOATING_INPUT_PILL_HEIGHT_DP)
                     }
-                    val pillAnimatedHeightDp by animateDpAsState(
-                        targetValue = pillContentHeightDp.dp,
-                        animationSpec = tween(MOVE_PANEL_ANIM_MS)
-                    )
+                    var pillMeasuredOnce by remember { mutableStateOf(false) }
+                    val pillHeightAnim = remember {
+                        Animatable(CHAT_FLOATING_INPUT_PILL_HEIGHT_DP)
+                    }
+                    LaunchedEffect(pillContentHeightDp) {
+                        if (!pillMeasuredOnce) {
+                            pillMeasuredOnce = true
+                            pillHeightAnim.snapTo(pillContentHeightDp)
+                        } else if (kotlin.math.abs(
+                                pillHeightAnim.value - pillContentHeightDp
+                            ) > 0.5f
+                        ) {
+                            pillHeightAnim.animateTo(
+                                pillContentHeightDp,
+                                animationSpec = tween(MOVE_PANEL_ANIM_MS)
+                            )
+                        }
+                    }
+                    val pillAnimatedHeightDp = pillHeightAnim.value.dp
                     val pillDensity = LocalDensity.current
                     Row(
                         modifier = Modifier
@@ -1570,7 +1608,7 @@ fun ChatScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                             WaSmileIcon(
-                                color = CrmColors.ChatInputPillContent,
+                                color = CrmColors.ChatInputPillIcon,
                                 modifier = Modifier.padding(8.dp).clickable {
                                     closeMovePanel()
                                     showClipMenu = false
@@ -1622,7 +1660,7 @@ fun ChatScreen(
                                     .onFocusChanged { if (it.isFocused) showEmojiPicker = false }
                             )
                             WaClipIcon(
-                                color = CrmColors.ChatInputPillContent,
+                                color = CrmColors.ChatInputPillIcon,
                                 modifier = Modifier.padding(8.dp).clickable {
                                     closeMovePanel()
                                     showEmojiPicker = false
@@ -1630,11 +1668,30 @@ fun ChatScreen(
                                     showClipMenu = !showClipMenu
                                 }
                             )
-                            // v2.5.7: al escribir, camara y rayito
-                            // se esconden como WhatsApp real; el
-                            // texto gana su espacio.
-                            if (chatCameraIconVisible(draft.text)) WaCameraIcon(
-                                color = CrmColors.ChatInputPillContent,
+                            // v2.5.7/v2.5.8: al escribir, camara y
+                            // rayito se esconden DESLIZANDOSE hacia
+                            // la derecha como WhatsApp real, y al
+                            // borrar regresan desde la derecha. El
+                            // ancho animado (expand/shrink) hace que
+                            // el texto gane/pierda el espacio al
+                            // mismo ritmo, sin saltos de la caja.
+                            AnimatedVisibility(
+                                visible = chatCameraIconVisible(draft.text),
+                                enter = slideInHorizontally(
+                                    animationSpec = tween(CHAT_ICON_SLIDE_ANIM_MS)
+                                ) { it } + expandHorizontally(
+                                    animationSpec = tween(CHAT_ICON_SLIDE_ANIM_MS),
+                                    expandFrom = Alignment.End
+                                ) + fadeIn(tween(CHAT_ICON_SLIDE_ANIM_MS)),
+                                exit = slideOutHorizontally(
+                                    animationSpec = tween(CHAT_ICON_SLIDE_ANIM_MS)
+                                ) { it } + shrinkHorizontally(
+                                    animationSpec = tween(CHAT_ICON_SLIDE_ANIM_MS),
+                                    shrinkTowards = Alignment.End
+                                ) + fadeOut(tween(CHAT_ICON_SLIDE_ANIM_MS))
+                            ) {
+                            WaCameraIcon(
+                                color = CrmColors.ChatInputPillIcon,
                                 modifier = Modifier.padding(8.dp).clickable {
                                     closeMovePanel()
                                     showClipMenu = false
@@ -1642,9 +1699,25 @@ fun ChatScreen(
                                     showCamera = true
                                 }
                             )
-                            if (onExecuteStep != null && chatBoltIconVisible(draft.text, showMovePanel)) {
+                            }
+                            AnimatedVisibility(
+                                visible = onExecuteStep != null &&
+                                    chatBoltIconVisible(draft.text, showMovePanel),
+                                enter = slideInHorizontally(
+                                    animationSpec = tween(CHAT_ICON_SLIDE_ANIM_MS)
+                                ) { it } + expandHorizontally(
+                                    animationSpec = tween(CHAT_ICON_SLIDE_ANIM_MS),
+                                    expandFrom = Alignment.End
+                                ) + fadeIn(tween(CHAT_ICON_SLIDE_ANIM_MS)),
+                                exit = slideOutHorizontally(
+                                    animationSpec = tween(CHAT_ICON_SLIDE_ANIM_MS)
+                                ) { it } + shrinkHorizontally(
+                                    animationSpec = tween(CHAT_ICON_SLIDE_ANIM_MS),
+                                    shrinkTowards = Alignment.End
+                                ) + fadeOut(tween(CHAT_ICON_SLIDE_ANIM_MS))
+                            ) {
                                 WaBoltIcon(
-                                    color = CrmColors.ChatInputPillContent,
+                                    color = CrmColors.ChatInputPillIcon,
                                     modifier = Modifier.padding(8.dp).clickable {
                                         // El rayito hace crecer/encoger
                                         // la píldora con la lista dentro
@@ -1664,10 +1737,10 @@ fun ChatScreen(
                         }
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        // Botón redondo como WhatsApp (v2.4.8):
-                        // círculo BLANCO con el avioncito negro si
-                        // hay texto y el micrófono negro si no hay,
-                        // flotante al lado de la píldora, con sombra.
+                        // Botón redondo como WhatsApp real (v2.5.8):
+                        // círculo NEGRO con el icono blanco en claro
+                        // (inverso en oscuro), flotante al lado de
+                        // la píldora, con sombra.
                         Button(
                             onClick = {
                                 if (draft.text.isBlank()) {
@@ -2088,21 +2161,21 @@ private fun MoveStepPanel(
                 text = "Mover al cliente",
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = CrmColors.ChatInputPillContent,
                 modifier = Modifier.weight(1f)
             )
             WaCloseIcon(
-                color = Color.White,
+                color = CrmColors.ChatInputPillContent,
                 iconSize = 20.dp,
                 modifier = Modifier.padding(6.dp).clickable { onClose() }
             )
         }
-        Divider(color = Color.White.copy(alpha = 0.12f))
+        Divider(color = CrmColors.ChatInputPillContent.copy(alpha = 0.12f))
         if (steps.isEmpty()) {
             Text(
                 text = emptyText,
                 fontSize = 15.sp,
-                color = Color(0xFF8696A0),
+                color = CrmColors.ChatInputPillPlaceholder,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
             )
         } else {
@@ -2113,7 +2186,7 @@ private fun MoveStepPanel(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(if (isCurrent) Color.White.copy(alpha = 0.10f) else Color.Transparent)
+                                .background(if (isCurrent) CrmColors.ChatInputPillContent.copy(alpha = 0.08f) else Color.Transparent)
                                 .clickable { onPick(step) }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -2122,14 +2195,14 @@ private fun MoveStepPanel(
                                 Text(
                                     text = step.id,
                                     fontSize = 16.sp,
-                                    color = Color.White,
+                                    color = CrmColors.ChatInputPillContent,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = step.summary,
                                     fontSize = 13.sp,
-                                    color = Color(0xFF8696A0),
+                                    color = CrmColors.ChatInputPillPlaceholder,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -2151,18 +2224,18 @@ private fun MoveStepPanel(
                                     )
                                 }
                             } else {
-                                WaBoltIcon(color = Color.White.copy(alpha = 0.62f), iconSize = 20.dp)
+                                WaBoltIcon(color = CrmColors.ChatInputPillIcon, iconSize = 20.dp)
                             }
                         }
                         Divider(
-                            color = Color.White.copy(alpha = 0.08f),
+                            color = CrmColors.ChatInputPillContent.copy(alpha = 0.08f),
                             modifier = Modifier.padding(start = 16.dp)
                         )
                     }
                 }
             }
         }
-        Divider(color = Color.White.copy(alpha = 0.12f))
+        Divider(color = CrmColors.ChatInputPillContent.copy(alpha = 0.12f))
     }
 }
 
@@ -2408,9 +2481,9 @@ fun MediaViewer(
         )
         // Un sticker no lleva pie en el visor: su texto es solo la
         // etiqueta sintética del bot, no un pie del cliente (v2.4.1).
-        if (msg.safeText.isNotEmpty() && !msg.isSticker) {
+        if (msg.caption.isNotEmpty() && !msg.isSticker) {
             Text(
-                text = msg.safeText,
+                text = msg.caption,
                 color = Color.White,
                 fontSize = 15.sp,
                 modifier = Modifier
@@ -2475,9 +2548,19 @@ fun MessageBubble(
     // Reacción: solo si hay una de verdad y el mensaje no está
     // borrado. Un campo nulo NO se pinta (el "null" de la captura
     // era la reacción nula pintada como texto; ver Models.optStr).
-    // Se usa aquí arriba porque la píldora solapada necesita
-    // reservar hueco debajo de la fila.
     val reaction = if (msg.deleted) null else msg.safeReaction
+    // v2.5.8: el pie es SOLO el texto real. La etiqueta sintetica
+    // del bot (imagen/audio/video sin pie) ya no se pinta: la foto
+    // va sola en su burbuja, como WhatsApp real.
+    val caption = if (msg.deleted) "" else msg.caption
+    val kind = if (msg.deleted) "text" else msg.mediaKind
+    val mediaOnly = (kind == "image" || kind == "video") && caption.isEmpty()
+    val bubbleShape = RoundedCornerShape(
+        topStart = if (fromMe) BUBBLE_CORNER_DP.dp else BUBBLE_TAIL_CORNER_DP.dp,
+        topEnd = if (fromMe) BUBBLE_TAIL_CORNER_DP.dp else BUBBLE_CORNER_DP.dp,
+        bottomStart = BUBBLE_CORNER_DP.dp,
+        bottomEnd = BUBBLE_CORNER_DP.dp
+    )
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = if (reaction != null) 12.dp else 2.dp),
         horizontalArrangement = if (fromMe) Arrangement.End else Arrangement.Start
@@ -2485,97 +2568,190 @@ fun MessageBubble(
         Box {
             Column(
                 modifier = Modifier
-                    // Ancho máximo como en WhatsApp: la burbuja no
-                    // llega nunca de lado a lado (300 dp en un
-                    // teléfono de 360 dp, ~83%).
                     .widthIn(max = BUBBLE_MAX_WIDTH_DP.dp)
-                    .clip(
-                        // v2.4.14: radio parejo de 8 dp y solo la
-                        // esquina superior del remitente casi recta
-                        // (2 dp), de donde sale la cola. Antes 12 dp
-                        // arriba y 2 dp ABAJO: burbuja deforme.
-                        RoundedCornerShape(
-                            topStart = if (fromMe) BUBBLE_CORNER_DP.dp else BUBBLE_TAIL_CORNER_DP.dp,
-                            topEnd = if (fromMe) BUBBLE_TAIL_CORNER_DP.dp else BUBBLE_CORNER_DP.dp,
-                            bottomStart = BUBBLE_CORNER_DP.dp,
-                            bottomEnd = BUBBLE_CORNER_DP.dp
-                        )
-                    )
+                    .shadow(1.dp, bubbleShape)
+                    .clip(bubbleShape)
                     .background(bubbleColor)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-            if (msg.deleted) {
-                Text(
-                    text = "Este mensaje fue eliminado",
-                    fontStyle = FontStyle.Italic,
-                    color = CrmColors.TextSecondary,
-                    fontSize = 15.sp
-                )
-            } else {
-                // Imagen DENTRO de la burbuja (v2.1.0): se baja de
-                // <serverUrl>/uploads/... y se muestra aquí. Si el
-                // archivo no es imagen (vídeo, audio, documento) se
-                // pinta solo su etiqueta, sin abrir el navegador.
-                val mediaUrl = msg.safeMediaUrl
-                if (mediaUrl != null) {
-                    if (MediaLoader.isImageMedia(msg.type, mediaUrl)) {
-                        MediaImage(
-                            msg = msg,
-                            serverUrl = serverUrl,
-                            deviceToken = deviceToken,
-                            onViewImage = onViewImage
-                        )
-                        if (msg.safeText.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(4.dp))
+                    .padding(
+                        horizontal = if (kind == "image" || kind == "video") {
+                            BUBBLE_MEDIA_PADDING_DP.dp
+                        } else {
+                            BUBBLE_TEXT_PADDING_H_DP.dp
+                        },
+                        vertical = if (kind == "image" || kind == "video") {
+                            BUBBLE_MEDIA_PADDING_DP.dp
+                        } else {
+                            BUBBLE_TEXT_PADDING_V_DP.dp
                         }
-                    } else {
-                        Text(
-                            text = MediaLoader.nonImageLabel(msg.type, mediaUrl),
-                            color = CrmColors.Teal,
-                            fontSize = 15.sp
-                        )
-                        if (msg.safeText.isNotEmpty()) {
+                    )
+            ) {
+                if (msg.deleted) {
+                    Text(
+                        text = "Este mensaje fue eliminado",
+                        fontStyle = FontStyle.Italic,
+                        color = CrmColors.TextSecondary,
+                        fontSize = 15.sp
+                    )
+                    BubbleMeta(msg, Modifier.align(Alignment.End))
+                } else when (kind) {
+                    "image" -> {
+                        Box {
+                            if (msg.safeMediaUrl != null) {
+                                MediaImage(
+                                    msg = msg,
+                                    serverUrl = serverUrl,
+                                    deviceToken = deviceToken,
+                                    onViewImage = onViewImage
+                                )
+                            } else {
+                                // Optimista aun sin URL: hueco de foto,
+                                // sin la palabra inventada de antes.
+                                Box(
+                                    modifier = Modifier
+                                        .width(264.dp)
+                                        .height(180.dp)
+                                        .clip(RoundedCornerShape(BUBBLE_MEDIA_CORNER_DP.dp))
+                                        .background(CrmColors.Divider),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    WaImageIcon(CrmColors.TextSecondary, iconSize = 32.dp)
+                                }
+                            }
+                            if (mediaOnly) {
+                                BubbleMeta(
+                                    msg,
+                                    Modifier.align(Alignment.BottomEnd)
+                                        .padding(end = 8.dp, bottom = 6.dp),
+                                    onMedia = true
+                                )
+                            }
+                        }
+                        if (caption.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = caption,
+                                color = CrmColors.TextPrimary,
+                                fontSize = 16.sp,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            )
+                            BubbleMeta(msg, Modifier.align(Alignment.End))
+                        }
+                    }
+                    "video" -> {
+                        Box {
+                            VideoBubble(msg = msg, serverUrl = serverUrl, deviceToken = deviceToken)
+                            if (mediaOnly) {
+                                BubbleMeta(
+                                    msg,
+                                    Modifier.align(Alignment.BottomEnd)
+                                        .padding(end = 8.dp, bottom = 6.dp),
+                                    onMedia = true
+                                )
+                            }
+                        }
+                        if (caption.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = caption,
+                                color = CrmColors.TextPrimary,
+                                fontSize = 16.sp,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            )
+                            BubbleMeta(msg, Modifier.align(Alignment.End))
+                        }
+                    }
+                    "audio" -> {
+                        AudioBubble(msg = msg, serverUrl = serverUrl, deviceToken = deviceToken)
+                        if (caption.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(text = caption, color = CrmColors.TextPrimary, fontSize = 16.sp)
+                        }
+                    }
+                    "document" -> {
+                        DocumentBubble(msg = msg, serverUrl = serverUrl, deviceToken = deviceToken)
+                        BubbleMeta(msg, Modifier.align(Alignment.End))
+                    }
+                    "contact" -> {
+                        val cName = msg.contactName
+                            ?: msg.safeText.removePrefix("\uD83D\uDC64 ").trim()
+                                .ifEmpty { "Contacto" }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ContactAvatar(phone = msg.contactPhone ?: cName, sizeDp = 44)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = cName,
+                                    color = CrmColors.TextPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (!msg.contactPhone.isNullOrBlank()) {
+                                    Text(
+                                        text = msg.contactPhone,
+                                        color = CrmColors.TextSecondary,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                        }
+                        BubbleMeta(msg, Modifier.align(Alignment.End))
+                    }
+                    "poll" -> {
+                        val question = msg.pollQuestion ?: msg.safeText
+                        Text(
+                            text = question,
+                            color = CrmColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        msg.pollOptions.forEach { option ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(top = 8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .border(2.dp, CrmColors.TextSecondary, CircleShape)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(text = option, color = CrmColors.TextPrimary, fontSize = 15.sp)
+                            }
+                        }
+                        BubbleMeta(msg, Modifier.align(Alignment.End))
+                    }
+                    else -> {
+                        if (bubbleMetaInline(caption)) {
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    text = caption,
+                                    color = CrmColors.TextPrimary,
+                                    fontSize = 16.sp,
+                                    modifier = Modifier.widthIn(max = 220.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                BubbleMeta(msg)
+                            }
+                        } else {
+                            if (caption.isNotEmpty()) {
+                                Text(text = caption, color = CrmColors.TextPrimary, fontSize = 16.sp)
+                            }
+                            BubbleMeta(msg, Modifier.align(Alignment.End))
                         }
                     }
                 }
-                if (msg.safeText.isNotEmpty()) {
-                    Text(text = msg.safeText, color = CrmColors.TextPrimary, fontSize = 16.sp)
-                }
             }
-            Row(
-                modifier = Modifier.align(Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = Models.formatBubbleTime(msg.timestamp),
-                    fontSize = 12.sp,
-                    color = CrmColors.TextSecondary
-                )
-                if (fromMe && !msg.deleted) {
-                    val ticks = Models.ticksFor(msg.status)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = ticks.icon,
-                        fontSize = 13.sp,
-                        color = if (ticks.blue) CrmColors.TicksBlue else CrmColors.TicksGrey
-                    )
-                }
-            }
-            }
-            // Cola de la burbuja (v2.4.0): triangulito en la esquina
-            // superior del lado del remitente, del mismo color que la
-            // burbuja, como en WhatsApp real.
+            // Cola de la burbuja: triangulito en la esquina superior
+            // del lado del remitente, del mismo color que la burbuja,
+            // como en WhatsApp real.
             Canvas(
                 modifier = Modifier
                     .size(BUBBLE_TAIL_SIZE_DP.dp)
                     .align(if (fromMe) Alignment.TopEnd else Alignment.TopStart)
                     .offset(x = if (fromMe) BUBBLE_TAIL_SIZE_DP.dp else (-BUBBLE_TAIL_SIZE_DP).dp)
             ) {
-                // Cola triangular pequeña pegada a la esquina
-                // superior: el lado vertical va contra la burbuja
-                // y la punta sale hacia afuera a la altura del
-                // borde superior, como en WhatsApp real.
                 val w = size.width
                 val h = size.height
                 drawPath(
@@ -2594,15 +2770,8 @@ fun MessageBubble(
                     bubbleColor
                 )
             }
-            // Reacción (v2.4.1): píldora pequeña con el emoji,
-            // pegada a la parte inferior de la burbuja (solapada,
-            // no como línea de texto aparte), con fondo propio y
-            // borde, como en WhatsApp real. En la captura de Hugo
-            // se veía como una línea de texto gris debajo del
-            // mensaje. Va en la esquina inferior del lado del
-            // remitente (derecha si es mía, izquierda si es ajena)
-            // y en los dos temas (fondo SearchBackground + borde
-            // Divider, distintos de la burbuja en claro y oscuro).
+            // Reacción: píldora pequeña con el emoji, solapada al pie
+            // de la burbuja, como en WhatsApp real.
             if (reaction != null) {
                 Box(
                     modifier = Modifier
@@ -2615,6 +2784,384 @@ fun MessageBubble(
                 ) {
                     Text(text = reaction, fontSize = 14.sp)
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Hora y palomitas de la burbuja, abajo a la derecha como WhatsApp
+ * real. Sobre foto/video sin pie van en blanco encima de la media
+ * (con sombra suave para leerse); en el resto, en gris.
+ */
+@Composable
+private fun BubbleMeta(msg: ChatMessage, modifier: Modifier = Modifier, onMedia: Boolean = false) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = Models.formatBubbleTime(msg.timestamp),
+            fontSize = 12.sp,
+            color = if (onMedia) Color.White else CrmColors.TextSecondary,
+            style = if (onMedia) {
+                androidx.compose.ui.text.TextStyle(
+                    shadow = androidx.compose.ui.graphics.Shadow(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        offset = Offset(0f, 1f),
+                        blurRadius = 3f
+                    )
+                )
+            } else {
+                androidx.compose.ui.text.TextStyle.Default
+            }
+        )
+        if (msg.fromMe && !msg.deleted) {
+            val ticks = Models.ticksFor(msg.status)
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = ticks.icon,
+                fontSize = 13.sp,
+                color = when {
+                    ticks.blue -> CrmColors.TicksBlue
+                    onMedia -> Color.White
+                    else -> CrmColors.TicksGrey
+                }
+            )
+        }
+    }
+}
+
+/**
+ * Audio como WhatsApp real (v2.5.8): boton de reproducir/pausar,
+ * onda con el avance en verde, duracion real (MediaPlayer sobre la
+ * URL que entrega el bot, con el token) y hora con palomitas. Antes
+ * era solo la etiqueta "Audio" dos veces. Tocar la onda busca ese
+ * punto. Sin URL (optimista subiendo) el boton no hace nada falso:
+ * se ve apagado hasta que el historial trae la URL.
+ */
+@Composable
+private fun AudioBubble(msg: ChatMessage, serverUrl: String, deviceToken: String) {
+    val context = LocalContext.current
+    val absoluteUrl = remember(msg.safeMediaUrl, serverUrl) {
+        MediaLoader.resolveMediaUrl(serverUrl, msg.safeMediaUrl)
+    }
+    var player by remember(absoluteUrl) { mutableStateOf<MediaPlayer?>(null) }
+    var playing by remember(absoluteUrl) { mutableStateOf(false) }
+    var positionMs by remember(absoluteUrl) { mutableStateOf(0) }
+    var durationMs by remember(absoluteUrl) {
+        mutableStateOf((msg.durationSeconds ?: 0) * 1000)
+    }
+    DisposableEffect(absoluteUrl) {
+        onDispose {
+            try {
+                player?.release()
+            } catch (e: Exception) {
+            }
+            player = null
+        }
+    }
+    LaunchedEffect(playing) {
+        while (playing) {
+            try {
+                positionMs = player?.currentPosition ?: positionMs
+            } catch (e: Exception) {
+            }
+            delay(200)
+        }
+    }
+    val toggle: () -> Unit = {
+        val url = absoluteUrl
+        if (url != null) {
+            val existing = player
+            if (existing == null) {
+                try {
+                    val created = MediaPlayer()
+                    val headers = if (deviceToken.isNotBlank()) {
+                        mapOf("x-api-token" to deviceToken)
+                    } else {
+                        emptyMap()
+                    }
+                    created.setDataSource(context, Uri.parse(url), headers)
+                    created.setOnPreparedListener { mp ->
+                        durationMs = mp.duration.coerceAtLeast(0)
+                        mp.start()
+                        playing = true
+                    }
+                    created.setOnCompletionListener {
+                        playing = false
+                        positionMs = 0
+                    }
+                    created.setOnErrorListener { _, _, _ ->
+                        playing = false
+                        Toast.makeText(
+                            context,
+                            "No se pudo reproducir el audio",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        true
+                    }
+                    player = created
+                    created.prepareAsync()
+                } catch (e: Exception) {
+                    playing = false
+                }
+            } else if (playing) {
+                try {
+                    existing.pause()
+                } catch (e: Exception) {
+                }
+                playing = false
+            } else {
+                try {
+                    existing.start()
+                    playing = true
+                } catch (e: Exception) {
+                }
+            }
+        }
+    }
+    val progress = if (durationMs > 0) {
+        (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val bars = remember(msg.id, msg.timestamp) {
+        Models.audioWaveform(msg.id.ifEmpty { msg.timestamp })
+    }
+    val playedColor = CrmColors.BrandGreen
+    val restColor = CrmColors.TextSecondary.copy(alpha = 0.45f)
+    Column(modifier = Modifier.width(248.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (absoluteUrl != null) {
+                            CrmColors.BrandGreen.copy(alpha = 0.16f)
+                        } else {
+                            CrmColors.Divider
+                        },
+                        CircleShape
+                    )
+                    .clickable(enabled = absoluteUrl != null) { toggle() },
+                contentAlignment = Alignment.Center
+            ) {
+                if (playing) {
+                    WaPauseIcon(CrmColors.BrandGreen, iconSize = 22.dp)
+                } else {
+                    WaPlayIcon(
+                        if (absoluteUrl != null) CrmColors.BrandGreen else CrmColors.TextSecondary,
+                        iconSize = 22.dp
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .pointerInput(durationMs, absoluteUrl) {
+                        detectTapGestures { offset ->
+                            val mp = player
+                            if (mp != null && durationMs > 0 && size.width > 0) {
+                                val frac = (offset.x / size.width).coerceIn(0f, 1f)
+                                val target = (frac * durationMs).toInt()
+                                try {
+                                    mp.seekTo(target)
+                                    positionMs = target
+                                } catch (e: Exception) {
+                                }
+                            }
+                        }
+                    }
+            ) {
+                val step = size.width / bars.size
+                val barWidth = step * 0.55f
+                bars.forEachIndexed { index, level ->
+                    val x = index * step + step / 2f
+                    val half = (size.height / 2f) * level
+                    val played = (index + 0.5f) / bars.size <= progress
+                    drawLine(
+                        color = if (played) playedColor else restColor,
+                        start = Offset(x, size.height / 2f - half),
+                        end = Offset(x, size.height / 2f + half),
+                        strokeWidth = barWidth,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                    )
+                }
+                if (durationMs > 0) {
+                    drawCircle(
+                        color = playedColor,
+                        radius = 5.dp.toPx(),
+                        center = Offset(size.width * progress, size.height / 2f)
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 52.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val shownMs = if (playing || positionMs > 0) positionMs else durationMs
+            Text(
+                text = if (durationMs > 0) {
+                    ChatMedia.formatRecDuration(shownMs / 1000)
+                } else {
+                    "--:--"
+                },
+                fontSize = 12.sp,
+                color = CrmColors.TextSecondary
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            BubbleMeta(msg)
+        }
+    }
+}
+
+/**
+ * Video como WhatsApp real (v2.5.8): cuadro con boton de reproducir
+ * y, al tocarlo, el video se reproduce DENTRO de la burbuja con
+ * controles. Antes era solo la etiqueta "Video". La URL lleva el
+ * token en cabecera cuando Android lo permite (API 26+).
+ */
+@Composable
+private fun VideoBubble(msg: ChatMessage, serverUrl: String, deviceToken: String) {
+    val absoluteUrl = remember(msg.safeMediaUrl, serverUrl) {
+        MediaLoader.resolveMediaUrl(serverUrl, msg.safeMediaUrl)
+    }
+    var playing by remember(absoluteUrl) { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .width(264.dp)
+            .height(180.dp)
+            .clip(RoundedCornerShape(BUBBLE_MEDIA_CORNER_DP.dp))
+            .background(Color.Black)
+            .clickable(enabled = absoluteUrl != null && !playing) { playing = true },
+        contentAlignment = Alignment.Center
+    ) {
+        if (playing && absoluteUrl != null) {
+            AndroidView(
+                factory = { ctx ->
+                    VideoView(ctx).apply {
+                        val controller = android.widget.MediaController(ctx)
+                        controller.setAnchorView(this)
+                        setMediaController(controller)
+                        if (android.os.Build.VERSION.SDK_INT >= 26 && deviceToken.isNotBlank()) {
+                            setVideoURI(
+                                Uri.parse(absoluteUrl),
+                                mapOf("x-api-token" to deviceToken)
+                            )
+                        } else {
+                            setVideoURI(Uri.parse(absoluteUrl))
+                        }
+                        setOnPreparedListener { it.start() }
+                        setOnCompletionListener { playing = false }
+                        setOnErrorListener { _, _, _ -> playing = false; true }
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.88f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                WaPlayIcon(Color.Black, iconSize = 28.dp)
+            }
+        }
+    }
+}
+
+/**
+ * Documento como WhatsApp real (v2.5.8): tarjeta con icono, nombre
+ * REAL del archivo (fileName del bot) y su extension; al tocarla se
+ * descarga con el token y se abre con la app del telefono que sepa
+ * abrirla. Antes era la etiqueta "Documento" y el nombre suelto.
+ */
+@Composable
+private fun DocumentBubble(msg: ChatMessage, serverUrl: String, deviceToken: String) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val absoluteUrl = remember(msg.safeMediaUrl, serverUrl) {
+        MediaLoader.resolveMediaUrl(serverUrl, msg.safeMediaUrl)
+    }
+    val name = msg.fileName
+        ?: msg.safeText.takeIf { it.isNotEmpty() && !Models.isBotMediaPlaceholder(it) }
+        ?: "Documento"
+    val ext = name.substringAfterLast('.', "")
+        .ifEmpty { msg.safeMediaUrl?.substringAfterLast('.', "") ?: "" }
+        .uppercase().take(5)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .widthIn(min = 220.dp, max = 264.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(CrmColors.SearchBackground, RoundedCornerShape(8.dp))
+            .clickable(enabled = absoluteUrl != null) {
+                val url = absoluteUrl ?: return@clickable
+                scope.launch {
+                    val opened = withContext(Dispatchers.IO) {
+                        try {
+                            val bytes = MediaLoader.download(url, deviceToken)
+                                ?: return@withContext false
+                            val dir = java.io.File(context.cacheDir, "documentos")
+                            dir.mkdirs()
+                            val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                .ifEmpty { "documento" }
+                            val file = java.io.File(dir, safeName)
+                            file.writeBytes(bytes)
+                            val uri = FileProvider.getUriForFile(
+                                context,
+                                context.packageName + ".fileprovider",
+                                file
+                            )
+                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, MediaPicker.guessMime(safeName))
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                            true
+                        } catch (e: Exception) {
+                            false
+                        }
+                    }
+                    if (!opened) {
+                        Toast.makeText(
+                            context,
+                            "No se pudo abrir el documento",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(CrmColors.Surface, RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            WaDocIcon(
+                if (ext == "PDF") CrmColors.ErrorRed else CrmColors.BrandGreen,
+                iconSize = 24.dp
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column {
+            Text(
+                text = name,
+                color = CrmColors.TextPrimary,
+                fontSize = 15.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (ext.isNotEmpty()) {
+                Text(text = ext, color = CrmColors.TextSecondary, fontSize = 12.sp)
             }
         }
     }
@@ -2786,28 +3333,52 @@ fun MediaImage(
     }
     val loaded = bitmap
     if (loaded != null) {
+        // Tamano como WhatsApp real (v2.5.8): la foto manda en la
+        // burbuja (264 dp de ancho), con su proporcion y un tope de
+        // alto; si es muy alta se recorta como el real y al tocarla
+        // se ve entera en el visor.
+        val ratio = if (loaded.width > 0) {
+            loaded.height.toFloat() / loaded.width.toFloat()
+        } else {
+            0.75f
+        }
+        val imageHeightDp = (264f * ratio).coerceIn(120f, 360f)
         Image(
             bitmap = loaded.asImageBitmap(),
             contentDescription = "Imagen del mensaje",
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .width(264.dp)
+                .height(imageHeightDp.dp)
+                .clip(RoundedCornerShape(BUBBLE_MEDIA_CORNER_DP.dp))
                 .clickable { onViewImage(msg) },
-            contentScale = ContentScale.FillWidth
+            contentScale = ContentScale.Crop
         )
     } else if (failed) {
-        Text(
-            text = "Imagen — no se pudo cargar, toca para reintentar",
-            color = CrmColors.TextSecondary,
-            fontSize = 14.sp,
-            modifier = Modifier.clickable { failed = false; reloadTick++ }
-        )
+        Box(
+            modifier = Modifier
+                .width(264.dp)
+                .height(180.dp)
+                .clip(RoundedCornerShape(BUBBLE_MEDIA_CORNER_DP.dp))
+                .background(CrmColors.Divider)
+                .clickable { failed = false; reloadTick++ },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                WaImageIcon(CrmColors.TextSecondary, iconSize = 32.dp)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "No se pudo cargar, toca para reintentar",
+                    color = CrmColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+            }
+        }
     } else {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(140.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .width(264.dp)
+                .height(180.dp)
+                .clip(RoundedCornerShape(BUBBLE_MEDIA_CORNER_DP.dp))
                 .background(CrmColors.Divider),
             contentAlignment = Alignment.Center
         ) {

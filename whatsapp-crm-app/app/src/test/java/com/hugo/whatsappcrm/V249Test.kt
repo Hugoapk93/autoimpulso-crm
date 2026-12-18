@@ -57,7 +57,7 @@ class V249Test {
     fun `la lista vive dentro de la pildora arriba de la fila de escribir`() {
         val chat = chatScreen()
         assertTrue("píldora con animación de tamaño",
-            chat.contains("animateDpAsState(") && chat.contains(".height(pillAnimatedHeightDp)"))
+            chat.contains("pillHeightAnim.animateTo(") && chat.contains(".height(pillAnimatedHeightDp)"))
         assertTrue("fondo de la píldora según crecida",
             chat.contains(".background(CrmColors.ChatInputPillBackground, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))"))
         val panelIdx = chat.indexOf("MoveStepPanel(")
@@ -90,7 +90,7 @@ class V249Test {
         assertTrue("título", panel.contains("text = \"Mover al cliente\""))
         assertTrue("X para cerrar", panel.contains("WaCloseIcon(") && panel.contains("onClose()"))
         assertTrue("paso y resumen", panel.contains("text = step.id") && panel.contains("text = step.summary"))
-        assertTrue("icono a la derecha", panel.contains("WaBoltIcon(color = Color.White.copy(alpha = 0.62f), iconSize = 20.dp)"))
+        assertTrue("icono a la derecha", panel.contains("WaBoltIcon(color = CrmColors.ChatInputPillIcon, iconSize = 20.dp)"))
         assertTrue("actual marcado", panel.contains("text = \"actual\""))
         val chat = chatScreen()
         assertTrue("confirmación de siempre", chat.contains("confirmMoveStep = step.id"))

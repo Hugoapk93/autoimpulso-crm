@@ -38,10 +38,10 @@ class V2410Test {
     // ----------------- 1. el rayito no empuja la conversación
     @Test
     fun `el despeje de mensajes no depende del rayito`() {
-        // Sin emojis/clip/filtro: 88 dp, abra o cierre el rayito.
+        // Sin emojis/clip/filtro: 92 dp (v2.5.8, alto real 60), abra o cierre el rayito.
         // La función ni recibe ese estado, así que el espaciador
         // de la lista invertida no cambia y nada se desplaza.
-        assertEquals(88f, chatFloatingInputClearanceDp(
+        assertEquals(92f, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = false, hasFilterOpts = false), 0.01f)
         assertEquals(CHAT_FLOATING_INPUT_CLEARANCE_DP, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = false, hasFilterOpts = false), 0.01f)
@@ -55,15 +55,15 @@ class V2410Test {
 
     @Test
     fun `emojis clip y filtro conservan su despeje sin depender del rayito`() {
-        // Emojis: 88 + 248 + 8 = 344. Clip: 88 + 308 = 396.
-        // Filtro: 88 + 48 = 136, también con el rayito abierto
+        // Emojis: 92 + 248 + 8 = 348. Clip: 92 + 308 = 400.
+        // Filtro: 92 + 48 = 140, también con el rayito abierto
         // (antes su despeje desaparecía al abrirlo y la lista se
         // movía 48 dp).
-        assertEquals(344f, chatFloatingInputClearanceDp(
+        assertEquals(348f, chatFloatingInputClearanceDp(
             showEmojiPicker = true, showClipMenu = false, hasFilterOpts = false), 0.01f)
-        assertEquals(396f, chatFloatingInputClearanceDp(
+        assertEquals(400f, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = true, hasFilterOpts = false), 0.01f)
-        assertEquals(136f, chatFloatingInputClearanceDp(
+        assertEquals(140f, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = false, hasFilterOpts = true), 0.01f)
     }
 
@@ -78,7 +78,7 @@ class V2410Test {
         // La píldora sigue creciendo/encogiéndose con la lista
         // dentro, como en la v2.4.9: solo dejó de empujar.
         assertTrue("animación de crecer/encoger",
-            chat.contains("animateDpAsState(") && chat.contains(".height(pillAnimatedHeightDp)"))
+            chat.contains("pillHeightAnim.animateTo(") && chat.contains(".height(pillAnimatedHeightDp)"))
         val panelIdx = chat.indexOf("MoveStepPanel(")
         val inputIdx = chat.indexOf("placeholder = { Text(\"Mensaje\"")
         assertTrue("la lista sigue dentro de la píldora", panelIdx in 0 until inputIdx)

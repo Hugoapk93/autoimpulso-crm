@@ -152,12 +152,12 @@ class V2414Test {
     // ----------------- 6. burbujas bien dibujadas
     @Test
     fun `burbuja radio parejo y cola pequena arriba`() {
-        assertEquals(8f, BUBBLE_CORNER_DP, 0.001f)
+        assertEquals(10f, BUBBLE_CORNER_DP, 0.001f)
         assertEquals(2f, BUBBLE_TAIL_CORNER_DP, 0.001f)
         assertEquals(8f, BUBBLE_TAIL_SIZE_DP, 0.001f)
         val src = mainSrc("AppScreens.kt")
         val i = src.indexOf("fun MessageBubble(")
-        val bloque = src.substring(i, i + 6000)
+        val bloque = src.substring(i, src.indexOf("fun StickerBubble(", i))
         // Ya no el radio deforme 12 arriba / 2 abajo.
         assertFalse(bloque.contains("topStart = 12.dp"))
         assertFalse(bloque.contains("bottomEnd = if (fromMe) 2.dp"))

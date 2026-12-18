@@ -83,20 +83,32 @@ data class CrmPalette(
     /** Borde de 1 dp de la píldora (oscuro #2A3942; en claro no se ve). */
     val floatingBarBorder: Color,
     /**
-     * Píldora de escribir del chat (v2.4.8, pedido de Hugo con
-     * video de WhatsApp real): NEGRA #000000 con los iconos y el
-     * texto en BLANCO y el placeholder "Mensaje" en gris claro,
-     * en los dos temas (en claro se distingue del fondo claro por
-     * contraste, como la píldora de navegación). La grabación y su
-     * vista previa usan la misma píldora negra.
+     * Píldora de escribir del chat (v2.5.8, capturas de Hugo de
+     * WhatsApp real en claro): BLANCA en claro con iconos grises y
+     * texto negro, #1F2C34 en oscuro. La grabación y su vista
+     * previa usan la misma píldora.
      */
     val chatInputPillBackground: Color,
     val chatInputPillContent: Color,
     val chatInputPillPlaceholder: Color,
+    /** Iconos de la caja de escribir (cara, clip, camara, rayito):
+     * grises en claro y gris claro en oscuro, como WhatsApp real;
+     * el texto escrito va en chatInputPillContent. */
+    val chatInputPillIcon: Color,
     /**
-     * Botón redondo de enviar/micrófono (v2.4.8, como WhatsApp):
-     * círculo BLANCO con el avioncito o el micrófono en NEGRO, en
-     * los dos temas.
+     * Cabecera DEL CHAT (v2.5.8, capturas de Hugo de WhatsApp real
+     * en claro): fondo blanco, nombre negro, subtitulo gris y
+     * flecha negra. Solo el chat: la lista y las secciones siguen
+     * con su cabecera verde de siempre (headerGreen). En oscuro,
+     * fondo #0B141A y nombre #E9EDEF, como el real oscuro.
+     */
+    val chatHeaderBackground: Color,
+    val chatHeaderContent: Color,
+    val chatHeaderSecondary: Color,
+    /**
+     * Botón redondo de enviar/micrófono (v2.5.8, como WhatsApp
+     * real): círculo NEGRO con el icono BLANCO en claro, y el
+     * inverso en oscuro.
      */
     val sendButtonBackground: Color,
     val sendButtonContent: Color,
@@ -151,11 +163,18 @@ val LightPalette = CrmPalette(
     floatingBarBackground = Color(0xFFFFFFFF),
     floatingBarContent = Color(0xFF000000),
     floatingBarBorder = Color(0xFFE3E7EA),
-    chatInputPillBackground = Color(0xFF000000),
-    chatInputPillContent = Color(0xFFFFFFFF),
-    chatInputPillPlaceholder = Color(0xFF8696A0),
-    sendButtonBackground = Color(0xFFFFFFFF),
-    sendButtonContent = Color(0xFF000000),
+    // v2.5.8 claro como WhatsApp real: pildora BLANCA con iconos
+    // grises y texto negro; boton redondo NEGRO con microfono o
+    // avioncito BLANCO (antes pildora negra y boton blanco).
+    chatInputPillBackground = Color(0xFFFFFFFF),
+    chatInputPillContent = Color(0xFF111B21),
+    chatInputPillPlaceholder = Color(0xFF667781),
+    chatInputPillIcon = Color(0xFF54656F),
+    chatHeaderBackground = Color(0xFFFFFFFF),
+    chatHeaderContent = Color(0xFF111B21),
+    chatHeaderSecondary = Color(0xFF54656F),
+    sendButtonBackground = Color(0xFF000000),
+    sendButtonContent = Color(0xFFFFFFFF),
     globalBackground = Color(0xFFF0F2F5),
     primaryDark = Color(0xFF008069),
     primarySoft = Color(0x1A00A884),
@@ -195,9 +214,17 @@ val DarkPalette = CrmPalette(
     floatingBarBackground = Color(0xFF000000),
     floatingBarContent = Color(0xFFFFFFFF),
     floatingBarBorder = Color(0xFF2A3942),
-    chatInputPillBackground = Color(0xFF000000),
-    chatInputPillContent = Color(0xFFFFFFFF),
+    // v2.5.8 oscuro como WhatsApp real oscuro: pildora #1F2C34
+    // (la superficie de las burbujas entrantes, no negra), iconos
+    // gris claro, texto #E9EDEF y boton redondo blanco con el
+    // microfono/avioncito negro, el inverso del claro.
+    chatInputPillBackground = Color(0xFF1F2C34),
+    chatInputPillContent = Color(0xFFE9EDEF),
     chatInputPillPlaceholder = Color(0xFF8696A0),
+    chatInputPillIcon = Color(0xFFAEBAC1),
+    chatHeaderBackground = Color(0xFF0B141A),
+    chatHeaderContent = Color(0xFFE9EDEF),
+    chatHeaderSecondary = Color(0xFFAEBAC1),
     sendButtonBackground = Color(0xFFFFFFFF),
     sendButtonContent = Color(0xFF000000),
     globalBackground = Color(0xFF0B141A),
@@ -330,6 +357,10 @@ object CrmColors {
     val ChatInputPillBackground: Color @Composable get() = LocalCrmPalette.current.chatInputPillBackground
     val ChatInputPillContent: Color @Composable get() = LocalCrmPalette.current.chatInputPillContent
     val ChatInputPillPlaceholder: Color @Composable get() = LocalCrmPalette.current.chatInputPillPlaceholder
+    val ChatInputPillIcon: Color @Composable get() = LocalCrmPalette.current.chatInputPillIcon
+    val ChatHeaderBackground: Color @Composable get() = LocalCrmPalette.current.chatHeaderBackground
+    val ChatHeaderContent: Color @Composable get() = LocalCrmPalette.current.chatHeaderContent
+    val ChatHeaderSecondary: Color @Composable get() = LocalCrmPalette.current.chatHeaderSecondary
     val SendButtonBackground: Color @Composable get() = LocalCrmPalette.current.sendButtonBackground
     val SendButtonContent: Color @Composable get() = LocalCrmPalette.current.sendButtonContent
     val GlobalBackground: Color @Composable get() = LocalCrmPalette.current.globalBackground

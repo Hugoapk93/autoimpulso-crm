@@ -1,7 +1,6 @@
 package com.hugo.whatsappcrm
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -578,82 +577,228 @@ fun WaSwitchCameraIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = 
 
 // ------------------------------------------------------- fondo de garabatos
 /**
- * Fondo del chat con el patrón tenue de garabatos de WhatsApp
- * (v2.4.0): estrellitas, ondas, círculos, triángulos y cruces
- * dibujados con vectores, SIN imagen externa, a muy baja opacidad
- * sobre el fondo del chat (oscuro #0B141A / claro #ECE5DD).
- * El patrón es determinista (semilla fija por celda): no cambia
- * al recomponer ni al hacer scroll. Solo se usa en el chat, como
- * en WhatsApp real; la lista y las secciones quedan lisas.
+ * Fondo del chat con el patron de garabatos de WhatsApp real
+ * (v2.5.8, capturas de Hugo en claro): DENSO, con dibujitos
+ * grandes casi tocandose (corazones, notas, camaras, regalos,
+ * tazas, relojes, flores, llaves...), no el simbolito suelto por
+ * celda de 132 dp de la v2.4.0. Vectores propios, SIN imagen
+ * externa ni el patron copiado de WhatsApp. El patron es
+ * determinista (semilla fija por celda): no cambia al recomponer
+ * ni al hacer scroll. En claro el trazo es tierra tenue sobre el
+ * beige; en oscuro, blanco tenue sobre #0B141A. El tema es el de
+ * la APP (CrmColors.IsDarkTheme, que sigue el ajuste de Hugo),
+ * no solo el del sistema.
  */
 @Composable
 fun WaDoodleBackground(modifier: Modifier = Modifier, darkOverride: Boolean? = null) {
-    val dark = darkOverride ?: isSystemInDarkTheme()
-    val color = if (dark) Color.White else Color(0xFF111B21)
-    val alpha = if (dark) 0.05f else 0.06f
+    val dark = darkOverride ?: CrmColors.IsDarkTheme
+    val base = if (dark) Color.White else Color(0xFF7A6A53)
+    val alpha = if (dark) DOODLE_ALPHA_DARK else DOODLE_ALPHA_LIGHT
+    val color = base.copy(alpha = alpha)
     Canvas(modifier = modifier) {
-        val tile = 132.dp.toPx()
-        val stroke = 1.5.dp.toPx()
+        val tile = DOODLE_TILE_DP.dp.toPx()
+        val stroke = Stroke(
+            width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round
+        )
         val cols = (size.width / tile).toInt() + 1
         val rows = (size.height / tile).toInt() + 1
-        val style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
         for (cy in 0..rows) {
             for (cx in 0..cols) {
-                val rnd = Random((cx * 31 + cy * 17 + 7).toLong())
-                val ox = cx * tile + rnd.nextFloat() * tile * 0.55f
-                val oy = cy * tile + rnd.nextFloat() * tile * 0.55f
-                val s = (9 + rnd.nextFloat() * 9).dp.toPx()
-                translate(ox, oy) {
-                    when (rnd.nextInt(5)) {
-                        0 -> { // estrella de 4 puntas
-                            val k = s * 0.28f
-                            drawPath(
-                                Path().apply {
-                                    moveTo(0f, -s)
-                                    lineTo(k, -k)
-                                    lineTo(s, 0f)
-                                    lineTo(k, k)
-                                    lineTo(0f, s)
-                                    lineTo(-k, k)
-                                    lineTo(-s, 0f)
-                                    lineTo(-k, -k)
-                                    close()
-                                },
-                                color.copy(alpha = alpha), style = style
-                            )
-                        }
-                        1 -> { // onda
-                            drawPath(
-                                Path().apply {
-                                    moveTo(-s, 0f)
-                                    quadraticBezierTo(-s * 0.5f, -s, 0f, 0f)
-                                    quadraticBezierTo(s * 0.5f, s, s, 0f)
-                                },
-                                color.copy(alpha = alpha), style = style
-                            )
-                        }
-                        2 -> drawCircle( // círculo
-                            color.copy(alpha = alpha), s * 0.55f,
-                            Offset.Zero, style = style
-                        )
-                        3 -> { // triángulo
-                            drawPath(
-                                Path().apply {
-                                    moveTo(0f, -s)
-                                    lineTo(s, s)
-                                    lineTo(-s, s)
-                                    close()
-                                },
-                                color.copy(alpha = alpha), style = style
-                            )
-                        }
-                        else -> { // cruz
-                            drawLine(color.copy(alpha = alpha), Offset(-s, 0f), Offset(s, 0f), strokeWidth = stroke, cap = StrokeCap.Round)
-                            drawLine(color.copy(alpha = alpha), Offset(0f, -s), Offset(0f, s), strokeWidth = stroke, cap = StrokeCap.Round)
-                        }
+                for (i in 0 until DOODLE_GLYPHS_PER_TILE) {
+                    val rnd = Random((cx * 131 + cy * 197 + i * 17 + 7).toLong())
+                    // Rejilla 4 x 4 dentro de la celda, con jitter:
+                    // los dibujos quedan repartidos y densos, como
+                    // el patron real, sin amontonarse en un punto.
+                    val col = i % 4
+                    val row = i / 4
+                    val ox = cx * tile + (col + 0.18f + rnd.nextFloat() * 0.64f) * tile / 4f
+                    val oy = cy * tile + (row + 0.18f + rnd.nextFloat() * 0.64f) * tile / 4f
+                    val s = (DOODLE_GLYPH_MIN_DP +
+                        rnd.nextFloat() * (DOODLE_GLYPH_MAX_DP - DOODLE_GLYPH_MIN_DP)
+                        ).dp.toPx() / 2f
+                    val kind = rnd.nextInt(DOODLE_KINDS)
+                    val angle = -24f + rnd.nextFloat() * 48f
+                    translate(ox, oy) {
+                        rotate(angle) { drawDoodle(kind, s, color, stroke) }
+                    }
+                }
+                // Puntitos y cruces chicas entre los dibujos, como
+                // el relleno del patron real.
+                val rnd = Random((cx * 57 + cy * 91 + 3).toLong())
+                repeat(6) {
+                    val ox = cx * tile + rnd.nextFloat() * tile
+                    val oy = cy * tile + rnd.nextFloat() * tile
+                    val r = (1.2f + rnd.nextFloat() * 1.6f).dp.toPx()
+                    if (rnd.nextBoolean()) {
+                        drawCircle(color, r, Offset(ox, oy), style = stroke)
+                    } else {
+                        drawLine(color, Offset(ox - r, oy), Offset(ox + r, oy),
+                            strokeWidth = stroke.width, cap = StrokeCap.Round)
+                        drawLine(color, Offset(ox, oy - r), Offset(ox, oy + r),
+                            strokeWidth = stroke.width, cap = StrokeCap.Round)
                     }
                 }
             }
+        }
+    }
+}
+
+/** Dibujos distintos del patron de garabatos. */
+private const val DOODLE_KINDS = 18
+
+/**
+ * Un garabato centrado en el origen, de radio aproximado [s], solo
+ * trazo. Dibujos simples y reconocibles al tamano del fondo.
+ */
+private fun DrawScope.drawDoodle(kind: Int, s: Float, color: Color, style: Stroke) {
+    fun path(build: Path.() -> Unit) = drawPath(Path().apply(build), color, style = style)
+    fun line(a: Offset, b: Offset) =
+        drawLine(color, a, b, strokeWidth = style.width, cap = StrokeCap.Round)
+    when (kind) {
+        0 -> path { // corazon
+            moveTo(0f, s * 0.85f)
+            cubicTo(-s * 1.25f, -s * 0.05f, -s * 0.72f, -s * 1.05f, 0f, -s * 0.38f)
+            cubicTo(s * 0.72f, -s * 1.05f, s * 1.25f, -s * 0.05f, 0f, s * 0.85f)
+            close()
+        }
+        1 -> path { // estrella de 4 puntas
+            val k = s * 0.30f
+            moveTo(0f, -s); lineTo(k, -k); lineTo(s, 0f); lineTo(k, k)
+            lineTo(0f, s); lineTo(-k, k); lineTo(-s, 0f); lineTo(-k, -k); close()
+        }
+        2 -> { // nota musical
+            drawCircle(color, s * 0.34f, Offset(-s * 0.42f, s * 0.62f), style = style)
+            drawCircle(color, s * 0.34f, Offset(s * 0.55f, s * 0.42f), style = style)
+            line(Offset(-s * 0.10f, s * 0.58f), Offset(-s * 0.10f, -s * 0.72f))
+            line(Offset(s * 0.87f, s * 0.38f), Offset(s * 0.87f, -s * 0.92f))
+            line(Offset(-s * 0.10f, -s * 0.72f), Offset(s * 0.87f, -s * 0.92f))
+        }
+        3 -> { // camara
+            drawRoundRect(color, Offset(-s, -s * 0.62f), Size(s * 2f, s * 1.42f),
+                androidx.compose.ui.geometry.CornerRadius(s * 0.28f, s * 0.28f), style = style)
+            drawCircle(color, s * 0.40f, Offset(0f, s * 0.10f), style = style)
+            path {
+                moveTo(-s * 0.42f, -s * 0.62f); lineTo(-s * 0.24f, -s * 0.95f)
+                lineTo(s * 0.24f, -s * 0.95f); lineTo(s * 0.42f, -s * 0.62f)
+            }
+        }
+        4 -> path { // globo de chat
+            moveTo(-s * 0.95f, -s * 0.72f); lineTo(s * 0.95f, -s * 0.72f)
+            quadraticBezierTo(s * 1.08f, -s * 0.72f, s * 1.08f, -s * 0.45f)
+            lineTo(s * 1.08f, s * 0.38f)
+            quadraticBezierTo(s * 1.08f, s * 0.65f, s * 0.82f, s * 0.65f)
+            lineTo(-s * 0.25f, s * 0.65f); lineTo(-s * 0.72f, s * 1.02f)
+            lineTo(-s * 0.72f, s * 0.65f); lineTo(-s * 0.82f, s * 0.65f)
+            quadraticBezierTo(-s * 1.08f, s * 0.65f, -s * 1.08f, s * 0.38f)
+            lineTo(-s * 1.08f, -s * 0.45f)
+            quadraticBezierTo(-s * 1.08f, -s * 0.72f, -s * 0.95f, -s * 0.72f)
+            close()
+        }
+        5 -> { // regalo
+            drawRect(color, Offset(-s * 0.82f, -s * 0.18f), Size(s * 1.64f, s * 1.05f), style = style)
+            drawRect(color, Offset(-s * 0.95f, -s * 0.52f), Size(s * 1.9f, s * 0.36f), style = style)
+            line(Offset(0f, -s * 0.52f), Offset(0f, s * 0.87f))
+            drawCircle(color, s * 0.30f, Offset(-s * 0.34f, -s * 0.80f), style = style)
+            drawCircle(color, s * 0.30f, Offset(s * 0.34f, -s * 0.80f), style = style)
+        }
+        6 -> { // carita
+            drawCircle(color, s * 0.92f, Offset.Zero, style = style)
+            drawCircle(color, s * 0.09f, Offset(-s * 0.34f, -s * 0.22f))
+            drawCircle(color, s * 0.09f, Offset(s * 0.34f, -s * 0.22f))
+            drawArc(color, 18f, 144f, false, Offset(-s * 0.52f, -s * 0.42f),
+                Size(s * 1.04f, s * 1.04f), style = style)
+        }
+        7 -> { // palomita en circulo
+            drawCircle(color, s * 0.95f, Offset.Zero, style = style)
+            path {
+                moveTo(-s * 0.48f, s * 0.02f); lineTo(-s * 0.14f, s * 0.40f)
+                lineTo(s * 0.55f, -s * 0.42f)
+            }
+        }
+        8 -> path { // lapiz
+            moveTo(s * 0.62f, -s * 0.88f); lineTo(s * 0.95f, -s * 0.55f)
+            lineTo(-s * 0.38f, s * 0.78f); lineTo(-s * 0.82f, s * 0.95f)
+            lineTo(-s * 0.65f, s * 0.50f); close()
+        }
+        9 -> { // taza
+            path {
+                moveTo(-s * 0.85f, -s * 0.35f); lineTo(s * 0.62f, -s * 0.35f)
+                lineTo(s * 0.50f, s * 0.72f); lineTo(-s * 0.72f, s * 0.72f); close()
+            }
+            drawArc(color, -72f, 144f, false, Offset(s * 0.42f, -s * 0.28f),
+                Size(s * 0.72f, s * 0.80f), style = style)
+            path {
+                moveTo(-s * 0.35f, -s * 0.62f)
+                quadraticBezierTo(-s * 0.15f, -s * 0.85f, -s * 0.35f, -s * 1.02f)
+            }
+            path {
+                moveTo(s * 0.12f, -s * 0.62f)
+                quadraticBezierTo(s * 0.32f, -s * 0.85f, s * 0.12f, -s * 1.02f)
+            }
+        }
+        10 -> { // reloj
+            drawCircle(color, s * 0.95f, Offset.Zero, style = style)
+            line(Offset.Zero, Offset(0f, -s * 0.58f))
+            line(Offset.Zero, Offset(s * 0.44f, s * 0.22f))
+        }
+        11 -> { // flor
+            for (a in 0 until 5) {
+                val ang = Math.toRadians((a * 72 - 90).toDouble())
+                val cx = (Math.cos(ang) * s * 0.52f).toFloat()
+                val cy = (Math.sin(ang) * s * 0.52f).toFloat()
+                drawCircle(color, s * 0.40f, Offset(cx, cy), style = style)
+            }
+            drawCircle(color, s * 0.24f, Offset.Zero, style = style)
+        }
+        12 -> { // llave
+            drawCircle(color, s * 0.52f, Offset(-s * 0.42f, -s * 0.42f), style = style)
+            line(Offset(-s * 0.05f, -s * 0.05f), Offset(s * 0.85f, s * 0.85f))
+            line(Offset(s * 0.45f, s * 0.45f), Offset(s * 0.82f, s * 0.30f))
+            line(Offset(s * 0.72f, s * 0.72f), Offset(s * 1.02f, s * 0.52f))
+        }
+        13 -> { // paraguas
+            drawArc(color, 180f, 180f, false, Offset(-s, -s * 0.85f),
+                Size(s * 2f, s * 1.7f), style = style)
+            line(Offset(0f, -s * 0.85f), Offset(0f, s * 0.72f))
+            drawArc(color, 0f, 180f, false, Offset(-s * 0.02f, s * 0.42f),
+                Size(s * 0.62f, s * 0.62f), style = style)
+        }
+        14 -> path { // casa
+            moveTo(-s, -s * 0.08f); lineTo(0f, -s * 0.92f); lineTo(s, -s * 0.08f)
+            moveTo(-s * 0.72f, -s * 0.34f); lineTo(-s * 0.72f, s * 0.88f)
+            lineTo(s * 0.72f, s * 0.88f); lineTo(s * 0.72f, -s * 0.34f)
+            moveTo(-s * 0.24f, s * 0.88f); lineTo(-s * 0.24f, s * 0.18f)
+            lineTo(s * 0.24f, s * 0.18f); lineTo(s * 0.24f, s * 0.88f)
+        }
+        15 -> { // moneda con signo
+            drawCircle(color, s * 0.95f, Offset.Zero, style = style)
+            path {
+                moveTo(s * 0.34f, -s * 0.42f)
+                quadraticBezierTo(0f, -s * 0.68f, -s * 0.32f, -s * 0.42f)
+                quadraticBezierTo(-s * 0.52f, -s * 0.10f, 0f, s * 0.02f)
+                quadraticBezierTo(s * 0.52f, s * 0.14f, s * 0.32f, s * 0.44f)
+                quadraticBezierTo(0f, s * 0.70f, -s * 0.34f, s * 0.44f)
+            }
+            line(Offset(0f, -s * 0.72f), Offset(0f, s * 0.72f))
+        }
+        16 -> path { // telefono
+            moveTo(-s * 0.72f, -s * 0.82f)
+            quadraticBezierTo(-s * 0.95f, -s * 0.82f, -s * 0.92f, -s * 0.45f)
+            cubicTo(-s * 0.80f, s * 0.42f, -s * 0.42f, s * 0.80f, s * 0.45f, s * 0.92f)
+            quadraticBezierTo(s * 0.82f, s * 0.95f, s * 0.82f, s * 0.72f)
+            lineTo(s * 0.82f, s * 0.38f); lineTo(s * 0.38f, s * 0.24f)
+            lineTo(s * 0.12f, s * 0.48f)
+            cubicTo(-s * 0.24f, s * 0.24f, -s * 0.48f, 0f, -s * 0.62f, -s * 0.36f)
+            lineTo(-s * 0.38f, -s * 0.62f); lineTo(-s * 0.52f, -s * 0.82f); close()
+        }
+        else -> { // libro
+            path {
+                moveTo(-s * 0.72f, -s * 0.88f); lineTo(s * 0.72f, -s * 0.88f)
+                lineTo(s * 0.72f, s * 0.88f); lineTo(-s * 0.72f, s * 0.88f); close()
+            }
+            line(Offset(-s * 0.42f, -s * 0.88f), Offset(-s * 0.42f, s * 0.88f))
+            line(Offset(-s * 0.08f, -s * 0.48f), Offset(s * 0.42f, -s * 0.48f))
+            line(Offset(-s * 0.08f, -s * 0.12f), Offset(s * 0.42f, -s * 0.12f))
         }
     }
 }

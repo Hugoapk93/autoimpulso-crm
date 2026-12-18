@@ -163,7 +163,7 @@ class V241Test {
         assertTrue(row.contains("Models.isStickerPreview(chat.lastMessage)"))
         assertTrue(row.contains("WaStickerIcon(CrmColors.TextSecondary, iconSize = 20.dp)"))
         // El visor tampoco pone pie a un sticker.
-        assertTrue(src.contains("if (msg.safeText.isNotEmpty() && !msg.isSticker)"))
+        assertTrue(src.contains("if (msg.caption.isNotEmpty() && !msg.isSticker)"))
     }
 
     // ---------------------------------------------------------- defecto 4

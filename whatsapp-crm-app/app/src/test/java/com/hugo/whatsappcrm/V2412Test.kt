@@ -211,11 +211,12 @@ class V2412Test {
         val rowWidth = 360f - 2f * CHAT_FLOATING_INPUT_SIDE_MARGIN_DP
         assertEquals(344f, rowWidth, 0.01f)
         assertEquals(284f, rowWidth - 8f - CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f)
-        // El botón sigue siendo un círculo y alinea con la
-        // píldora de 56 dp: 52 + 4 de padding inferior = 56.
+        // El botón sigue siendo un círculo centrado con la
+        // píldora de 60 dp (v2.5.8, alto real): 52 + 4 arriba y
+        // 4 abajo = 60.
         assertEquals(
             CHAT_FLOATING_INPUT_PILL_HEIGHT_DP,
-            CHAT_FLOATING_INPUT_BUTTON_SIZE_DP + 4f, 0.01f
+            CHAT_FLOATING_INPUT_BUTTON_SIZE_DP + 8f, 0.01f
         )
         val chat = chatScreen()
         assertTrue("botón circular con sombra",

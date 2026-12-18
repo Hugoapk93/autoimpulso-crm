@@ -826,8 +826,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Burbuja optimista de un envío multimedia (id `tmp-...`). */
-    private fun optimisticMediaMessage(phone: String, label: String, mediaType: String): String {
+    /**
+     * Burbuja optimista de un envío multimedia (id `tmp-...`).
+     * v2.5.8: [label] es SOLO el pie real (o el nombre del
+     * documento/contacto/pregunta); ya no se inventa "Imagen",
+     * "Video" o "Audio" como texto de la burbuja, que era lo que
+     * Hugo veia debajo de su foto. Sin pie, la burbuja pinta el
+     * hueco de la media segun su tipo.
+     */
+    private fun optimisticMediaMessage(
+        phone: String,
+        label: String,
+        mediaType: String,
+        durationSeconds: Int? = null,
+        fileName: String? = null
+    ): String {
         val tmpId = "tmp-media-" + System.currentTimeMillis()
         chatStore.addOptimisticMessage(
             phone,
@@ -841,7 +854,9 @@ class MainActivity : ComponentActivity() {
                 type = mediaType,
                 reaction = null,
                 deleted = false,
-                status = 1
+                status = 1,
+                fileName = fileName,
+                durationSeconds = durationSeconds
             )
         )
         return tmpId
@@ -860,12 +875,11 @@ class MainActivity : ComponentActivity() {
             file.mimeType.startsWith("image/") -> "image"
             else -> "document"
         }
-        val label = when (mediaType) {
-            "video" -> caption.ifEmpty { "Vídeo" }
-            "document" -> file.fileName
-            else -> caption.ifEmpty { "Imagen" }
-        }
-        val tmpId = optimisticMediaMessage(phone, label, mediaType)
+        val label = if (mediaType == "document") file.fileName else caption
+        val tmpId = optimisticMediaMessage(
+            phone, label, mediaType,
+            fileName = if (mediaType == "document") file.fileName else null
+        )
         thread {
             when (val up = api.uploadMedia(link.serverUrl, link.deviceToken, file.fileName, file.mimeType, file.bytes)) {
                 is ApiResult.Ok -> {
@@ -901,7 +915,7 @@ class MainActivity : ComponentActivity() {
     private fun sendSticker(phone: String, webpBytes: ByteArray) {
         val link = store.loadLink() ?: return
         val fileName = ChatMedia.stickerFileName(System.currentTimeMillis())
-        val tmpId = optimisticMediaMessage(phone, "Sticker", "sticker")
+        val tmpId = optimisticMediaMessage(phone, "", "sticker")
         thread {
             when (val up = api.uploadMedia(link.serverUrl, link.deviceToken, fileName, "image/webp", webpBytes)) {
                 is ApiResult.Ok -> {
@@ -942,7 +956,7 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "No se pudo leer el audio grabado", Toast.LENGTH_SHORT).show()
             return
         }
-        val tmpId = optimisticMediaMessage(phone, "Audio", "audio")
+        val tmpId = optimisticMediaMessage(phone, "", "audio", durationSeconds = seconds)
         thread {
             when (val up = api.uploadMedia(link.serverUrl, link.deviceToken, file.name, ChatMedia.AUDIO_MIMETYPE, bytes)) {
                 is ApiResult.Ok -> {

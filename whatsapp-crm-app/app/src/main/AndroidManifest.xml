@@ -54,6 +54,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- v2.5.8: abrir el documento de una burbuja con la app
+             del telefono que sepa abrirlo (archivo en cache, uri
+             con permiso temporal de lectura). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.hugo.whatsappcrm.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <service
             android:name=".MyFirebaseMessagingService"
             android:exported="false">

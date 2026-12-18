@@ -65,7 +65,7 @@ class V248Test {
         val chat = chatScreen()
         assertTrue("lista dentro de la píldora", chat.contains("MoveStepPanel("))
         assertTrue("la píldora crece y se encoge con animación (v2.4.9)",
-            chat.contains("animateDpAsState(") && chat.contains(".height(pillAnimatedHeightDp)"))
+            chat.contains("pillHeightAnim.animateTo(") && chat.contains(".height(pillAnimatedHeightDp)"))
         assertTrue("el rayito abre/cierra el panel (v2.4.12: con diagonal)", chat.contains("openMovePanel()") && chat.contains("closeMovePanel()"))
         assertFalse("ya no es AlertDialog de mover", chat.contains("showMoveDialog"))
         val panel = mainSrc("AppScreens.kt").substringAfter("private fun MoveStepPanel(")
@@ -74,7 +74,7 @@ class V248Test {
             panel.contains(".shadow(") || panel.contains("MovePanelBackground"))
         assertTrue("título arriba", panel.contains("text = \"Mover al cliente\""))
         assertTrue("X para cerrar", panel.contains("WaCloseIcon(") && panel.contains("onClose()"))
-        assertTrue("separadores finos", panel.contains("Divider(color = Color.White.copy(alpha = 0.12f))"))
+        assertTrue("separadores finos", panel.contains("Divider(color = CrmColors.ChatInputPillContent.copy(alpha = 0.12f))"))
         assertTrue("lista con scroll y alto máximo",
             panel.contains("LazyColumn") && panel.contains("heightIn(max = MOVE_PANEL_MAX_HEIGHT_DP.dp)"))
     }
@@ -83,9 +83,9 @@ class V248Test {
     fun `las filas llevan paso resumen e icono a la derecha y el actual marcado`() {
         val panel = mainSrc("AppScreens.kt").substringAfter("private fun MoveStepPanel(")
             .substringBefore("private fun ClipSheet(")
-        assertTrue("paso en blanco", panel.contains("text = step.id") && panel.contains("color = Color.White"))
-        assertTrue("resumen en gris", panel.contains("text = step.summary") && panel.contains("Color(0xFF8696A0)"))
-        assertTrue("icono a la derecha", panel.contains("WaBoltIcon(color = Color.White.copy(alpha = 0.62f), iconSize = 20.dp)"))
+        assertTrue("paso en color de la pildora", panel.contains("text = step.id") && panel.contains("color = CrmColors.ChatInputPillContent"))
+        assertTrue("resumen en gris", panel.contains("text = step.summary") && panel.contains("CrmColors.ChatInputPillPlaceholder"))
+        assertTrue("icono a la derecha", panel.contains("WaBoltIcon(color = CrmColors.ChatInputPillIcon, iconSize = 20.dp)"))
         assertTrue("actual marcado", panel.contains("step.id == currentStepId") &&
             panel.contains("text = \"actual\"") && panel.contains("CrmColors.BrandGreen"))
         assertTrue("tocar una fila elige el paso", panel.contains(".clickable { onPick(step) }"))
@@ -119,22 +119,28 @@ class V248Test {
 
     // -------------------------------------- 2. píldora negra
     @Test
-    fun `la pildora de escribir es negra con iconos blancos en los dos temas`() {
+    fun `la pildora de escribir es como WhatsApp real en claro y oscuro`() {
         val theme = mainSrc("CrmTheme.kt")
-        assertEquals(2, theme.split("chatInputPillBackground = Color(0xFF000000)").size - 1)
-        assertEquals(2, theme.split("chatInputPillContent = Color(0xFFFFFFFF)").size - 1)
-        assertEquals(2, theme.split("chatInputPillPlaceholder = Color(0xFF8696A0)").size - 1)
+        // v2.5.8: claro blanca con texto negro e iconos grises;
+        // oscuro #1F2C34 con texto claro. Ya no negra en los dos.
+        val light = theme.substringAfter("val LightPalette").substringBefore("val DarkPalette")
+        val dark = theme.substringAfter("val DarkPalette")
+        assertTrue(light.contains("chatInputPillBackground = Color(0xFFFFFFFF)"))
+        assertTrue(light.contains("chatInputPillContent = Color(0xFF111B21)"))
+        assertTrue(light.contains("chatInputPillIcon = Color(0xFF54656F)"))
+        assertTrue(dark.contains("chatInputPillBackground = Color(0xFF1F2C34)"))
+        assertTrue(dark.contains("chatInputPillContent = Color(0xFFE9EDEF)"))
         val chat = chatScreen()
         // Grabación y vista previa: píldoras negras esquina 28; la
         // de escribir usa la esquina según crezca o no (v2.4.9).
         assertEquals(2, chat.split(
             ".background(CrmColors.ChatInputPillBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))"
         ).size - 1)
-        assertTrue("píldora de escribir negra, esquina según crecida",
+        assertTrue("píldora de escribir, esquina según crecida",
             chat.contains(".background(CrmColors.ChatInputPillBackground, RoundedCornerShape(chatPillCornerDp(showMovePanel).dp))"))
-        assertTrue("cara, clip, cámara y rayito blancos",
-            chat.split("color = CrmColors.ChatInputPillContent").size - 1 >= 4)
-        assertTrue("texto blanco y cursor blanco",
+        assertTrue("cara, clip, cámara y rayito en color de icono",
+            chat.split("color = CrmColors.ChatInputPillIcon").size - 1 >= 4)
+        assertTrue("texto y cursor en color de contenido",
             chat.contains("textColor = CrmColors.ChatInputPillContent") &&
                 chat.contains("cursorColor = CrmColors.ChatInputPillContent"))
         assertTrue("placeholder Mensaje en gris claro",
@@ -144,19 +150,23 @@ class V248Test {
 
     // -------------------------------------- 3. botón blanco
     @Test
-    fun `el boton es blanco con avioncito o microfono negros segun el texto`() {
+    fun `el boton es negro en claro y blanco en oscuro segun el texto`() {
         assertTrue(chatSendButtonShowsPlane("hola"))
         assertTrue(chatSendButtonShowsPlane("  hola  "))
         assertFalse(chatSendButtonShowsPlane(""))
         assertFalse(chatSendButtonShowsPlane("   "))
         val theme = mainSrc("CrmTheme.kt")
-        assertEquals(2, theme.split("sendButtonBackground = Color(0xFFFFFFFF)").size - 1)
-        assertEquals(2, theme.split("sendButtonContent = Color(0xFF000000)").size - 1)
+        val light = theme.substringAfter("val LightPalette").substringBefore("val DarkPalette")
+        val dark = theme.substringAfter("val DarkPalette")
+        assertTrue(light.contains("sendButtonBackground = Color(0xFF000000)"))
+        assertTrue(light.contains("sendButtonContent = Color(0xFFFFFFFF)"))
+        assertTrue(dark.contains("sendButtonBackground = Color(0xFFFFFFFF)"))
+        assertTrue(dark.contains("sendButtonContent = Color(0xFF000000)"))
         val chat = chatScreen()
-        assertTrue("círculo blanco",
+        assertTrue("círculo del boton",
             chat.contains("colors = ButtonDefaults.buttonColors(containerColor = CrmColors.SendButtonBackground)"))
-        assertTrue("avioncito negro con texto", chat.contains("WaSendIcon(CrmColors.SendButtonContent)"))
-        assertTrue("micrófono negro sin texto", chat.contains("WaMicIcon(CrmColors.SendButtonContent)"))
+        assertTrue("avioncito con texto", chat.contains("WaSendIcon(CrmColors.SendButtonContent)"))
+        assertTrue("micrófono sin texto", chat.contains("WaMicIcon(CrmColors.SendButtonContent)"))
         assertTrue("sigue flotante con sombra al lado de la píldora",
             chat.contains("Modifier.padding(bottom = 4.dp).size(CHAT_FLOATING_INPUT_BUTTON_SIZE_DP.dp).shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, CircleShape)"))
     }

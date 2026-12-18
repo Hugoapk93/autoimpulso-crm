@@ -297,6 +297,9 @@ class MediaNullBarTest {
         // ni softWrap en ella; lo que se comprueba es la píldora.
         assertTrue("la barra es la píldora flotante", src.contains("fun CrmBottomBar"))
         assertTrue(src.contains("floatingBarHeightDp(screenWidthDp)"))
-        assertFalse("nada abre el navegador", src.contains("ACTION_VIEW"))
+        // v2.5.8: el unico ACTION_VIEW es el documento de la burbuja
+        // (archivo local con FileProvider), nunca una URL en el navegador.
+        assertTrue(src.contains("FileProvider.getUriForFile("))
+        assertFalse("nada abre el navegador", src.contains("ACTION_VIEW, Uri.parse"))
     }
 }
