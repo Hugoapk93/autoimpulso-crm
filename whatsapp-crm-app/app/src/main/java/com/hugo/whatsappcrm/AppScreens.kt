@@ -3111,7 +3111,12 @@ fun FlowScreen(
     // MainActivity en SecureStore; al cambiarlo el camino se vacía
     // (el panel hace flowPath = [] en toggleFlowView).
     flowViewMode: String = BotSections.FLOW_VIEW_NIVELES,
-    onFlowViewModeChange: ((String) -> Unit)? = null
+    onFlowViewModeChange: ((String) -> Unit)? = null,
+    // v2.5.2: clientes por paso, conteo real de current_step en los
+    // chats que la app ya trae (BotSections.stepClientCounts), el
+    // mismo numero de la insignia de escritorio. Sin clientes en el
+    // paso no hay insignia, como en flow.js (userCount > 0).
+    clientCounts: Map<String, Int> = emptyMap()
 ) {
     var selectedId by remember { mutableStateOf<String?>(null) }
     // Crear paso (v2.2.2): el formulario en línea de la v2.2.0 estaba
@@ -3219,81 +3224,34 @@ fun FlowScreen(
                 }
             }
             items(displaySteps, key = { it.id }) { step ->
-                SectionCard(
-                    onClick = { selectedId = if (selectedId == step.id) null else step.id }
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            StepIconBox(type = step.type)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = step.id,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                color = CrmColors.TextPrimary,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
-                            Text(text = BotSections.stepTypeLabel(step.type), fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold, color = CrmColors.PrimaryDark,
-                                modifier = Modifier.background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
-                                    .padding(horizontal = 10.dp, vertical = 4.dp))
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(text = step.summary, fontSize = 14.sp, color = CrmColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        // Chips de hijos (v2.3.0, flow.js renderFlowList):
-                        // una chip por opción o "Siguiente" si solo hay
-                        // next_step. v2.5.1 (Hugo): solo el botón, sin
-                        // flecha ni paso destino; sin hijos se lee
-                        // "FIN DEL FLUJO", como en el panel. Tocar una
-                        // chip entra a ese paso (en "Todas" el camino se
-                        // guarda pero la lista sigue alfabética, como en
-                        // el panel: en vista plana el camino no filtra).
-                        val children = BotSections.flowChildren(step)
-                        if (children.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            children.forEach { child ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
-                                        .background(CrmColors.PrimarySoft, RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            flowPath = BotSections.enterFlowStep(flowPath, child.nextStep)
-                                        }.padding(horizontal = 8.dp, vertical = 6.dp)
-                                ) {
-                                    StepTypeIcon(
-                                        type = BotSections.destinationIconKind(steps, child.nextStep),
-                                        color = CrmColors.PrimaryDark, iconSize = 16.dp
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = child.label,
-                                        fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                                        color = CrmColors.PrimaryDark, maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                            }
-                        } else {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "FIN DEL FLUJO",
-                                fontSize = 13.sp,
-                                color = CrmColors.TextSecondary,
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                // v2.5.2 (Hugo): la tarjeta tocada se abre para
+                // editar EN SU SITIO; no existe una segunda tarjeta
+                // de edicion debajo. Guardar, borrar o cerrar la
+                // vuelve a su forma de tarjeta en la lista.
+                val expanded = selectedId == step.id
+                FlowStepCard(
+                    step = step,
+                    clientCount = clientCounts[step.id] ?: 0,
+                    expanded = expanded,
+                    onToggleEdit = {
+                        selectedId = if (expanded) null else step.id
+                    },
+                    onEnterChild = { next ->
+                        flowPath = BotSections.enterFlowStep(flowPath, next)
                     }
-                }
-                if (selected?.id == step.id) {
+                ) {
                     FlowStepEditor(
                         step = step,
                         steps = steps,
                         saving = sections.saving,
-                        onSave = { msg, next, opts -> onSaveStep(step, msg, next, opts) },
-                        onDelete = { onDeleteStep(step) },
+                        onSave = { msg, next, opts ->
+                            onSaveStep(step, msg, next, opts)
+                            selectedId = null
+                        },
+                        onDelete = {
+                            onDeleteStep(step)
+                            selectedId = null
+                        },
                         onClose = { selectedId = null }
                     )
                 }
@@ -3314,6 +3272,171 @@ fun FlowScreen(
             },
             onDismiss = { showCreate = false }
         )
+    }
+}
+
+/**
+ * Tarjeta de paso como la de escritorio v27 (v2.5.2, captura de
+ * Hugo): acento izquierdo verde de 5 dp (.type-* en styles.css),
+ * cabecera con fondo propio (13x16) e icono del tipo en su caja de
+ * 34 dp, nombre en negrita, insignia verde con persona y numero de
+ * clientes en el paso (solo si hay, como flow.js) y lapiz a la
+ * derecha; cuerpo 14x16 con el texto recortado a 3 lineas; pie
+ * 12x16 con las opciones como filas completas con borde, etiqueta
+ * a la izquierda y flecha a la derecha, sin destino (v2.5.1).
+ * Al tocarla se abre para editar en su sitio: el contenido de
+ * [editor] sustituye cuerpo y pie dentro de ESTA tarjeta.
+ */
+@Composable
+private fun FlowStepCard(
+    step: FlowStep,
+    clientCount: Int,
+    expanded: Boolean,
+    onToggleEdit: () -> Unit,
+    onEnterChild: (String) -> Unit,
+    editor: @Composable () -> Unit
+) {
+    SectionCard {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Cabecera (.card-header): tocarla abre/cierra el editor.
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .background(CrmColors.FlowCardHeaderBackground)
+                        .clickable { onToggleEdit() }
+                        .padding(
+                            start = (BotSections.V27_FLOW_ACCENT_DP + BotSections.V27_FLOW_HEADER_PAD_H_DP).dp,
+                            end = BotSections.V27_FLOW_HEADER_PAD_H_DP.dp,
+                            top = BotSections.V27_FLOW_HEADER_PAD_V_DP.dp,
+                            bottom = BotSections.V27_FLOW_HEADER_PAD_V_DP.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StepIconBox(type = step.type)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = step.id,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        color = CrmColors.TextPrimary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    if (clientCount > 0) {
+                        Row(
+                            modifier = Modifier
+                                .background(CrmColors.BrandGreen, RoundedCornerShape(BotSections.V27_FLOW_BADGE_RADIUS_DP.dp))
+                                .padding(
+                                    horizontal = BotSections.V27_FLOW_BADGE_PAD_H_DP.dp,
+                                    vertical = BotSections.V27_FLOW_BADGE_PAD_V_DP.dp
+                                ),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            WaContactIcon(color = Color.White, iconSize = 12.dp)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = clientCount.toString(),
+                                fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                color = Color.White, maxLines = 1
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                    }
+                    WaPencilIcon(
+                        color = CrmColors.TextSecondary, iconSize = 16.dp,
+                        modifier = Modifier.clickable { onToggleEdit() }
+                    )
+                }
+                Divider(color = CrmColors.CardBorder, thickness = 1.dp)
+                if (expanded) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(
+                            start = (BotSections.V27_FLOW_ACCENT_DP + BotSections.V27_FLOW_BODY_PAD_H_DP).dp,
+                            end = BotSections.V27_FLOW_BODY_PAD_H_DP.dp,
+                            top = BotSections.V27_FLOW_BODY_PAD_V_DP.dp,
+                            bottom = BotSections.V27_FLOW_BODY_PAD_V_DP.dp
+                        )
+                    ) {
+                        editor()
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable { onToggleEdit() }
+                            .padding(
+                                start = (BotSections.V27_FLOW_ACCENT_DP + BotSections.V27_FLOW_BODY_PAD_H_DP).dp,
+                                end = BotSections.V27_FLOW_BODY_PAD_H_DP.dp,
+                                top = BotSections.V27_FLOW_BODY_PAD_V_DP.dp,
+                                bottom = BotSections.V27_FLOW_BODY_PAD_V_DP.dp
+                            )
+                    ) {
+                        Text(
+                            text = step.summary,
+                            fontSize = 15.sp, color = CrmColors.TextPrimary,
+                            maxLines = 3, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    val children = BotSections.flowChildren(step)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(
+                            start = (BotSections.V27_FLOW_ACCENT_DP + BotSections.V27_FLOW_FOOTER_PAD_H_DP).dp,
+                            end = BotSections.V27_FLOW_FOOTER_PAD_H_DP.dp,
+                            top = 0.dp,
+                            bottom = BotSections.V27_FLOW_FOOTER_PAD_V_DP.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (children.isNotEmpty()) {
+                            children.forEach { child ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                        .background(
+                                            CrmColors.FlowChipBackground,
+                                            RoundedCornerShape(BotSections.V27_FLOW_CHIP_RADIUS_DP.dp)
+                                        )
+                                        .border(
+                                            1.dp, CrmColors.CardBorder,
+                                            RoundedCornerShape(BotSections.V27_FLOW_CHIP_RADIUS_DP.dp)
+                                        )
+                                        .clickable { onEnterChild(child.nextStep) }
+                                        .padding(
+                                            horizontal = BotSections.V27_FLOW_CHIP_PAD_H_DP.dp,
+                                            vertical = BotSections.V27_FLOW_CHIP_PAD_V_DP.dp
+                                        )
+                                ) {
+                                    Text(
+                                        text = child.label,
+                                        fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                                        color = CrmColors.TextPrimary, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    WaArrowRightIcon(
+                                        color = CrmColors.TextSecondary, iconSize = 14.dp
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "FIN DEL FLUJO",
+                                fontSize = 13.sp,
+                                color = CrmColors.TextSecondary,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+            // Acento izquierdo verde de 5 dp, de arriba a abajo.
+            Box(
+                modifier = Modifier.align(Alignment.CenterStart)
+                    .width(BotSections.V27_FLOW_ACCENT_DP.dp)
+                    .fillMaxHeight()
+                    .background(CrmColors.BrandGreen)
+            )
+        }
     }
 }
 
@@ -3367,14 +3490,10 @@ private fun FlowStepEditor(
     var message by remember(step) { mutableStateOf(step.message) }
     var nextStep by remember(step) { mutableStateOf(step.nextStep) }
     var options by remember(step) { mutableStateOf(step.options) }
-    SectionCard(containerColor = CrmColors.SearchBackground) {
-        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StepIconBox(type = step.type)
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(text = "Editar ${step.id}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = CrmColors.TextPrimary)
-            }
-            Spacer(modifier = Modifier.height(8.dp))
+    // v2.5.2: sin SectionCard ni cabecera "Editar X" propias; el
+    // editor es el interior de la misma tarjeta que se abrio, cuya
+    // cabecera ya dice el nombre del paso. Una sola tarjeta.
+    Column(modifier = Modifier.fillMaxWidth()) {
             SectionTextField(value = message, onValueChange = { message = it }, label = "Mensaje", singleLine = false)
             Spacer(modifier = Modifier.height(8.dp))
             DestinationPicker(value = nextStep, onValueChange = { nextStep = it }, steps = steps, label = "Siguiente paso")
@@ -3446,7 +3565,6 @@ private fun FlowStepEditor(
             if (step.saveVar.isNotBlank()) {
                 Text(text = "Guarda en variable: ${step.saveVar}", fontSize = 13.sp, color = CrmColors.TextSecondary)
             }
-        }
     }
 }
 

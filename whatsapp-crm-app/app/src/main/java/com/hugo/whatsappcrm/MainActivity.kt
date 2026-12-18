@@ -259,6 +259,7 @@ class MainActivity : ComponentActivity() {
                         onDeleteStep = { step -> deleteFlowStep(step) },
                         onCreateStep = { id, type, msg -> createFlowStep(id, type, msg) },
                         flowViewMode = flowViewMode,
+                        clientCounts = BotSections.stepClientCounts(chatStore.chats),
                         onFlowViewModeChange = { mode ->
                             store.saveFlowViewMode(mode)
                             flowViewMode = mode

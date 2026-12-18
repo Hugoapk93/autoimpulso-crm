@@ -172,6 +172,34 @@ object BotSections {
     const val V27_DEST_ICON_BOX_DP = 30
     const val V27_DEST_ICON_RADIUS_DP = 8
     const val V27_TYPE_SELECTOR_HEIGHT_DP = 46
+    // v2.5.2 tarjeta de flujo como escritorio (captura de Hugo +
+    // styles.css/flow.js v27): acento izquierdo 5px (.type-*),
+    // cabecera 13x16, cuerpo 14x16, pie 12x16, chip 10x14 radio 10,
+    // insignia de clientes padding 2x8 radio 12.
+    const val V27_FLOW_ACCENT_DP = 5
+    const val V27_FLOW_HEADER_PAD_V_DP = 13
+    const val V27_FLOW_HEADER_PAD_H_DP = 16
+    const val V27_FLOW_BODY_PAD_V_DP = 14
+    const val V27_FLOW_BODY_PAD_H_DP = 16
+    const val V27_FLOW_FOOTER_PAD_V_DP = 12
+    const val V27_FLOW_FOOTER_PAD_H_DP = 16
+    const val V27_FLOW_CHIP_PAD_V_DP = 10
+    const val V27_FLOW_CHIP_PAD_H_DP = 14
+    const val V27_FLOW_CHIP_RADIUS_DP = 10
+    const val V27_FLOW_BADGE_PAD_V_DP = 2
+    const val V27_FLOW_BADGE_PAD_H_DP = 8
+    const val V27_FLOW_BADGE_RADIUS_DP = 12
+
+    /**
+     * Clientes por paso (v2.5.2), el mismo conteo de escritorio
+     * (flow.js: users.filter(u => u.current_step === k).length).
+     * La app ya trae current_step en cada chat de GET /api/users
+     * (Models.parseUser), asi que el numero es real, no inventado.
+     * Paso sin clientes = sin insignia, como escritorio (userCount>0).
+     */
+    fun stepClientCounts(chats: List<ChatUser>): Map<String, Int> =
+        chats.mapNotNull { it.currentStep?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            .groupingBy { it }.eachCount()
 
     /** Tipos de paso en el orden del selector v26, con su etiqueta. */
     val STEP_TYPES: List<Pair<String, String>> = listOf(

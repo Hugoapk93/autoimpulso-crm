@@ -106,6 +106,11 @@ data class CrmPalette(
     val primaryDark: Color,
     val primarySoft: Color,
     val sectionHeaderBackground: Color,
+    // v2.5.2 tarjeta de flujo v27: cabecera --bg-secondary claro
+    // #e9edef / oscuro rgba(0,0,0,.28) sobre #111b21 = #0c1216;
+    // chip --hover-soft sobre la tarjeta (claro #f3f4f4, oscuro #1e282d).
+    val flowCardHeaderBackground: Color,
+    val flowChipBackground: Color,
     // La lista del rayito (v2.4.9) vive DENTRO de la píldora de
     // escribir crecida: usa su mismo fondo negro, sin color propio.
 )
@@ -143,7 +148,9 @@ val LightPalette = CrmPalette(
     globalBackground = Color(0xFFF0F2F5),
     primaryDark = Color(0xFF008069),
     primarySoft = Color(0x1A00A884),
-    sectionHeaderBackground = Color(0xFFF0F2F5)
+    sectionHeaderBackground = Color(0xFFF0F2F5),
+    flowCardHeaderBackground = Color(0xFFE9EDEF),
+    flowChipBackground = Color(0xFFF3F4F4)
 )
 
 val DarkPalette = CrmPalette(
@@ -179,7 +186,9 @@ val DarkPalette = CrmPalette(
     globalBackground = Color(0xFF0B141A),
     primaryDark = Color(0xFF25D366),
     primarySoft = Color(0x2400A884),
-    sectionHeaderBackground = Color(0xFF202C33)
+    sectionHeaderBackground = Color(0xFF202C33),
+    flowCardHeaderBackground = Color(0xFF0C1216),
+    flowChipBackground = Color(0xFF1E282D)
 )
 
 val LocalCrmPalette = staticCompositionLocalOf { LightPalette }
@@ -291,4 +300,6 @@ object CrmColors {
     val PrimaryDark: Color @Composable get() = LocalCrmPalette.current.primaryDark
     val PrimarySoft: Color @Composable get() = LocalCrmPalette.current.primarySoft
     val SectionHeaderBackground: Color @Composable get() = LocalCrmPalette.current.sectionHeaderBackground
+    val FlowCardHeaderBackground: Color @Composable get() = LocalCrmPalette.current.flowCardHeaderBackground
+    val FlowChipBackground: Color @Composable get() = LocalCrmPalette.current.flowChipBackground
 }

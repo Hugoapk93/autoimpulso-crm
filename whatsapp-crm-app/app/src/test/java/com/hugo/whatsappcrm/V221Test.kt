@@ -168,7 +168,7 @@ class V221Test {
         assertTrue("esquinas redondeadas", src.contains("RoundedCornerShape(16.dp)"))
         assertTrue("fondo propio de tarjeta", src.contains("CrmColors.CardBackground"))
         val flow = src.substringAfter("fun FlowScreen").substringBefore("fun FlowStepEditor")
-        assertTrue("Flujo usa SectionCard", flow.contains("SectionCard("))
+        assertTrue("Flujo usa SectionCard", flow.contains("SectionCard(") || flow.contains("SectionCard {"))
         val faq = src.substringAfter("fun FaqScreen").substringBefore("fun FaqRuleEditor")
         assertTrue("Preguntas usa SectionCard", faq.contains("SectionCard("))
         val agenda = src.substringAfter("fun AgendaScreen").substringBefore("fun ConfigScreen")

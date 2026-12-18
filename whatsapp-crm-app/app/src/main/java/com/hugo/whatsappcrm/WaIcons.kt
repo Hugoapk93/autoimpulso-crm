@@ -495,6 +495,25 @@ fun WaBackIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier
 
 /** Flash de la cámara (v2.4.9): rayo relleno; con [off] lleva la
  * diagonal de apagado, como el botón del video de WhatsApp. */
+/**
+ * Flecha a la derecha (v2.5.2): la de las filas de opcion de la
+ * tarjeta de flujo de escritorio (fa-arrow-right en flow.js),
+ * vectorial como el resto de iconos, sin emoji ni texto.
+ */
+@Composable
+fun WaArrowRightIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
+    WaCanvas(iconSize, modifier) {
+        val w = size.width
+        val h = size.height
+        waLine(color, Offset(w * 0.16f, h * 0.50f), Offset(w * 0.82f, h * 0.50f), w)
+        waPath(color, w) {
+            moveTo(w * 0.56f, h * 0.24f)
+            lineTo(w * 0.82f, h * 0.50f)
+            lineTo(w * 0.56f, h * 0.76f)
+        }
+    }
+}
+
 @Composable
 fun WaFlashIcon(color: Color, off: Boolean = false, iconSize: Dp = 24.dp, modifier: Modifier = Modifier) {
     WaCanvas(iconSize, modifier) {
