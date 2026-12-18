@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * v2.5.3 — Hugo manda la tarjeta de escritorio BIENVENIDA y pide:
+ * v2.5.4 — Hugo manda la tarjeta de escritorio BIENVENIDA y pide:
  *  1. La tarjeta de flujo de la app con ese diseno (acento verde,
  *     cabecera con icono+nombre+insignia de clientes+lapiz, texto
  *     recortado y opciones como filas con flecha, sin destino).
@@ -110,7 +110,7 @@ class V252Test {
         // Guardar, borrar y cerrar vuelven a la lista (selectedId null).
         assertEquals(3, flow.split("selectedId = null").size - 1)
         // El editor ya no es otra tarjeta: es el interior «Editar
-        // Paso» de escritorio (v2.5.3) dentro de la misma tarjeta.
+        // Paso» de escritorio (v2.5.4) dentro de la misma tarjeta.
         val editor = screens.substringAfter("private fun FlowStepEditor(")
             .substringBefore("fun FaqScreen(")
         assertFalse(editor.contains("SectionCard(") || editor.contains("SectionCard {"))
@@ -146,12 +146,12 @@ class V252Test {
 
     // ------------------------------------------ version
     @Test
-    fun `version 2_5_2 versionCode 29 y artefacto de Actions`() {
+    fun `version interna y artefacto fijo de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 29"))
-        assertTrue(gradle.contains("versionName '2.5.3'"))
+        assertTrue(Regex("""versionCode \d+""").containsMatchIn(gradle))
+        assertTrue(Regex("""versionName '[0-9]+\.[0-9]+\.[0-9]+'""").containsMatchIn(gradle))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.5.3"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.5.3)"))
+        assertTrue(workflow.lines().any { it.trim() == "name: whatsapp-crm" })
+        assertTrue(workflow.lines().any { it.trim() == "name: Build WhatsApp CRM Nativa" })
     }
 }

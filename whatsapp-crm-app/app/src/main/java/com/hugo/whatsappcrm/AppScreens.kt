@@ -3402,10 +3402,21 @@ private fun FlowStepCard(
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                     }
-                    WaPencilIcon(
-                        color = CrmColors.TextSecondary, iconSize = 16.dp,
-                        modifier = Modifier.clickable { onToggleEdit() }
-                    )
+                    // v2.5.4 (Hugo): un solo control. En reposo es
+                    // lapiz (abre el editor); en modo edicion el
+                    // mismo sitio es una X que lo cierra. Ya no hay
+                    // una segunda X dentro del editor.
+                    if (expanded) {
+                        WaCloseIcon(
+                            color = CrmColors.TextSecondary, iconSize = 16.dp,
+                            modifier = Modifier.clickable { onToggleEdit() }
+                        )
+                    } else {
+                        WaPencilIcon(
+                            color = CrmColors.TextSecondary, iconSize = 16.dp,
+                            modifier = Modifier.clickable { onToggleEdit() }
+                        )
+                    }
                 }
                 Divider(color = CrmColors.CardBorder, thickness = 1.dp)
                 if (expanded) {
@@ -4098,19 +4109,14 @@ private fun FlowStepEditor(
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth()
-            .background(
-                CrmColors.EditorSheetBackground,
-                RoundedCornerShape(BotSections.V27_EDITOR_SHEET_RADIUS_DP.dp)
-            )
-            .border(
-                1.dp, CrmColors.CardBorder,
-                RoundedCornerShape(BotSections.V27_EDITOR_SHEET_RADIUS_DP.dp)
-            )
-            .padding(BotSections.V27_EDITOR_SHEET_PAD_DP.dp)
-    ) {
-        // 1. Cabecera «Editar Paso» con X circular para cerrar.
+    // v2.5.4 (Hugo): una sola tarjeta. El editor vive directo en el
+    // cuerpo de la tarjeta, sin hoja interior con fondo, borde ni
+    // padding propios (parecia una tarjeta dentro de otra) y sin X
+    // interior: cierra la X de la cabecera de la tarjeta, que en
+    // modo edicion ocupa el sitio del lapiz. «Editar Paso» queda
+    // como titulo de seccion dentro del cuerpo.
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // 1. Titulo de seccion «Editar Paso», sin X propia.
         Row(verticalAlignment = Alignment.CenterVertically) {
             WaEditSquareIcon(color = CrmColors.BrandGreen, iconSize = 20.dp)
             Spacer(modifier = Modifier.width(8.dp))
@@ -4118,14 +4124,6 @@ private fun FlowStepEditor(
                 text = "Editar Paso", fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 color = CrmColors.TextPrimary, modifier = Modifier.weight(1f)
             )
-            Box(
-                modifier = Modifier.size(BotSections.V27_EDITOR_CLOSE_DP.dp)
-                    .background(CrmColors.EditorCloseBackground, CircleShape)
-                    .clickable { onClose() },
-                contentAlignment = Alignment.Center
-            ) {
-                WaCloseIcon(color = CrmColors.TextPrimary, iconSize = 15.dp)
-            }
         }
         Spacer(modifier = Modifier.height(15.dp))
 

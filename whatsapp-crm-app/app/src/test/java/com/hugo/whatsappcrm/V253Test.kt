@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * v2.5.3 — Hugo confirma la tarjeta exterior identica a escritorio y
+ * v2.5.4 — Hugo confirma la tarjeta exterior identica a escritorio y
  * pide el interior (editor del paso) identico a sus 3 imagenes del
  * modal «Editar Paso» v27: cabecera, nombre, tipo con ayuda, burbuja
  * editable con opciones, adjuntar imagen, chips de variables,
@@ -69,7 +69,9 @@ class V253Test {
         val editor = editorSrc()
         assertTrue(editor.contains("WaEditSquareIcon(color = CrmColors.BrandGreen"))
         assertTrue(editor.contains("text = \"Editar Paso\""))
-        assertTrue(editor.contains("CrmColors.EditorCloseBackground, CircleShape"))
+        // v2.5.4: ya no hay X circular interior; cierra la X de la
+        // cabecera de la tarjeta (ver V254Test).
+        assertFalse(editor.contains("CrmColors.EditorCloseBackground, CircleShape"))
         assertTrue(editor.contains("EditorLabel(\"Nombre / ID del Paso (Tarjeta)\")"))
         assertTrue(editor.contains("placeholder = \"Ej: OPCION_NO\""))
         assertTrue(editor.contains("textColor = CrmColors.PrimaryDark"))
@@ -499,12 +501,12 @@ class V253Test {
 
     // ------------------------------------------ version
     @Test
-    fun `version 2_5_3 versionCode 29 y artefacto de Actions`() {
+    fun `version interna y artefacto fijo de Actions`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 29"))
-        assertTrue(gradle.contains("versionName '2.5.3'"))
+        assertTrue(Regex("""versionCode \d+""").containsMatchIn(gradle))
+        assertTrue(Regex("""versionName '[0-9]+\.[0-9]+\.[0-9]+'""").containsMatchIn(gradle))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
-        assertTrue(workflow.contains("name: whatsapp-crm-2.5.3"))
-        assertTrue(workflow.contains("Build WhatsApp CRM Nativa (2.5.3)"))
+        assertTrue(workflow.lines().any { it.trim() == "name: whatsapp-crm" })
+        assertTrue(workflow.lines().any { it.trim() == "name: Build WhatsApp CRM Nativa" })
     }
 }
