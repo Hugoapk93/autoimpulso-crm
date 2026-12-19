@@ -208,8 +208,8 @@ class V258Test {
 
     @Test fun `version 2_5_8 artefacto fijo y dependencia de animacion`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 35"))
-        assertTrue(gradle.contains("versionName '2.5.9'"))
+        assertTrue(gradle.contains("versionCode 36"))
+        assertTrue(gradle.contains("versionName '2.6.0'"))
         assertTrue(gradle.contains("androidx.compose.animation:animation"))
         val wf = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(wf.contains("name: Build WhatsApp CRM Nativa"))

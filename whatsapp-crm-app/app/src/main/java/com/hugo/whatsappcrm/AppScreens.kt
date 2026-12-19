@@ -5689,6 +5689,11 @@ fun AgendaScreen(
         BotSections.upcomingAppointments(sections.appointments, todayIso)
     }
     var rescheduling by remember { mutableStateOf<Appointment?>(null) }
+    // v2.6.0 (Hugo): tarjeta de cita abierta en su sitio, como
+    // en Flujo. Cerrada: fecha/hora, nombre, numero y lapicito.
+    // Abierta: el lapicito es X y dentro van el estado y los
+    // botones. Una sola tarjeta, sin duplicado.
+    var expandedKey by remember { mutableStateOf<String?>(null) }
     var newDate by remember { mutableStateOf("") }
     var newTime by remember { mutableStateOf("") }
     // Agendar cita (v2.2.2): el formulario en línea de la v2.2.0
@@ -5718,10 +5723,20 @@ fun AgendaScreen(
                     isEmpty = upcoming.isEmpty()
                 )
             }
-            items(upcoming, key = { it.date + "|" + it.time }) { appt ->
+            items(upcoming, key = { BotSections.appointmentKey(it) }) { appt ->
+                val apptKey = BotSections.appointmentKey(appt)
+                val expanded = expandedKey == apptKey
+                val toggleExpanded = {
+                    expandedKey = if (expanded) null else apptKey
+                    if (expanded) rescheduling = null
+                }
                 SectionCard() {
                     Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Cabecera: tocarla abre/cierra, como en Flujo.
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().clickable { toggleExpanded() }
+                        ) {
                             Text(
                                 text = "${appt.date} · ${appt.time}",
                                 fontWeight = FontWeight.Bold,
@@ -5729,60 +5744,95 @@ fun AgendaScreen(
                                 color = CrmColors.TextPrimary,
                                 modifier = Modifier.weight(1f)
                             )
-                            if (appt.reminded) {
-                                Text(text = "✓ Recordatorio enviado", fontSize = 12.sp, color = CrmColors.BrandGreen)
+                            // Un solo control, como en Flujo: lapiz
+                            // en reposo, X mientras esta abierta.
+                            if (expanded) {
+                                WaCloseIcon(
+                                    color = CrmColors.TextSecondary, iconSize = 16.dp,
+                                    modifier = Modifier.clickable { toggleExpanded() }
+                                )
+                            } else {
+                                WaPencilIcon(
+                                    color = CrmColors.TextSecondary, iconSize = 16.dp,
+                                    modifier = Modifier.clickable { toggleExpanded() }
+                                )
                             }
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(text = appt.displayName, fontSize = 15.sp, color = CrmColors.TextPrimary)
-                        if (appt.phone.isNotBlank()) {
-                            Text(text = appt.phone, fontSize = 13.sp, color = CrmColors.TextSecondary)
-                        }
-                        if (appt.note.isNotBlank()) {
-                            Text(text = appt.note, fontSize = 13.sp, color = CrmColors.TextSecondary)
-                        }
-                        if (rescheduling == appt) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SectionTextField(value = newDate, onValueChange = { newDate = it }, label = "Nueva fecha (AAAA-MM-DD)")
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SectionTextField(value = newTime, onValueChange = { newTime = it }, label = "Nueva hora (HH:MM, 24 h)")
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = {
-                                        if (BotSections.isValidDate(newDate) && BotSections.isValidTime(newTime)) {
-                                            onReschedule(appt, newDate.trim(), newTime.trim())
-                                            rescheduling = null
-                                        }
-                                    },
-                                    enabled = BotSections.isValidDate(newDate) && BotSections.isValidTime(newTime) && !sections.saving,
-                                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
-                                ) {
-                                    Text(text = "Mover cita", color = Color.White)
-                                }
-                                TextButton(onClick = { rescheduling = null }) {
-                                    Text(text = "Cancelar", color = CrmColors.TextSecondary)
-                                }
+                        // Nombre y numero: tocarlos tambien abre.
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .then(if (!expanded) Modifier.clickable { toggleExpanded() } else Modifier)
+                        ) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(text = appt.displayName, fontSize = 15.sp, color = CrmColors.TextPrimary)
+                            if (appt.phone.isNotBlank()) {
+                                Text(text = appt.phone, fontSize = 13.sp, color = CrmColors.TextSecondary)
                             }
-                        } else {
+                        }
+                        if (expanded) {
                             Spacer(modifier = Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = {
-                                        rescheduling = appt
-                                        newDate = appt.date
-                                        newTime = appt.time
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
-                                ) {
-                                    Text(text = "Cambiar fecha/hora", color = Color.White)
+                            Text(
+                                text = BotSections.appointmentStatusText(appt.reminded),
+                                fontSize = 13.sp,
+                                color = if (appt.reminded) CrmColors.BrandGreen else CrmColors.TextSecondary
+                            )
+                            if (appt.note.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(text = appt.note, fontSize = 13.sp, color = CrmColors.TextSecondary)
+                            }
+                            if (rescheduling == appt) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                SectionTextField(value = newDate, onValueChange = { newDate = it }, label = "Nueva fecha (AAAA-MM-DD)")
+                                Spacer(modifier = Modifier.height(8.dp))
+                                SectionTextField(value = newTime, onValueChange = { newTime = it }, label = "Nueva hora (HH:MM, 24 h)")
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            if (BotSections.isValidDate(newDate) && BotSections.isValidTime(newTime)) {
+                                                onReschedule(appt, newDate.trim(), newTime.trim())
+                                                // La tarjeta sigue abierta
+                                                // ya con su fecha nueva.
+                                                expandedKey = newDate.trim() + "|" + newTime.trim() + "|" + appt.phone
+                                                rescheduling = null
+                                            }
+                                        },
+                                        enabled = BotSections.isValidDate(newDate) && BotSections.isValidTime(newTime) && !sections.saving,
+                                        colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen)
+                                    ) {
+                                        Text(text = "Mover cita", color = Color.White)
+                                    }
+                                    TextButton(onClick = { rescheduling = null }) {
+                                        Text(text = "Cancelar", color = CrmColors.TextSecondary)
+                                    }
                                 }
-                                Button(
-                                    onClick = { onDelete(appt) },
-                                    enabled = !sections.saving,
-                                    colors = ButtonDefaults.buttonColors(containerColor = CrmColors.ErrorRed)
+                            } else {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                // v2.6.0 (Hugo): uno arriba de otro,
+                                // a todo el ancho, no lado a lado.
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(text = "Cancelar cita", color = Color.White)
+                                    Button(
+                                        onClick = {
+                                            rescheduling = appt
+                                            newDate = appt.date
+                                            newTime = appt.time
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = CrmColors.BrandGreen),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(text = "Cambiar fecha/hora", color = Color.White)
+                                    }
+                                    Button(
+                                        onClick = { onDelete(appt) },
+                                        enabled = !sections.saving,
+                                        colors = ButtonDefaults.buttonColors(containerColor = CrmColors.ErrorRed),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(text = "Cancelar cita", color = Color.White)
+                                    }
                                 }
                             }
                         }
@@ -6213,9 +6263,10 @@ fun ConfigScreen(
                 }
                 }
 
-                // ---------- Preferencias
-                if (configPage == null) ConfigGroupTitle("PREFERENCIAS")
-                if (configPage == "sistema") {
+                // ---------- Preferencias (sin encabezado propio: el
+                // menu de arriba ya trae cada grupo una sola vez;
+                // v2.6.0, Hugo: salian repetidos y vacios al final)
+                                if (configPage == "sistema") {
                 ConfigCard("Sistema y Apariencia", "Tema y zona horaria") {
                     Text(text = "Modo Oscuro", fontSize = 15.sp, color = CrmColors.TextPrimary)
                     Spacer(modifier = Modifier.height(6.dp))
@@ -6341,8 +6392,7 @@ fun ConfigScreen(
                     }
 
                     // ---------- Personalización del Bot
-                    if (configPage == null) ConfigGroupTitle("PERSONALIZACIÓN DEL BOT")
-                    if (configPage == "variables") {
+                                        if (configPage == "variables") {
                     ConfigCard("Variables Dinámicas", "Datos que el bot usa en sus mensajes") {
                         val editable = settings.customVars.filter {
                             !it.system && it.key !in BotSections.BUSINESS_VAR_KEYS
@@ -6561,8 +6611,7 @@ fun ConfigScreen(
                     }
 
                     // ---------- Respaldo
-                    if (configPage == null) ConfigGroupTitle("RESPALDO")
-                    if (configPage == "respaldo") {
+                                        if (configPage == "respaldo") {
                     ConfigCard("Respaldo y Restauración", "Descargar o cargar los datos del bot") {
                         ConfigRow("Descargar respaldo", "crm.db")
                         Text(
@@ -6683,8 +6732,7 @@ fun ConfigScreen(
                 }
 
                 // ---------- Móvil
-                if (configPage == null) ConfigGroupTitle("MÓVIL")
-                if (configPage == "bot") {
+                                if (configPage == "bot") {
                 ConfigCard("Bot y conexión", "Estado del bot y de este teléfono") {
                     ConfigRow(
                         "Bot de WhatsApp",

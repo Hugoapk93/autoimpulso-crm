@@ -984,6 +984,16 @@ object BotSections {
     fun upcomingAppointments(all: List<Appointment>, todayIso: String): List<Appointment> =
         all.filter { it.date >= todayIso }
 
+    /** v2.6.0 (Hugo): identidad de la tarjeta de agenda abierta,
+     *  como el paso abierto en Flujo. Fecha+hora+telefono: dos
+     *  citas a la misma hora de clientes distintos no se confunden. */
+    fun appointmentKey(appt: Appointment): String =
+        appt.date + "|" + appt.time + "|" + appt.phone
+
+    /** Estado que se ve dentro de la tarjeta abierta. */
+    fun appointmentStatusText(reminded: Boolean): String =
+        if (reminded) "✓ Recordatorio enviado" else "Recordatorio pendiente"
+
     fun isValidDate(value: String): Boolean {
         if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(value.trim())) return false
         val (y, m, d) = value.trim().split("-").map { it.toInt() }
