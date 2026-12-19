@@ -172,7 +172,41 @@ data class MobileStatus(
     val publicUrl: String,
     val tunnelState: String,
     val tunnelUrl: String,
-    val tunnelError: String
+    val tunnelError: String,
+    // v2.6.2 (paridad v32): fuente de la URL ('manual'/'auto') y
+    // ajustes del túnel tal como los anuncia GET /api/mobile/status
+    // (tunnel.auto / tunnel.path), para el Guardar inteligente.
+    val publicUrlSource: String = "",
+    val tunnelAuto: Boolean = true,
+    val tunnelPath: String = ""
+)
+
+/** Campo de Mensajes del sistema (GET /api/system-messages). */
+data class SystemMessageField(
+    val key: String,
+    val label: String,
+    val hint: String = "",
+    val vars: List<String> = emptyList()
+)
+
+data class SystemMessageGroup(
+    val id: String,
+    val title: String,
+    val fields: List<SystemMessageField>
+)
+
+/**
+ * Catálogo completo de Mensajes del sistema: grupos/etiquetas/
+ * variables y textos por defecto vienen del servidor (mismos que
+ * pinta escritorio v29-v32), valores = lo personalizado por Hugo
+ * (vacío = texto por defecto). globalErrors viaja en la misma
+ * respuesta, como en escritorio.
+ */
+data class SystemMessagesData(
+    val groups: List<SystemMessageGroup>,
+    val defaults: Map<String, String>,
+    val values: Map<String, String>,
+    val globalErrors: GlobalErrors?
 )
 
 object BotSections {
@@ -1198,7 +1232,11 @@ object BotSections {
         return JSONObject().apply {
             put("schedule", JSONObject().apply {
                 put("active", days.any { it.active })
-                put("offline_message", "")
+                // v2.6.2: NO se manda schedule.offline_message. El
+                // general vive en Mensajes del sistema -> Fuera de
+                // horario; mandarlo vacío aquí lo borraba al guardar
+                // Horarios sin haberlo tocado. El deep merge lo
+                // conserva tal cual.
                 put("days", daysJson)
             })
             put("customVars", JSONObject().apply {
@@ -1312,7 +1350,179 @@ object BotSections {
             publicUrl = Models.optStrOrEmpty(obj, "publicUrl"),
             tunnelState = Models.optStrOrEmpty(tunnel ?: JSONObject(), "state"),
             tunnelUrl = Models.optStrOrEmpty(tunnel ?: JSONObject(), "url"),
-            tunnelError = Models.optStrOrEmpty(tunnel ?: JSONObject(), "error")
+            tunnelError = Models.optStrOrEmpty(tunnel ?: JSONObject(), "error"),
+            publicUrlSource = Models.optStrOrEmpty(obj, "publicUrlSource"),
+            tunnelAuto = tunnel?.optBoolean("auto", true) ?: true,
+            tunnelPath = Models.optStrOrEmpty(tunnel ?: JSONObject(), "path")
         )
     }
+
+    // -------------------------------------- mensajes del sistema (v2.6.2)
+    // Paridad escritorio v29-v32: GET /api/system-messages trae
+    // {groups, defaults, values, globalErrors}; guardar es
+    // POST /api/settings {systemMessages:{clave:texto}} por campo,
+    // vacío = texto por defecto (el servidor solo acepta claves
+    // conocidas, routes.js). Errores globales se guarda entero con
+    // buildGlobalErrorsPatchBody, conservando err1 aunque la
+    // tarjeta ya no lo edite (el 1er error es el campo principal
+    // de Validación; err1 guardado antes se respeta en el motor).
+
+    fun parseSystemMessages(body: String): SystemMessagesData? {
+        val obj = try { JSONObject(body) } catch (e: Exception) { return null }
+        val groupsArr = obj.optJSONArray("groups") ?: return null
+        val groups = mutableListOf<SystemMessageGroup>()
+        for (i in 0 until groupsArr.length()) {
+            val g = groupsArr.optJSONObject(i) ?: continue
+            val fields = mutableListOf<SystemMessageField>()
+            val fieldsArr = g.optJSONArray("fields")
+            if (fieldsArr != null) {
+                for (j in 0 until fieldsArr.length()) {
+                    val f = fieldsArr.optJSONObject(j) ?: continue
+                    val vars = mutableListOf<String>()
+                    val varsArr = f.optJSONArray("vars")
+                    if (varsArr != null) {
+                        for (k in 0 until varsArr.length()) {
+                            val v = try { varsArr.optString(k, "") } catch (e: Exception) { "" }
+                            if (v.isNotBlank() && !v.equals("null", ignoreCase = true)) vars += v
+                        }
+                    }
+                    fields += SystemMessageField(
+                        key = Models.optStrOrEmpty(f, "key"),
+                        label = Models.optStrOrEmpty(f, "label"),
+                        hint = Models.optStrOrEmpty(f, "hint"),
+                        vars = vars
+                    )
+                }
+            }
+            groups += SystemMessageGroup(
+                id = Models.optStrOrEmpty(g, "id"),
+                title = Models.optStrOrEmpty(g, "title"),
+                fields = fields
+            )
+        }
+        fun stringMap(name: String): Map<String, String> {
+            val mapObj = obj.optJSONObject(name) ?: return emptyMap()
+            val out = mutableMapOf<String, String>()
+            val keys = mapObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                out[k] = Models.optStrOrEmpty(mapObj, k)
+            }
+            return out
+        }
+        val ge = obj.optJSONObject("globalErrors")
+        val globalErrors = if (ge == null) null else GlobalErrors(
+            active = ge.optBoolean("active", true),
+            menu = parseErrorRule(ge.optJSONObject("menu")),
+            name = parseErrorRule(ge.optJSONObject("name")),
+            date = parseErrorRule(ge.optJSONObject("date")),
+            mediaAudio = Models.optStrOrEmpty(ge.optJSONObject("media") ?: JSONObject(), "audio"),
+            mediaImage = Models.optStrOrEmpty(ge.optJSONObject("media") ?: JSONObject(), "image")
+        )
+        return SystemMessagesData(groups, stringMap("defaults"), stringMap("values"), globalErrors)
+    }
+
+    /** Un campo, como saveSystemMessage de escritorio. */
+    fun buildSystemMessagePatchBody(key: String, value: String): String =
+        JSONObject().apply {
+            put("systemMessages", JSONObject().apply { put(key, value.trim()) })
+        }.toString()
+
+    /** Referencia compacta «Del sistema» (settings.js SYSTEM_VARIABLES). */
+    val SYSTEM_VAR_REFERENCE: List<Pair<String, String>> = listOf(
+        "saludo" to "Saludo dinámico según la hora (Ej: Buenos días / Buenas tardes).",
+        "nombre_primer" to "El primer nombre del cliente (ideal para un trato más cercano).",
+        "nombre" to "El nombre completo y validado del cliente.",
+        "telefono" to "Número de teléfono validado a 10 dígitos.",
+        "correo" to "Correo electrónico validado del cliente.",
+        "fecha_nacimiento" to "Fecha de nacimiento en formato limpio (DD/MM/AAAA).",
+        "curp" to "Clave Única de Registro de Población (CURP) validada.",
+        "rfc" to "Registro Federal de Contribuyentes (RFC) validado.",
+        "codigo_postal" to "Código Postal validado a 5 dígitos.",
+        "producto_interes" to "El producto, servicio u opción del catálogo que el cliente eligió."
+    )
+
+    // ------------------------------------------- Cloudflare (v2.6.2, v31/v32)
+    /**
+     * URL activa de verdad, la única que se puede copiar
+     * (mobile.js setMobileActiveUrl): pegada a mano sigue activa;
+     * en automático solo con el túnel ya publicado (running),
+     * nunca publicándose ni con una URL vieja del campo.
+     */
+    fun activePublicUrl(mobile: MobileStatus?): String {
+        if (mobile == null) return ""
+        return when {
+            mobile.publicUrlSource == "manual" -> mobile.publicUrl.trim().trimEnd('/')
+            mobile.tunnelState == "running" && mobile.tunnelUrl.isNotBlank() ->
+                mobile.tunnelUrl.trim().trimEnd('/')
+            else -> ""
+        }
+    }
+
+    /** Copiar solo si el campo trae la URL activa, sin editar. */
+    fun canCopyPublicUrl(fieldUrl: String, mobile: MobileStatus?): Boolean {
+        val active = activePublicUrl(mobile)
+        return active.isNotEmpty() && fieldUrl.trim().trimEnd('/') == active
+    }
+
+    data class CloudflareSavePlan(
+        val saveTunnel: Boolean,
+        val saveUrlAsManual: Boolean
+    ) {
+        val hasChanges: Boolean get() = saveTunnel || saveUrlAsManual
+    }
+
+    /**
+     * Guardar inteligente único (mobile.js saveMobileCloudflare):
+     * la URL solo se guarda como manual si Hugo la editó (distinta
+     * de la conocida del servidor); si el campo trae la del túnel
+     * automático, no se toca y el automático sigue mandando. El
+     * túnel solo se guarda si cambió el interruptor o la ruta.
+     */
+    fun cloudflareSavePlan(
+        fieldUrl: String,
+        knownUrl: String,
+        auto: Boolean,
+        knownAuto: Boolean,
+        path: String,
+        knownPath: String
+    ): CloudflareSavePlan {
+        val url = fieldUrl.trim().trimEnd('/')
+        val urlEdited = url.isNotEmpty() && url != knownUrl.trim().trimEnd('/')
+        val tunnelChanged = auto != knownAuto || path.trim() != knownPath.trim()
+        return CloudflareSavePlan(saveTunnel = tunnelChanged, saveUrlAsManual = urlEdited)
+    }
+
+    /** Estado honesto del túnel (mobile.js TUNNEL_STATE_TEXT). */
+    fun tunnelStatusText(state: String, error: String = ""): String {
+        val base = when (state) {
+            "idle" -> "Túnel en espera…"
+            "starting" -> "Levantando el túnel…"
+            "verifying" -> "Comprobando la URL del túnel…"
+            "publishing" -> "Túnel registrado, esperando que Cloudflare publique el nombre. Puede tardar minutos."
+            "running" -> "Túnel activo."
+            "error" -> "Túnel con error."
+            "stopped" -> "Túnel parado."
+            "disabled" -> "Túnel automático apagado."
+            "failed" -> "Túnel caído (se llegó al máximo de reintentos)."
+            "" -> "Sin comprobar"
+            else -> "Túnel: $state"
+        }
+        val withError = if (error.isNotBlank()) "$base $error" else base
+        return if (state == "failed" || state == "error") {
+            "$withError Pulsa «Reiniciar túnel»."
+        } else withError
+    }
+
+    /**
+     * Interruptor Modo Oscuro directo en el menú (v32): se pinta
+     * según el tema real de la app (sistema se resuelve contra el
+     * teléfono); al tocarlo queda claro/oscuro fijo, como
+     * escritorio. Sin tocarlo, el modo guardado no cambia.
+     */
+    fun darkModeSwitchChecked(themeMode: String, systemDark: Boolean): Boolean =
+        resolveDarkTheme(themeMode, systemDark)
+
+    fun themeModeForDarkSwitch(checked: Boolean): String =
+        if (checked) THEME_OSCURO else THEME_CLARO
 }

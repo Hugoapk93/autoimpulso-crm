@@ -25,11 +25,10 @@ class V255Test {
     @Test fun `configuracion es lista agrupada y cada fila entra a su ajuste`() {
         val config = mainSrc("AppScreens.kt").substringAfter("fun ConfigScreen")
             .substringBefore("fun ContactsScreen")
-        for (g in listOf("PREFERENCIAS", "PERSONALIZACIÓN DEL BOT", "RESPALDO", "MÓVIL"))
+        for (g in listOf("PREFERENCIAS", "PERSONALIZACIÓN DEL BOT", "DATOS"))
             assertTrue(g, config.contains("ConfigGroupTitle(\"$g\")"))
         assertTrue(mainSrc("AppScreens.kt").contains("private fun ConfigMenuRow"))
-        for (id in listOf("sistema","negocio","horarios","variables","errores","recordatorio",
-            "respaldo","token","exportar","bot","url","tunel","telefono")) {
+        for (id in listOf("negocio","horarios","variables","mensajes","respaldo","movil")) {
             assertTrue(id, config.contains("configPage = \"$id\""))
             assertTrue(id, config.contains("if (configPage == \"$id\")"))
         }
@@ -76,8 +75,8 @@ class V255Test {
 
     @Test fun `version 2_5_5 artefacto fijo`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 37"))
-        assertTrue(gradle.contains("versionName '2.6.1'"))
+        assertTrue(gradle.contains("versionCode 38"))
+        assertTrue(gradle.contains("versionName '2.6.2'"))
         val wf = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(wf.contains("name: Build WhatsApp CRM Nativa"))
         assertTrue(wf.contains("name: whatsapp-crm"))

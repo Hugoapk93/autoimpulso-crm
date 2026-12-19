@@ -25,6 +25,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
@@ -109,6 +110,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -476,6 +478,9 @@ fun ChatListScreen(
     val chats = remember(searchIndex, effectiveQuery) {
         Models.filterChatIndex(searchIndex, effectiveQuery)
     }
+    // v2.6.2: atrás con búsqueda escrita la limpia; sin búsqueda
+    // es la raíz y atrás sale de la app (sin manejador).
+    BackHandler(enabled = query.isNotEmpty()) { query = "" }
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val waQr = store.waQr
     LaunchedEffect(waQr) {
@@ -1040,19 +1045,23 @@ fun ChatScreen(
         onSendSticker?.invoke(webp)
     }
 
+    // v2.6.2: atrás cierra primero lo abierto encima, un nivel
+    // cada vez; solo sin nada encima vuelve a la lista. Diálogos,
+    // cámara y visor traen su propio BackHandler compuesto encima
+    // y ganan a este.
     BackHandler {
         when {
-            showContactProfile -> showContactProfile = false
-            showEmojiPicker -> showEmojiPicker = false
             viewerMsg != null -> viewerMsg = null
+            showCamera -> showCamera = false
+            showContactProfile -> showContactProfile = false
             mediaPreview != null -> {
                 mediaPreview = null
                 mediaPreviewBitmap = null
             }
-            showCamera -> showCamera = false
-            showClipMenu -> showClipMenu = false
             showContactPicker -> showContactPicker = false
             showPollDialog -> showPollDialog = false
+            showClipMenu -> showClipMenu = false
+            showEmojiPicker -> showEmojiPicker = false
             showMovePanel -> closeMovePanel()
             recording -> {
                 voiceRecorder.cancel()
@@ -3708,6 +3717,7 @@ private fun StepIconBox(type: String, boxDp: Int = BotSections.V27_STEP_ICON_BOX
 @Composable
 private fun StepTypeSelector(selected: String, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    BackHandler(enabled = open) { open = false }
     Column {
         Row(
             modifier = Modifier.fillMaxWidth()
@@ -3769,6 +3779,7 @@ private fun DestinationPicker(
     label: String
 ) {
     var open by remember { mutableStateOf(false) }
+    BackHandler(enabled = open) { open = false }
     var filtering by remember { mutableStateOf(false) }
     val matches = remember(steps, value, filtering) {
         BotSections.filterStepDestinations(steps, if (filtering) value else "")
@@ -3952,6 +3963,12 @@ fun FlowScreen(
     val flatView = flowViewMode == BotSections.FLOW_VIEW_TODAS
     val displaySteps = remember(steps, flowPath, flatView) {
         BotSections.visibleFlowSteps(steps, flowPath, flatView)
+    }
+    // v2.6.2: atrás cierra el editor abierto, luego baja un nivel
+    // del camino; en raíces manda el manejador de sección.
+    BackHandler(enabled = selectedId != null || flowPath.isNotEmpty()) {
+        if (selectedId != null) selectedId = null
+        else flowPath = BotSections.jumpFlowTo(flowPath, flowPath.size - 2)
     }
 
     Scaffold(
@@ -4591,6 +4608,7 @@ private fun BubbleMenuOptions(
     val mode = BotSections.menuPreviewMode(labels.size)
     if (mode == BotSections.MenuPreview.NONE) return
     var expanded by remember(labels.size) { mutableStateOf(false) }
+    BackHandler(enabled = expanded) { expanded = false }
     Spacer(modifier = Modifier.height(4.dp))
     Text(
         text = "Selecciona una opción",
@@ -4668,6 +4686,7 @@ private fun BubbleOptionRow(label: String, onClick: () -> Unit) {
 @Composable
 private fun BubbleCitaList(buttonText: String, examples: List<String>) {
     var expanded by remember(buttonText) { mutableStateOf(false) }
+    BackHandler(enabled = expanded) { expanded = false }
     Spacer(modifier = Modifier.height(4.dp))
     Text(
         text = "Selecciona una opción",
@@ -4710,6 +4729,7 @@ private fun EditorSelect(
     onSelect: (String) -> Unit
 ) {
     var open by remember { mutableStateOf(false) }
+    BackHandler(enabled = open) { open = false }
     Column {
         Row(
             modifier = Modifier.fillMaxWidth()
@@ -5541,6 +5561,7 @@ fun FaqScreen(
     var showCreate by remember { mutableStateOf(false) }
     val rules = sections.keywords
     val selected = rules.find { it.id == selectedId }
+    BackHandler(enabled = selectedId != null) { selectedId = null }
 
     Scaffold(
         containerColor = CrmColors.GlobalBackground,
@@ -5711,6 +5732,12 @@ fun AgendaScreen(
     // teléfono, nombre, nota) y la misma validación; la tarjeta
     // final de agregar ya no existe: el FAB es la única vía.
     var showCreate by remember { mutableStateOf(false) }
+    // v2.6.2: atrás cancela el reagendar abierto, luego cierra la
+    // tarjeta; sin tarjeta manda el manejador de sección.
+    BackHandler(enabled = rescheduling != null || expandedKey != null) {
+        if (rescheduling != null) rescheduling = null
+        else expandedKey = null
+    }
 
     Scaffold(
         containerColor = CrmColors.GlobalBackground,
@@ -5918,21 +5945,17 @@ private fun CreateAppointmentDialog(
     )
 }
 
-// ------------------------------------------------ configuración v27
+// ------------------------------------------------ configuración
 /**
- * Configuración completa y ordenada como escritorio (v2.5.1, Hugo:
- * "le hacen falta muchas cosas que tiene la versión de escritorio y
- * aquí en la app todo se mira desordenado"). Mismos grupos y nombres
- * cortos del menú de escritorio (index.html settingsMenu):
- * Preferencias (Sistema y Apariencia, Información del Negocio,
- * Horarios de Atención), Personalización del Bot (Variables
- * Dinámicas, Manejo de Errores, Recordatorio de citas), Respaldo
- * (Respaldo y Restauración, Token del panel, Exportar contactos),
- * Móvil (bot, URL, túnel, vinculado) y Contactos, que se queda en
- * Configuración > Contactos. Cada dato en su fila etiqueta/valor
- * dentro de tarjeta; la URL va una sola vez, en su fila, sin
- * partirse feo. Sin la guía inicial que Hugo eliminó en
- * escritorio y sin cerrar la sesión de WhatsApp (no se expone).
+ * Configuración como escritorio tras v28-v32 (v2.6.2): Preferencias
+ * (Modo Oscuro directo en el menú, Negocio, Horarios con zona
+ * horaria arriba y recordatorio al final), Personalización del Bot
+ * (Variables solo personalizadas + referencia «Del sistema»,
+ * Mensajes del sistema completo), Datos (Respaldo en una tarjeta
+ * con contactos adentro), Móvil sin título de grupo (Tu teléfono y
+ * Cloudflare) y Contactos donde ya estaba en la app. Sin Descargar
+ * APK ni QR de vinculación en la app (no se exponen por diseño) y
+ * sin cerrar la sesión de WhatsApp.
  */
 @Composable
 private fun ConfigGroupTitle(text: String) {
@@ -5951,11 +5974,14 @@ private fun ConfigCard(
 ) {
     SectionCard {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-            Text(text = title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
-            if (subtitle.isNotBlank()) {
-                Text(text = subtitle, fontSize = 13.sp, color = CrmColors.TextSecondary)
+            // v2.6.2: sin título repetido cabecera+tarjeta.
+            if (title.isNotBlank()) {
+                Text(text = title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
+                if (subtitle.isNotBlank()) {
+                    Text(text = subtitle, fontSize = 13.sp, color = CrmColors.TextSecondary)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
             }
-            Spacer(modifier = Modifier.height(10.dp))
             content()
         }
     }
@@ -6061,7 +6087,9 @@ private fun ConfigMenuRow(icon: @Composable () -> Unit, title: String, subtitle:
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
-            Text(text = subtitle, fontSize = 13.sp, color = CrmColors.TextSecondary)
+            if (subtitle.isNotBlank()) {
+                Text(text = subtitle, fontSize = 13.sp, color = CrmColors.TextSecondary)
+            }
         }
         Text(text = "›", fontSize = 22.sp, color = CrmColors.TextSecondary)
     }
@@ -6089,9 +6117,10 @@ fun ConfigScreen(
     onThemeModeChange: (String) -> Unit = {},
     onRefresh: () -> Unit,
     onSavePatch: (String, String) -> Unit,
+    onSaveSystemMessage: (String, String, (Boolean) -> Unit) -> Unit = { _, _, cb -> cb(false) },
+    onSaveGlobalErrors: (GlobalErrors, (Boolean) -> Unit) -> Unit = { _, cb -> cb(false) },
     onRestartTunnel: () -> Unit,
-    onSavePublicUrl: (String) -> Unit = {},
-    onSaveTunnelSettings: (Boolean, String) -> Unit = { _, _ -> },
+    onSaveCloudflare: (Boolean, String, String, Boolean, Boolean) -> Unit = { _, _, _, _, _ -> },
     onDownloadBackup: (Uri) -> Unit = {},
     onDownloadBackupFile: (String, Uri) -> Unit = { _, _ -> },
     onRestoreBackup: (Uri) -> Unit = {},
@@ -6108,12 +6137,23 @@ fun ConfigScreen(
     var confirmRestoreUri by remember { mutableStateOf<Uri?>(null) }
     var confirmRestoreLocal by remember { mutableStateOf<String?>(null) }
     var pendingBackupName by remember { mutableStateOf<String?>(null) }
-    // v2.5.5: null = menu de ajustes como escritorio; con valor,
-    // solo ese ajuste en su vista propia con regreso.
+    // v2.6.2 (paridad escritorio v32): null = menú; con valor, esa
+    // subsección. Páginas: negocio, horarios, variables, mensajes,
+    // respaldo, movil. Sistema/token/exportar/errores/recordatorio/
+    // URL/túnel/teléfono ya no son páginas: viven donde dice el mapa.
     var configPage by remember { mutableStateOf<String?>(null) }
 
-    // Archivos con SAF: el teléfono sí da selector (CreateDocument /
-    // OpenDocument), sin permisos de almacenamiento.
+    // v2.6.2 (bug de Hugo): atrás desde una subsección vuelve al
+    // menú de Configuración, no sale de la app. Los diálogos de
+    // confirmación traen su propio regreso encima.
+    BackHandler(enabled = configPage != null) { configPage = null }
+
+    // La lista de copias se carga sola al abrir Respaldo (v32),
+    // sin botón de actualizar.
+    LaunchedEffect(configPage) {
+        if (configPage == "respaldo") onRefreshBackups()
+    }
+
     val backupCreateLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument()
     ) { uri -> if (uri != null) onDownloadBackup(uri) }
@@ -6136,7 +6176,7 @@ fun ConfigScreen(
             onDismissRequest = { confirmUnlink = false },
             title = { Text("Desvincular este teléfono") },
             text = {
-                Text("El bot dejará de hablar con esta app y tendrás que escanear un QR nuevo en Configuración > Móvil para volver a vincularla. ¿Seguro?")
+                Text("El bot dejará de hablar con esta app y tendrás que escanear un QR nuevo en Configuración > Móvil del panel de escritorio para volver a vincularla. ¿Seguro?")
             },
             confirmButton = {
                 TextButton(onClick = { confirmUnlink = false; onUnlink() }) {
@@ -6150,7 +6190,6 @@ fun ConfigScreen(
             }
         )
     }
-    // Misma confirmación que escritorio (settings.js RESTORE_CONFIRM).
     val restoreConfirmText = "Esto reemplaza tus datos actuales por los del respaldo. " +
         "Se guardará una copia de seguridad de hoy para poder volver atrás. ¿Continuar?"
     if (confirmRestoreUri != null) {
@@ -6195,13 +6234,13 @@ fun ConfigScreen(
     Scaffold(containerColor = CrmColors.GlobalBackground, topBar = {
         SectionTopBar(
             title = when (configPage) {
-                "sistema" -> "Sistema y Apariencia"; "negocio" -> "Información del Negocio"
-                "horarios" -> "Horarios de Atención"; "variables" -> "Variables Dinámicas"
-                "errores" -> "Manejo de Errores"; "recordatorio" -> "Recordatorio de citas"
-                "respaldo" -> "Respaldo y Restauración"; "token" -> "Token del panel"
-                "exportar" -> "Exportar contactos"; "bot" -> "Bot y conexión"
-                "url" -> "URL pública de Cloudflare"; "tunel" -> "Túnel automático"
-                "telefono" -> "Este teléfono"; else -> "Configuración"
+                "negocio" -> "Información del Negocio"
+                "horarios" -> "Horarios de Atención"
+                "variables" -> "Variables Dinámicas"
+                "mensajes" -> "Mensajes del sistema"
+                "respaldo" -> "Respaldo y Restauración"
+                "movil" -> "Móvil"
+                else -> "Configuración"
             },
             onRefresh = onRefresh,
             onBack = if (configPage != null) ({ configPage = null }) else null
@@ -6219,190 +6258,243 @@ fun ConfigScreen(
                     isEmpty = settings == null
                 )
 
-
-                // v2.5.5 menu como escritorio: grupos y filas; tocar
-                // entra a ese ajuste. Contactos va en su fila de abajo.
+                // Menú como escritorio v32: Preferencias,
+                // Personalización del Bot y Datos; Móvil sin título
+                // de grupo y Contactos donde ya estaba en la app.
                 if (configPage == null) {
                     ConfigGroupTitle("PREFERENCIAS")
                     ConfigMenuGroup(listOf(
-                        { ConfigMenuRow({ WaPhoneIcon(CrmColors.PrimaryDark, 20.dp) }, "Sistema y Apariencia", "Tema, zona horaria y notificaciones") { configPage = "sistema" } },
+                        {
+                            // Modo Oscuro directo en el menú, sin
+                            // pantalla Sistema y Apariencia y sin
+                            // prometer notificaciones.
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(38.dp)
+                                        .background(CrmColors.PrimarySoft, RoundedCornerShape(11.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) { WaPhoneIcon(CrmColors.PrimaryDark, 20.dp) }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = "Modo Oscuro", fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp, color = CrmColors.TextPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = BotSections.darkModeSwitchChecked(
+                                        themeMode, isSystemInDarkTheme()
+                                    ),
+                                    onCheckedChange = { checked ->
+                                        onThemeModeChange(
+                                            BotSections.themeModeForDarkSwitch(checked)
+                                        )
+                                    }
+                                )
+                            }
+                        },
                         { ConfigMenuRow({ WaShopIcon(CrmColors.PrimaryDark, 20.dp) }, "Información del Negocio", "Nombre, asesor y ubicación") { configPage = "negocio" } },
-                        { ConfigMenuRow({ WaCalendarIcon(CrmColors.PrimaryDark, 20.dp) }, "Horarios de Atención", "Días y horas en que el bot atiende") { configPage = "horarios" } }
+                        { ConfigMenuRow({ WaCalendarIcon(CrmColors.PrimaryDark, 20.dp) }, "Horarios de Atención", "Días, horas, zona horaria y recordatorio") { configPage = "horarios" } }
                     ))
                     ConfigGroupTitle("PERSONALIZACIÓN DEL BOT")
                     ConfigMenuGroup(listOf(
                         { ConfigMenuRow({ WaEditSquareIcon(CrmColors.PrimaryDark, 20.dp) }, "Variables Dinámicas", "Datos que el bot usa en sus mensajes") { configPage = "variables" } },
-                        { ConfigMenuRow({ WaBoltIcon(CrmColors.PrimaryDark, 20.dp) }, "Manejo de Errores", "Qué hace el bot cuando no entiende") { configPage = "errores" } },
-                        { ConfigMenuRow({ WaBellIcon(CrmColors.PrimaryDark, 20.dp) }, "Recordatorio de citas", "Mueve al cliente a un paso a su hora") { configPage = "recordatorio" } }
+                        { ConfigMenuRow({ WaBoltIcon(CrmColors.PrimaryDark, 20.dp) }, "Mensajes del sistema", "Textos automáticos que recibe el cliente") { configPage = "mensajes" } }
                     ))
-                    ConfigGroupTitle("RESPALDO")
+                    ConfigGroupTitle("DATOS")
                     ConfigMenuGroup(listOf(
-                        { ConfigMenuRow({ WaDocIcon(CrmColors.PrimaryDark, 20.dp) }, "Respaldo y Restauración", "Descargar o cargar los datos del bot") { configPage = "respaldo" } },
-                        { ConfigMenuRow({ WaSearchIcon(CrmColors.PrimaryDark, 20.dp) }, "Token del panel", "Consultar el token de acceso") { configPage = "token" } },
-                        { ConfigMenuRow({ WaContactIcon(CrmColors.PrimaryDark, 20.dp) }, "Exportar contactos", "Descargar los contactos en Excel") { configPage = "exportar" } }
+                        { ConfigMenuRow({ WaDocIcon(CrmColors.PrimaryDark, 20.dp) }, "Respaldo y Restauración", "Respaldo, restauración y contactos") { configPage = "respaldo" } }
                     ))
-                    ConfigGroupTitle("MÓVIL")
                     ConfigMenuGroup(listOf(
-                        { ConfigMenuRow({ WaWhatsAppIcon(CrmColors.PrimaryDark, 20.dp) }, "Bot y conexión", "Estado del bot y de este teléfono") { configPage = "bot" } },
-                        { ConfigMenuRow({ WaShareIcon(CrmColors.PrimaryDark, 20.dp) }, "URL pública de Cloudflare", "La app se conecta a esta dirección") { configPage = "url" } },
-                        { ConfigMenuRow({ WaBoltIcon(CrmColors.PrimaryDark, 20.dp) }, "Túnel automático", "Cloudflare al arrancar el bot") { configPage = "tunel" } },
-                        { ConfigMenuRow({ WaPhoneIcon(CrmColors.PrimaryDark, 20.dp) }, "Este teléfono", "Vinculación de la app") { configPage = "telefono" } }
+                        { ConfigMenuRow({ WaPhoneIcon(CrmColors.PrimaryDark, 20.dp) }, "Móvil", "Cloudflare y este teléfono") { configPage = "movil" } }
                     ))
-                }
-
-                // ---------- Contactos (se queda aquí, v2.5.0)
-                if (configPage == null) {
-                SectionCard(onClick = onOpenContacts) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier.size(38.dp)
-                                .background(CrmColors.PrimarySoft, RoundedCornerShape(11.dp)),
-                            contentAlignment = Alignment.Center
-                        ) { StepTypeIcon(type = "filtro", color = CrmColors.PrimaryDark, iconSize = 20.dp) }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "Contactos", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
-                            Text(text = "Contactos guardados del bot", fontSize = 13.sp, color = CrmColors.TextSecondary)
-                        }
-                        Text(text = "›", fontSize = 20.sp, color = CrmColors.TextSecondary)
-                    }
-                }
-                }
-
-                // ---------- Preferencias (sin encabezado propio: el
-                // menu de arriba ya trae cada grupo una sola vez;
-                // v2.6.0, Hugo: salian repetidos y vacios al final)
-                                if (configPage == "sistema") {
-                ConfigCard("Sistema y Apariencia", "Tema y zona horaria") {
-                    Text(text = "Modo Oscuro", fontSize = 15.sp, color = CrmColors.TextPrimary)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ConfigChoiceChips(
-                        options = listOf(
-                            BotSections.THEME_SISTEMA to "Como el teléfono",
-                            BotSections.THEME_CLARO to "Claro",
-                            BotSections.THEME_OSCURO to "Oscuro"
-                        ),
-                        selected = themeMode,
-                        onSelect = onThemeModeChange
-                    )
-                    if (settings != null) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(text = "Zona Horaria", fontSize = 15.sp, color = CrmColors.TextPrimary)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        var timezone by remember(settings) { mutableStateOf(settings.timezone) }
-                        ConfigChoiceChips(
-                            options = BotSections.TIMEZONES,
-                            selected = timezone,
-                            onSelect = { timezone = it }
-                        )
-                        if (BotSections.TIMEZONES.none { it.first == settings.timezone }) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            ConfigRow("Guardada", settings.timezone)
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        ConfigSaveButton("Guardar zona horaria", timezone != settings.timezone && !sections.saving) {
-                            onSavePatch(
-                                BotSections.buildSettingsPatchBody(
-                                    timezone, settings.scheduleActive,
-                                    settings.businessName, settings.advisorName, settings.address
-                                ),
-                                "Zona horaria guardada"
-                            )
+                    // Contactos se queda aquí, como ya estaba en la app.
+                    SectionCard(onClick = onOpenContacts) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier.size(38.dp)
+                                    .background(CrmColors.PrimarySoft, RoundedCornerShape(11.dp)),
+                                contentAlignment = Alignment.Center
+                            ) { StepTypeIcon(type = "filtro", color = CrmColors.PrimaryDark, iconSize = 20.dp) }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Contactos", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CrmColors.TextPrimary)
+                                Text(text = "Contactos guardados del bot", fontSize = 13.sp, color = CrmColors.TextSecondary)
+                            }
+                            Text(text = "›", fontSize = 20.sp, color = CrmColors.TextSecondary)
                         }
                     }
-                }
                 }
 
                 if (settings != null) {
                     if (configPage == "negocio") {
-                    ConfigCard("Información del Negocio", "Nombre, asesor y ubicación") {
-                        var businessName by remember(settings) { mutableStateOf(settings.businessName) }
-                        var advisorName by remember(settings) { mutableStateOf(settings.advisorName) }
-                        var address by remember(settings) { mutableStateOf(settings.address) }
-                        SectionTextField(value = businessName, onValueChange = { businessName = it }, label = "Nombre del Negocio {{negocio}}")
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SectionTextField(value = advisorName, onValueChange = { advisorName = it }, label = "Asesor / Vendedor {{asesor}}")
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SectionTextField(value = address, onValueChange = { address = it }, label = "Ubicación / Sucursal {{ubicacion}}", singleLine = false)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        ConfigSaveButton("Guardar negocio", !sections.saving) {
-                            onSavePatch(
-                                BotSections.buildSettingsPatchBody(
-                                    settings.timezone, settings.scheduleActive,
-                                    businessName, advisorName, address
-                                ),
-                                "Negocio guardado"
-                            )
-                        }
-                    }
-                    }
-
-                    if (configPage == "horarios") {
-                    ConfigCard("Horarios de Atención", "Días y horas en que el bot atiende") {
-                        var days by remember(settings) { mutableStateOf(settings.scheduleDays) }
-                        val dayNames = BotSections.SCHEDULE_DAYS.toMap()
-                        days.forEachIndexed { index, day ->
-                            if (index > 0) {
-                                Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 8.dp))
-                            }
-                            ConfigSwitchRow(dayNames[day.day] ?: "Día ${day.day}", day.active) { active ->
-                                days = days.map { if (it.day == day.day) it.copy(active = active) else it }
-                            }
-                            if (day.active) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        SectionTextField(
-                                            value = day.start,
-                                            onValueChange = { v ->
-                                                days = days.map { if (it.day == day.day) it.copy(start = v) else it }
-                                            },
-                                            label = "Apertura"
-                                        )
-                                    }
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        SectionTextField(
-                                            value = day.end,
-                                            onValueChange = { v ->
-                                                days = days.map { if (it.day == day.day) it.copy(end = v) else it }
-                                            },
-                                            label = "Cierre"
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                SectionTextField(
-                                    value = day.offlineMessage,
-                                    onValueChange = { v ->
-                                        days = days.map { if (it.day == day.day) it.copy(offlineMessage = v) else it }
-                                    },
-                                    label = "Mensaje de ausencia",
-                                    singleLine = false
+                        ConfigCard("") {
+                            var businessName by remember(settings) { mutableStateOf(settings.businessName) }
+                            var advisorName by remember(settings) { mutableStateOf(settings.advisorName) }
+                            var address by remember(settings) { mutableStateOf(settings.address) }
+                            SectionTextField(value = businessName, onValueChange = { businessName = it }, label = "Nombre del Negocio {{negocio}}")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SectionTextField(value = advisorName, onValueChange = { advisorName = it }, label = "Asesor / Vendedor {{asesor}}")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SectionTextField(value = address, onValueChange = { address = it }, label = "Ubicación / Sucursal {{ubicacion}}", singleLine = false)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ConfigSaveButton("Guardar negocio", !sections.saving) {
+                                onSavePatch(
+                                    BotSections.buildSettingsPatchBody(
+                                        settings.timezone, settings.scheduleActive,
+                                        businessName, advisorName, address
+                                    ),
+                                    "Negocio guardado"
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        val hoursOk = days.filter { it.active }
-                            .all { BotSections.isValidTime(it.start) && BotSections.isValidTime(it.end) }
-                        if (!hoursOk) {
-                            Text(
-                                text = "Horas en formato HH:MM, p. ej. 09:00.",
-                                fontSize = 13.sp, color = CrmColors.ErrorRed
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                        }
-                        ConfigSaveButton("Guardar horarios", hoursOk && !sections.saving) {
-                            onSavePatch(BotSections.buildSchedulePatchBody(days), "Horarios guardados")
-                        }
-                    }
                     }
 
-                    // ---------- Personalización del Bot
-                                        if (configPage == "variables") {
-                    ConfigCard("Variables Dinámicas", "Datos que el bot usa en sus mensajes") {
+                    if (configPage == "horarios") {
+                        // Zona horaria arriba, donde importa la hora.
+                        ConfigCard("") {
+                            Text(text = "Zona Horaria", fontSize = 15.sp, color = CrmColors.TextPrimary)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            var timezone by remember(settings) { mutableStateOf(settings.timezone) }
+                            ConfigChoiceChips(
+                                options = BotSections.TIMEZONES,
+                                selected = timezone,
+                                onSelect = { timezone = it }
+                            )
+                            if (BotSections.TIMEZONES.none { it.first == settings.timezone }) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                ConfigRow("Guardada", settings.timezone)
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ConfigSaveButton("Guardar zona horaria", timezone != settings.timezone && !sections.saving) {
+                                onSavePatch(
+                                    BotSections.buildSettingsPatchBody(
+                                        timezone, settings.scheduleActive,
+                                        settings.businessName, settings.advisorName, settings.address
+                                    ),
+                                    "Zona horaria guardada"
+                                )
+                            }
+                        }
+                        ConfigCard("") {
+                            var days by remember(settings) { mutableStateOf(settings.scheduleDays) }
+                            val dayNames = BotSections.SCHEDULE_DAYS.toMap()
+                            days.forEachIndexed { index, day ->
+                                if (index > 0) {
+                                    Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 8.dp))
+                                }
+                                ConfigSwitchRow(dayNames[day.day] ?: "Día ${day.day}", day.active) { active ->
+                                    days = days.map { if (it.day == day.day) it.copy(active = active) else it }
+                                }
+                                if (day.active) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            SectionTextField(
+                                                value = day.start,
+                                                onValueChange = { v ->
+                                                    days = days.map { if (it.day == day.day) it.copy(start = v) else it }
+                                                },
+                                                label = "Apertura"
+                                            )
+                                        }
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            SectionTextField(
+                                                value = day.end,
+                                                onValueChange = { v ->
+                                                    days = days.map { if (it.day == day.day) it.copy(end = v) else it }
+                                                },
+                                                label = "Cierre"
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    SectionTextField(
+                                        value = day.offlineMessage,
+                                        onValueChange = { v ->
+                                            days = days.map { if (it.day == day.day) it.copy(offlineMessage = v) else it }
+                                        },
+                                        label = "Mensaje de ausencia (solo este día)",
+                                        singleLine = false
+                                    )
+                                    Text(
+                                        text = "Si lo dejas en blanco, se usa el general de Mensajes del sistema → Fuera de horario.",
+                                        fontSize = 13.sp, color = CrmColors.TextSecondary
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            val hoursOk = days.filter { it.active }
+                                .all { BotSections.isValidTime(it.start) && BotSections.isValidTime(it.end) }
+                            if (!hoursOk) {
+                                Text(
+                                    text = "Horas en formato HH:MM, p. ej. 09:00.",
+                                    fontSize = 13.sp, color = CrmColors.ErrorRed
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                            }
+                            ConfigSaveButton("Guardar horarios", hoursOk && !sections.saving) {
+                                onSavePatch(BotSections.buildSchedulePatchBody(days), "Horarios guardados")
+                            }
+                        }
+                        // Recordatorio automático al final de Horarios,
+                        // ya no sección aparte.
+                        ConfigCard("Recordatorio automático") {
+                            var schActive by remember(settings) { mutableStateOf(settings.schedulerActive) }
+                            var schTime by remember(settings) {
+                                mutableStateOf(settings.schedulerTime.ifEmpty { "09:00" })
+                            }
+                            var schStep by remember(settings) { mutableStateOf(settings.schedulerTargetStep) }
+                            var schReactivate by remember(settings) {
+                                mutableStateOf(settings.schedulerReactivateBot)
+                            }
+                            ConfigSwitchRow("Recordatorio activo", schActive) { schActive = it }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SectionTextField(
+                                value = schTime,
+                                onValueChange = { schTime = it },
+                                label = "Hora de envío (HH:MM)"
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            DestinationPicker(
+                                value = schStep,
+                                onValueChange = { schStep = it },
+                                steps = steps,
+                                label = "Mover a"
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            ConfigSwitchRow("Reactivar bot con el recordatorio", schReactivate) {
+                                schReactivate = it
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            val schOk = !schActive ||
+                                (BotSections.isValidTime(schTime) && schStep.isNotBlank())
+                            ConfigSaveButton("Guardar recordatorio", schOk && !sections.saving) {
+                                onSavePatch(
+                                    BotSections.buildSchedulerPatchBody(
+                                        schActive, schTime, schStep, schReactivate
+                                    ),
+                                    "Recordatorio guardado"
+                                )
+                            }
+                        }
+                    }
+
+                    if (configPage == "variables") {
+                        Text(
+                            text = "Textos reutilizables en tu flujo.",
+                            fontSize = 13.sp, color = CrmColors.TextSecondary,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+                        // Solo personalizadas con tarjeta; las de
+                        // negocio se editan en su pantalla y ya no se
+                        // repiten aquí.
                         val editable = settings.customVars.filter {
                             !it.system && it.key !in BotSections.BUSINESS_VAR_KEYS
                         }
@@ -6411,454 +6503,355 @@ fun ConfigScreen(
                         var newValue by remember { mutableStateOf("") }
                         if (vars.isEmpty()) {
                             Text(
-                                text = "Sin variables propias todavía.",
+                                text = "Sin variables personalizadas. Crea una abajo.",
                                 fontSize = 14.sp, color = CrmColors.TextSecondary
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
                         }
-                        vars.forEachIndexed { index, v ->
-                            if (index > 0) Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = "{{${v.key}}}", fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                                color = CrmColors.PrimaryDark
-                            )
-                            if (v.desc.isNotBlank()) {
-                                Text(text = v.desc, fontSize = 13.sp, color = CrmColors.TextSecondary)
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            SectionTextField(
-                                value = v.value,
-                                onValueChange = { value ->
-                                    vars = vars.map { if (it.key == v.key) it.copy(value = value) else it }
-                                },
-                                label = "Valor",
-                                singleLine = false
-                            )
-                        }
-                        Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 12.dp))
-                        Text(text = "Nueva variable", fontSize = 15.sp, color = CrmColors.TextPrimary)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        SectionTextField(value = newKey, onValueChange = { newKey = it }, label = "Nombre (p. ej. catalogo)")
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SectionTextField(value = newValue, onValueChange = { newValue = it }, label = "Valor", singleLine = false)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        val newKeyNorm = BotSections.normalizeVarKey(newKey)
-                        ConfigSaveButton("Guardar variables", !sections.saving) {
-                            val all = if (newKeyNorm.isNotEmpty()) {
-                                vars.filter { it.key != newKeyNorm } +
-                                    CustomVar(newKeyNorm, newValue, "", false)
-                            } else vars
-                            onSavePatch(BotSections.buildCustomVarsPatchBody(all), "Variables guardadas")
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Las de sistema ({{saludo}}, {{nombre}}…) y las de negocio se llenan solas. " +
-                                "Borrar una variable no se puede desde la app: el bot fusiona los ajustes y no quita claves.",
-                            fontSize = 13.sp, color = CrmColors.TextSecondary
-                        )
-                    }
-                    }
-
-                    if (configPage == "errores") {
-                    ConfigCard("Manejo de Errores", "Qué hace el bot cuando no entiende") {
-                        val initial = settings.globalErrors ?: GlobalErrors(
-                            active = true,
-                            menu = ErrorRule(3, "", "", "", ""),
-                            name = ErrorRule(3, "", "", "", ""),
-                            date = ErrorRule(3, "", "", "", ""),
-                            mediaAudio = "", mediaImage = ""
-                        )
-                        var ge by remember(settings) { mutableStateOf(initial) }
-                        var errTab by remember { mutableStateOf("menu") }
-                        ConfigSwitchRow("Validaciones Activas", ge.active) { ge = ge.copy(active = it) }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(
-                                "menu" to "Menú", "name" to "Nombre",
-                                "date" to "Fecha", "media" to "Media"
-                            ).forEach { (tab, label) ->
-                                val selected = errTab == tab
+                        vars.forEach { v ->
+                            ConfigCard("") {
                                 Text(
-                                    text = label, fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selected) Color.White else CrmColors.PrimaryDark,
-                                    modifier = Modifier
-                                        .background(
-                                            if (selected) CrmColors.BrandGreen else CrmColors.PrimarySoft,
-                                            RoundedCornerShape(999.dp)
-                                        )
-                                        .clickable { errTab = tab }
-                                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                                    text = "{{${v.key}}}", fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold, color = CrmColors.PrimaryDark
                                 )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        @Composable
-                        fun ErrorRuleEditor(
-                            rule: ErrorRule,
-                            hint: String,
-                            onChange: (ErrorRule) -> Unit
-                        ) {
-                            Text(text = hint, fontSize = 13.sp, color = CrmColors.TextSecondary)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(text = "Límite", fontSize = 14.sp, color = CrmColors.TextPrimary)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            ConfigChoiceChips(
-                                options = listOf(
-                                    "1" to "1 Intento", "2" to "2 Intentos", "3" to "3 Intentos"
-                                ),
-                                selected = rule.tries.coerceIn(1, 3).toString(),
-                                onSelect = { onChange(rule.copy(tries = it.toInt())) }
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            DestinationPicker(
-                                value = rule.fallback,
-                                onValueChange = { onChange(rule.copy(fallback = it)) },
-                                steps = steps,
-                                label = "Mover a"
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SectionTextField(
-                                value = rule.err1,
-                                onValueChange = { onChange(rule.copy(err1 = it)) },
-                                label = "Mensaje de Error 1", singleLine = false
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SectionTextField(
-                                value = rule.err2,
-                                onValueChange = { onChange(rule.copy(err2 = it)) },
-                                label = "Mensaje de Error 2", singleLine = false
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SectionTextField(
-                                value = rule.err3,
-                                onValueChange = { onChange(rule.copy(err3 = it)) },
-                                label = "Mensaje de Error 3", singleLine = false
-                            )
-                        }
-                        when (errTab) {
-                            "menu" -> ErrorRuleEditor(
-                                ge.menu,
-                                "Cuando el cliente no elige una opción válida."
-                            ) { ge = ge.copy(menu = it) }
-                            "name" -> ErrorRuleEditor(
-                                ge.name,
-                                "Cuando el cliente pone números o símbolos en su nombre."
-                            ) { ge = ge.copy(name = it) }
-                            "date" -> ErrorRuleEditor(
-                                ge.date,
-                                "Cuando el formato de fecha es incorrecto."
-                            ) { ge = ge.copy(date = it) }
-                            else -> {
-                                Text(
-                                    text = "Respuestas si envía contenido multimedia.",
-                                    fontSize = 13.sp, color = CrmColors.TextSecondary
+                                Spacer(modifier = Modifier.height(6.dp))
+                                SectionTextField(
+                                    value = v.desc,
+                                    onValueChange = { desc ->
+                                        vars = vars.map { if (it.key == v.key) it.copy(desc = desc) else it }
+                                    },
+                                    label = "¿Para qué sirve?"
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 SectionTextField(
-                                    value = ge.mediaAudio,
-                                    onValueChange = { ge = ge.copy(mediaAudio = it) },
-                                    label = "Mensaje al recibir Audio / Nota de Voz",
-                                    singleLine = false
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                SectionTextField(
-                                    value = ge.mediaImage,
-                                    onValueChange = { ge = ge.copy(mediaImage = it) },
-                                    label = "Mensaje al recibir Imagen / Video (Sin texto)",
+                                    value = v.value,
+                                    onValueChange = { value ->
+                                        vars = vars.map { if (it.key == v.key) it.copy(value = value) else it }
+                                    },
+                                    label = "Valor de la variable",
                                     singleLine = false
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        ConfigSaveButton("Guardar errores", !sections.saving) {
-                            onSavePatch(BotSections.buildGlobalErrorsPatchBody(ge), "Errores guardados")
-                        }
-                    }
-                    }
-
-                    if (configPage == "recordatorio") {
-                    ConfigCard("Recordatorio de citas", "Mueve al cliente a un paso a su hora") {
-                        var schActive by remember(settings) { mutableStateOf(settings.schedulerActive) }
-                        var schTime by remember(settings) {
-                            mutableStateOf(settings.schedulerTime.ifEmpty { "09:00" })
-                        }
-                        var schStep by remember(settings) { mutableStateOf(settings.schedulerTargetStep) }
-                        var schReactivate by remember(settings) {
-                            mutableStateOf(settings.schedulerReactivateBot)
-                        }
-                        ConfigSwitchRow("Recordatorio activo", schActive) { schActive = it }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SectionTextField(
-                            value = schTime,
-                            onValueChange = { schTime = it },
-                            label = "Hora de envío (HH:MM)"
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        DestinationPicker(
-                            value = schStep,
-                            onValueChange = { schStep = it },
-                            steps = steps,
-                            label = "Mover a"
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        ConfigSwitchRow("Reactivar bot con el recordatorio", schReactivate) {
-                            schReactivate = it
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        val schOk = !schActive ||
-                            (BotSections.isValidTime(schTime) && schStep.isNotBlank())
-                        ConfigSaveButton("Guardar recordatorio", schOk && !sections.saving) {
-                            onSavePatch(
-                                BotSections.buildSchedulerPatchBody(
-                                    schActive, schTime, schStep, schReactivate
-                                ),
-                                "Recordatorio guardado"
-                            )
-                        }
-                    }
-                    }
-
-                    // ---------- Respaldo
-                                        if (configPage == "respaldo") {
-                    ConfigCard("Respaldo y Restauración", "Descargar o cargar los datos del bot") {
-                        ConfigRow("Descargar respaldo", "crm.db")
-                        Text(
-                            text = "Todos los datos del bot en un archivo. No incluye la sesión de WhatsApp.",
-                            fontSize = 13.sp, color = CrmColors.TextSecondary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        ConfigSaveButton("Descargar crm.db", !sections.saving) {
-                            backupCreateLauncher.launch("crm.db")
-                        }
-                        Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 12.dp))
-                        ConfigRow("Cargar respaldo", "crm.db")
-                        Text(
-                            text = "Se revisa el archivo y se guarda copia de tus datos actuales antes de reemplazar.",
-                            fontSize = 13.sp, color = CrmColors.TextSecondary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        ConfigSaveButton("Elegir archivo crm.db", !sections.saving) {
-                            restoreOpenLauncher.launch(arrayOf("*/*"))
-                        }
-                        Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 12.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Respaldos automáticos", fontSize = 15.sp,
-                                    color = CrmColors.TextPrimary
-                                )
-                                Text(
-                                    text = "Copia diaria automática. Se conservan 14.",
-                                    fontSize = 13.sp, color = CrmColors.TextSecondary
-                                )
+                        ConfigCard("Nueva variable") {
+                            SectionTextField(value = newKey, onValueChange = { newKey = it }, label = "Nombre (p. ej. catalogo)")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SectionTextField(value = newValue, onValueChange = { newValue = it }, label = "Valor", singleLine = false)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            val newKeyNorm = BotSections.normalizeVarKey(newKey)
+                            ConfigSaveButton("Guardar variables", !sections.saving) {
+                                val all = if (newKeyNorm.isNotEmpty()) {
+                                    vars.filter { it.key != newKeyNorm } +
+                                        CustomVar(newKeyNorm, newValue, "", false)
+                                } else vars
+                                onSavePatch(BotSections.buildCustomVarsPatchBody(all), "Variables guardadas")
                             }
+                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Actualizar lista", fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold, color = CrmColors.PrimaryDark,
-                                modifier = Modifier
-                                    .background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
-                                    .clickable { onRefreshBackups() }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        if (sections.backups.isEmpty()) {
-                            Text(
-                                text = if (sections.backupsLoaded) {
-                                    "Todavía no hay copias automáticas. La primera se guarda al arrancar el bot."
-                                } else {
-                                    "Cargando copias…"
-                                },
+                                text = "Borrar una variable no se puede desde la app: el bot fusiona los ajustes y no quita claves.",
                                 fontSize = 13.sp, color = CrmColors.TextSecondary
                             )
                         }
-                        sections.backups.forEach { backup ->
-                            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                                Text(
-                                    text = backup.name, fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
-                                val kb = maxOf(1L, backup.sizeBytes / 1024)
-                                Text(
-                                    text = "$kb KB" +
-                                        if (backup.kind == "antes-de-restaurar") " · antes de restaurar" else "",
-                                    fontSize = 12.sp, color = CrmColors.TextSecondary
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ConfigGroupTitle("DEL SISTEMA")
+                        ConfigCard("") {
+                            BotSections.SYSTEM_VAR_REFERENCE.forEachIndexed { index, (key, desc) ->
+                                if (index > 0) {
+                                    Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 6.dp))
+                                }
+                                Row(modifier = Modifier.fillMaxWidth()) {
                                     Text(
-                                        text = "Descargar", fontSize = 13.sp,
+                                        text = "{{$key}}", fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold, color = CrmColors.PrimaryDark,
-                                        modifier = Modifier
-                                            .background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
-                                            .clickable(enabled = !sections.saving) {
-                                                pendingBackupName = backup.name
-                                                backupFileCreateLauncher.launch(backup.name)
-                                            }
-                                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                                        modifier = Modifier.weight(0.42f)
                                     )
                                     Text(
-                                        text = "Restaurar", fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold, color = CrmColors.ErrorRed,
-                                        modifier = Modifier
-                                            .background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
-                                            .clickable(enabled = !sections.saving) {
-                                                confirmRestoreLocal = backup.name
-                                            }
-                                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                                        text = desc, fontSize = 13.sp,
+                                        color = CrmColors.TextSecondary,
+                                        modifier = Modifier.weight(0.58f)
                                     )
                                 }
                             }
                         }
                     }
-                    }
 
-                    if (configPage == "token") {
-                    ConfigCard("Token del panel", "Consultar el token de acceso") {
-                        ConfigRow("API_TOKEN", "En tu .env")
-                        Text(
-                            text = "Guardado en tu archivo .env (línea API_TOKEN). No se muestra aquí por seguridad.",
-                            fontSize = 13.sp, color = CrmColors.TextSecondary
+                    if (configPage == "mensajes") {
+                        SystemMessagesSection(
+                            sections = sections,
+                            steps = steps,
+                            onSaveSystemMessage = onSaveSystemMessage,
+                            onSaveGlobalErrors = onSaveGlobalErrors
                         )
                     }
-                    }
 
-                    if (configPage == "exportar") {
-                    ConfigCard("Exportar contactos", "Descargar los contactos en Excel") {
-                        ConfigRow("Exportar contactos", "contactos.xlsx")
-                        Text(
-                            text = "Todos tus contactos en Excel.",
-                            fontSize = 13.sp, color = CrmColors.TextSecondary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        ConfigSaveButton("Descargar contactos.xlsx", !sections.saving) {
-                            exportCreateLauncher.launch("contactos.xlsx")
+                    if (configPage == "respaldo") {
+                        // Una sola tarjeta: descargar/cargar, copias
+                        // automáticas y contactos adentro.
+                        ConfigCard("") {
+                            ConfigSaveButton("Descargar crm.db", !sections.saving) {
+                                backupCreateLauncher.launch("crm.db")
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            ConfigSaveButton("Cargar crm.db", !sections.saving) {
+                                restoreOpenLauncher.launch(arrayOf("*/*"))
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Al cargar se revisa el archivo y se guarda copia de tus datos actuales antes de reemplazar. No incluye la sesión de WhatsApp.",
+                                fontSize = 13.sp, color = CrmColors.TextSecondary
+                            )
+                            Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 12.dp))
+                            Text(
+                                text = "Copias automáticas", fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary
+                            )
+                            Text(
+                                text = "Copia diaria automática. Se conservan 14.",
+                                fontSize = 13.sp, color = CrmColors.TextSecondary
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            if (sections.backups.isEmpty()) {
+                                Text(
+                                    text = if (sections.backupsLoaded) {
+                                        "Todavía no hay copias automáticas. La primera se guarda al arrancar el bot."
+                                    } else {
+                                        "Cargando copias…"
+                                    },
+                                    fontSize = 13.sp, color = CrmColors.TextSecondary
+                                )
+                            }
+                            sections.backups.forEach { backup ->
+                                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                    Text(
+                                        text = backup.name, fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    )
+                                    val kb = maxOf(1L, backup.sizeBytes / 1024)
+                                    Text(
+                                        text = "$kb KB" +
+                                            if (backup.kind == "antes-de-restaurar") " · antes de restaurar" else "",
+                                        fontSize = 12.sp, color = CrmColors.TextSecondary
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = "Descargar", fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold, color = CrmColors.PrimaryDark,
+                                            modifier = Modifier
+                                                .background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
+                                                .clickable(enabled = !sections.saving) {
+                                                    pendingBackupName = backup.name
+                                                    backupFileCreateLauncher.launch(backup.name)
+                                                }
+                                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                                        )
+                                        Text(
+                                            text = "Restaurar", fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold, color = CrmColors.ErrorRed,
+                                            modifier = Modifier
+                                                .background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
+                                                .clickable(enabled = !sections.saving) {
+                                                    confirmRestoreLocal = backup.name
+                                                }
+                                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 12.dp))
+                            Text(
+                                text = "Contactos", fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            ConfigSaveButton("Descargar contactos.xlsx", !sections.saving) {
+                                exportCreateLauncher.launch("contactos.xlsx")
+                            }
                         }
-                    }
                     }
                 }
 
-                // ---------- Móvil
-                                if (configPage == "bot") {
-                ConfigCard("Bot y conexión", "Estado del bot y de este teléfono") {
-                    ConfigRow(
-                        "Bot de WhatsApp",
-                        when (botConnected) {
-                            true -> "Conectado"
-                            false -> "Desconectado"
-                            null -> "Sin comprobar"
-                        },
-                        valueColor = if (botConnected == true) CrmColors.PrimaryDark else CrmColors.ErrorRed
-                    )
-                    if (botConnected == false) {
-                        Text(
-                            text = "Escanea su QR en la lista de chats para conectarlo.",
-                            fontSize = 13.sp, color = CrmColors.TextSecondary
+                if (configPage == "movil") {
+                    // Tu teléfono: vinculación de este teléfono. En
+                    // la app no van Descargar APK ni generar el QR
+                    // de vinculación (no se exponen por diseño); eso
+                    // se hace en el panel de escritorio.
+                    ConfigCard("Tu teléfono") {
+                        ConfigRow(
+                            "Bot de WhatsApp",
+                            when (botConnected) {
+                                true -> "Conectado"
+                                false -> "Desconectado"
+                                null -> "Sin comprobar"
+                            },
+                            valueColor = if (botConnected == true) CrmColors.PrimaryDark else CrmColors.ErrorRed
                         )
-                    }
-                    if (mobile != null) {
-                        ConfigRow("Este teléfono", if (mobile.linked) "Vinculado" else "Sin vincular")
-                        ConfigRow("Túnel", BotSections.tunnelDisplayState(mobile.tunnelState))
-                        // Una sola URL: la pública efectiva. La del
-                        // túnel es la misma y ya no se repite.
-                        val publicUrl = mobile.publicUrl.ifBlank { mobile.tunnelUrl }
-                        if (publicUrl.isNotBlank()) {
-                            ConfigUrlRow("URL pública", publicUrl)
-                        }
-                        if (mobile.tunnelError.isNotBlank()) {
+                        if (botConnected == false) {
                             Text(
-                                text = "Error del túnel: ${mobile.tunnelError}",
-                                fontSize = 13.sp, color = CrmColors.ErrorRed
+                                text = "Escanea su QR en la lista de chats para conectarlo.",
+                                fontSize = 13.sp, color = CrmColors.TextSecondary
                             )
                         }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    ConfigRow(
-                        "Registro de conexión",
-                        if (lastConnError == null) "Sin fallos" else "Con fallo"
-                    )
-                    if (lastConnError != null) {
+                        ConfigRow("Dispositivos vinculados", if (mobile?.linked == true) "1/1" else "0/1")
+                        ConfigRow(
+                            "Registro de conexión",
+                            if (lastConnError == null) "Sin fallos" else "Con fallo"
+                        )
+                        if (lastConnError != null) {
+                            Text(
+                                text = lastConnError, fontSize = 13.sp, color = CrmColors.ErrorRed
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = lastConnError, fontSize = 13.sp, color = CrmColors.ErrorRed
-                        )
-                    }
-                }
-                }
-
-                if (settings != null) {
-                    if (configPage == "url") {
-                    ConfigCard("URL pública de Cloudflare", "La app se conecta a esta dirección") {
-                        var publicUrlInput by remember(settings, mobile) {
-                            mutableStateOf(mobile?.publicUrl ?: settings.mobilePublicUrl)
-                        }
-                        SectionTextField(
-                            value = publicUrlInput,
-                            onValueChange = { publicUrlInput = it },
-                            label = "URL pública (https://…)"
+                            text = "Descargar la APK y generar el QR de vinculación se hace en el panel de escritorio. Desvincular no cierra la sesión de WhatsApp del bot.",
+                            fontSize = 13.sp, color = CrmColors.TextSecondary
                         )
                         Spacer(modifier = Modifier.height(10.dp))
-                        ConfigSaveButton(
-                            "Guardar URL",
-                            publicUrlInput.trim().startsWith("https://") && !sections.saving
-                        ) { onSavePublicUrl(publicUrlInput.trim()) }
-                    }
-                    }
-
-                    if (configPage == "tunel") {
-                    ConfigCard(
-                        "Túnel automático de Cloudflare",
-                        "La dirección cambia en cada reinicio: genera un QR nuevo para la app"
-                    ) {
-                        var tunnelAuto by remember(settings) { mutableStateOf(settings.mobileTunnelAuto) }
-                        var tunnelPath by remember(settings) { mutableStateOf(settings.mobileTunnelPath) }
-                        ConfigSwitchRow("Levantar el túnel solo al arrancar el bot", tunnelAuto) {
-                            tunnelAuto = it
+                        Button(
+                            onClick = { confirmUnlink = true },
+                            enabled = !sections.saving,
+                            colors = ButtonDefaults.buttonColors(containerColor = CrmColors.ErrorRed),
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(text = "Desvincular este teléfono", color = Color.White)
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SectionTextField(
-                            value = tunnelPath,
-                            onValueChange = { tunnelPath = it },
-                            label = "Ruta de cloudflared.exe"
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ConfigSaveButton("Guardar túnel", !sections.saving) {
-                                onSaveTunnelSettings(tunnelAuto, tunnelPath)
+                    }
+                    // Cloudflare: una sola tarjeta con estado honesto,
+                    // URL con Copiar, un solo Guardar inteligente,
+                    // interruptor, ruta, reiniciar y nota del token.
+                    if (settings != null) {
+                        ConfigCard("Cloudflare") {
+                            val knownUrl = remember(settings, mobile) {
+                                (mobile?.publicUrl?.ifBlank { null }
+                                    ?: settings.mobilePublicUrl)
                             }
+                            var publicUrlInput by remember(settings, mobile) {
+                                mutableStateOf(knownUrl)
+                            }
+                            val knownAuto = mobile?.tunnelAuto ?: settings.mobileTunnelAuto
+                            var tunnelAuto by remember(settings, mobile) {
+                                mutableStateOf(knownAuto)
+                            }
+                            val knownPath = mobile?.tunnelPath?.ifBlank { null }
+                                ?: settings.mobileTunnelPath
+                            var tunnelPath by remember(settings, mobile) {
+                                mutableStateOf(knownPath)
+                            }
+                            var copied by remember { mutableStateOf(false) }
+                            var cloudflareStatus by remember { mutableStateOf("") }
+                            LaunchedEffect(copied) {
+                                if (copied) {
+                                    delay(2000)
+                                    copied = false
+                                }
+                            }
+                            val tunnelState = mobile?.tunnelState ?: ""
+                            Text(
+                                text = BotSections.tunnelStatusText(
+                                    tunnelState, mobile?.tunnelError ?: ""
+                                ),
+                                fontSize = 13.sp,
+                                color = if (tunnelState == "running") {
+                                    CrmColors.PrimaryDark
+                                } else if (tunnelState == "failed" || tunnelState == "error") {
+                                    CrmColors.ErrorRed
+                                } else CrmColors.TextSecondary
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SectionTextField(
+                                value = publicUrlInput,
+                                onValueChange = { publicUrlInput = it },
+                                label = "URL pública (https://…)"
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            val clipboard = LocalClipboardManager.current
+                            val canCopy = BotSections.canCopyPublicUrl(publicUrlInput, mobile)
                             Button(
-                                onClick = onRestartTunnel,
-                                enabled = !sections.saving,
+                                onClick = {
+                                    val active = BotSections.activePublicUrl(mobile)
+                                    if (active.isNotEmpty()) {
+                                        clipboard.setText(AnnotatedString(active))
+                                        copied = true
+                                        cloudflareStatus = "URL copiada."
+                                    }
+                                },
+                                enabled = canCopy,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = CrmColors.PrimarySoft
                                 ),
                                 shape = RoundedCornerShape(999.dp)
                             ) {
-                                Text(text = "Reiniciar túnel", color = CrmColors.PrimaryDark)
+                                Text(
+                                    text = if (copied) "Copiada" else "Copiar",
+                                    color = CrmColors.PrimaryDark
+                                )
                             }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = if (mobile?.publicUrlSource == "manual") {
+                                    "URL pegada a mano: el túnel automático no la pisa. Enciende el automático y guarda para que vuelva a actualizarla solo."
+                                } else {
+                                    "La app se conecta a esta dirección. Cambia en cada reinicio: genera un QR nuevo en el panel de escritorio."
+                                },
+                                fontSize = 13.sp, color = CrmColors.TextSecondary
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            ConfigSwitchRow("Levantar el túnel solo al arrancar el bot", tunnelAuto) {
+                                tunnelAuto = it
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SectionTextField(
+                                value = tunnelPath,
+                                onValueChange = { tunnelPath = it },
+                                label = "Ruta de cloudflared.exe"
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ConfigSaveButton("Guardar", !sections.saving) {
+                                    val plan = BotSections.cloudflareSavePlan(
+                                        fieldUrl = publicUrlInput,
+                                        knownUrl = knownUrl,
+                                        auto = tunnelAuto,
+                                        knownAuto = knownAuto,
+                                        path = tunnelPath,
+                                        knownPath = knownPath
+                                    )
+                                    if (!plan.hasChanges) {
+                                        cloudflareStatus = "Sin cambios."
+                                    } else {
+                                        cloudflareStatus = ""
+                                        onSaveCloudflare(
+                                            tunnelAuto, tunnelPath,
+                                            publicUrlInput.trim(),
+                                            plan.saveTunnel, plan.saveUrlAsManual
+                                        )
+                                    }
+                                }
+                                Button(
+                                    onClick = onRestartTunnel,
+                                    enabled = !sections.saving && tunnelAuto,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = CrmColors.PrimarySoft
+                                    ),
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Text(text = "Reiniciar túnel", color = CrmColors.PrimaryDark)
+                                }
+                            }
+                            if (cloudflareStatus.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = cloudflareStatus, fontSize = 13.sp,
+                                    color = CrmColors.PrimaryDark
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Token del panel: el valor de API_TOKEN en tu archivo .env. No lo compartas.",
+                                fontSize = 13.sp, color = CrmColors.TextSecondary
+                            )
                         }
                     }
-                    }
-                }
-
-                if (configPage == "telefono") {
-                ConfigCard("Este teléfono", "Vinculación de la app") {
-                    ConfigRow("Dispositivos vinculados", if (mobile?.linked == true) "1/1" else "0/1")
-                    Text(
-                        text = "No cierra la sesión de WhatsApp del bot.",
-                        fontSize = 13.sp, color = CrmColors.TextSecondary
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Button(
-                        onClick = { confirmUnlink = true },
-                        enabled = !sections.saving,
-                        colors = ButtonDefaults.buttonColors(containerColor = CrmColors.ErrorRed),
-                        shape = RoundedCornerShape(999.dp)
-                    ) {
-                        Text(text = "Desvincular este teléfono", color = Color.White)
-                    }
-                }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
@@ -6866,6 +6859,248 @@ fun ConfigScreen(
     }
 }
 
+/**
+ * Mensajes del sistema completo y editable (v2.6.2, paridad
+ * escritorio v29-v32): grupos del servidor (Validación, Agenda
+ * con solo los cinco errores y sus etiquetas, Botones, Asesor y
+ * sistema), campo vacío = texto por defecto en gris, variables
+ * {hora}/{fecha} visibles y Errores globales tras Validación con
+ * límite + mover a a la vista y 2º/3er error tras plegable.
+ * Guardar un campo no saca de la pantalla.
+ */
+@Composable
+private fun SystemMessagesSection(
+    sections: SectionsStore,
+    steps: List<FlowStep>,
+    onSaveSystemMessage: (String, String, (Boolean) -> Unit) -> Unit,
+    onSaveGlobalErrors: (GlobalErrors, (Boolean) -> Unit) -> Unit
+) {
+    val data = sections.systemMessages
+    var status by remember { mutableStateOf("") }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Vacío = texto de siempre.",
+            fontSize = 13.sp, color = CrmColors.TextSecondary,
+            modifier = Modifier.weight(1f)
+        )
+        if (status.isNotBlank()) {
+            Text(text = status, fontSize = 13.sp, color = CrmColors.PrimaryDark)
+        }
+    }
+    SectionStateLine(
+        loading = sections.systemMessagesLoading,
+        error = sections.systemMessagesError,
+        emptyText = "No se pudieron cargar los mensajes del sistema.",
+        isEmpty = data == null
+    )
+    if (data == null) return
+    data.groups.forEach { group ->
+        ConfigGroupTitle(group.title.uppercase())
+        ConfigCard("") {
+            group.fields.forEachIndexed { index, field ->
+                if (index > 0) {
+                    Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 10.dp))
+                }
+                SystemMessageFieldEditor(
+                    field = field,
+                    defaultText = data.defaults[field.key] ?: "",
+                    savedValue = data.values[field.key] ?: "",
+                    onSave = { value ->
+                        onSaveSystemMessage(field.key, value) { ok ->
+                            status = if (ok) "Guardado" else "No se pudo guardar"
+                        }
+                    }
+                )
+            }
+        }
+        if (group.id == "validacion") {
+            GlobalErrorsCard(
+                initial = data.globalErrors ?: GlobalErrors(
+                    active = true,
+                    menu = ErrorRule(3, "", "", "", ""),
+                    name = ErrorRule(3, "", "", "", ""),
+                    date = ErrorRule(3, "", "", "", ""),
+                    mediaAudio = "", mediaImage = ""
+                ),
+                steps = steps,
+                saving = sections.saving,
+                onSave = { ge ->
+                    onSaveGlobalErrors(ge) { ok ->
+                        status = if (ok) "Guardado" else "No se pudo guardar"
+                    }
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SystemMessageFieldEditor(
+    field: SystemMessageField,
+    defaultText: String,
+    savedValue: String,
+    onSave: (String) -> Unit
+) {
+    var value by remember(field.key, savedValue) { mutableStateOf(savedValue) }
+    var lastSaved by remember(field.key, savedValue) { mutableStateOf(savedValue) }
+    Text(text = field.label, fontSize = 14.sp, color = CrmColors.TextPrimary)
+    if (field.vars.isNotEmpty()) {
+        Text(
+            text = field.vars.joinToString("  ") { "{$it}" },
+            fontSize = 12.sp, color = CrmColors.PrimaryDark
+        )
+    }
+    Spacer(modifier = Modifier.height(4.dp))
+    TextField(
+        value = value,
+        onValueChange = { value = it },
+        placeholder = {
+            Text(text = defaultText, color = CrmColors.TextSecondary, fontSize = 14.sp)
+        },
+        singleLine = false,
+        shape = RoundedCornerShape(BotSections.V27_INPUT_RADIUS_DP.dp),
+        colors = TextFieldDefaults.textFieldColors(
+            containerColor = CrmColors.InputBackground,
+            focusedIndicatorColor = CrmColors.BrandGreen,
+            unfocusedIndicatorColor = Color.Transparent
+        ),
+        modifier = Modifier.fillMaxWidth().onFocusChanged { state ->
+            if (!state.isFocused && value.trim() != lastSaved.trim()) {
+                lastSaved = value.trim()
+                onSave(value)
+            }
+        }
+    )
+    if (field.hint.isNotBlank()) {
+        Text(text = field.hint, fontSize = 12.sp, color = CrmColors.TextSecondary)
+    }
+}
+
+@Composable
+private fun GlobalErrorsCard(
+    initial: GlobalErrors,
+    steps: List<FlowStep>,
+    saving: Boolean,
+    onSave: (GlobalErrors) -> Unit
+) {
+    var ge by remember(initial) { mutableStateOf(initial) }
+    // Se abre solo si ya había textos de 2º/3er error (v32).
+    var advancedOpen by remember(initial) {
+        mutableStateOf(
+            listOf(initial.menu, initial.name, initial.date)
+                .any { it.err2.isNotBlank() || it.err3.isNotBlank() }
+        )
+    }
+    ConfigCard("") {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "Errores globales", fontSize = 15.sp,
+                fontWeight = FontWeight.Bold, color = CrmColors.TextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(checked = ge.active, onCheckedChange = { ge = ge.copy(active = it) })
+        }
+        val blocks = listOf(
+            Triple("Menú", ge.menu) { rule: ErrorRule -> ge = ge.copy(menu = rule) },
+            Triple("Nombre", ge.name) { rule: ErrorRule -> ge = ge.copy(name = rule) },
+            Triple("Fecha", ge.date) { rule: ErrorRule -> ge = ge.copy(date = rule) }
+        )
+        blocks.forEach { (name, rule, onChange) ->
+            Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 10.dp))
+            Text(
+                text = "$name: límite y mover a",
+                fontSize = 14.sp, color = CrmColors.TextPrimary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(1 to "1 intento", 2 to "2 intentos", 3 to "3 intentos")
+                    .forEach { (tries, label) ->
+                        val selected = rule.tries.coerceIn(1, 3) == tries
+                        Text(
+                            text = label, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            color = if (selected) Color.White else CrmColors.PrimaryDark,
+                            modifier = Modifier
+                                .background(
+                                    if (selected) CrmColors.BrandGreen else CrmColors.PrimarySoft,
+                                    RoundedCornerShape(999.dp)
+                                )
+                                .clickable { onChange(rule.copy(tries = tries)) }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            DestinationPicker(
+                value = rule.fallback,
+                onValueChange = { onChange(rule.copy(fallback = it)) },
+                steps = steps,
+                label = "Mover a"
+            )
+        }
+        Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { advancedOpen = !advancedOpen }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Mensajes de 2º y 3er error", fontSize = 14.sp,
+                color = CrmColors.TextPrimary, modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = if (advancedOpen) "▴" else "▾",
+                fontSize = 14.sp, color = CrmColors.TextSecondary
+            )
+        }
+        if (advancedOpen) {
+            val advBlocks = listOf(
+                Triple("Menú", ge.menu) { rule: ErrorRule -> ge = ge.copy(menu = rule) },
+                Triple("Nombre", ge.name) { rule: ErrorRule -> ge = ge.copy(name = rule) },
+                Triple("Fecha", ge.date) { rule: ErrorRule -> ge = ge.copy(date = rule) }
+            )
+            advBlocks.forEach { (name, rule, onChange) ->
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(
+                    value = rule.err2,
+                    onValueChange = { onChange(rule.copy(err2 = it)) },
+                    label = "$name: 2º error", singleLine = false
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SectionTextField(
+                    value = rule.err3,
+                    onValueChange = { onChange(rule.copy(err3 = it)) },
+                    label = "$name: 3er error", singleLine = false
+                )
+            }
+            Text(
+                text = "Vacío = mensaje principal.",
+                fontSize = 12.sp, color = CrmColors.TextSecondary
+            )
+        }
+        Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 10.dp))
+        SectionTextField(
+            value = ge.mediaAudio,
+            onValueChange = { ge = ge.copy(mediaAudio = it) },
+            label = "Audio / nota de voz", singleLine = false
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        SectionTextField(
+            value = ge.mediaImage,
+            onValueChange = { ge = ge.copy(mediaImage = it) },
+            label = "Imagen / video sin texto", singleLine = false
+        )
+        Text(
+            text = "Vacío = silencio.",
+            fontSize = 12.sp, color = CrmColors.TextSecondary
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        ConfigSaveButton("Guardar errores globales", !saving) { onSave(ge) }
+    }
+}
 
 // ------------------------------------------------ contactos (v2.5.0)
 /**
@@ -6890,6 +7125,9 @@ fun ContactsScreen(
     var showCreate by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<SavedContact?>(null) }
     val visible = remember(contacts, query) { ChatMedia.filterContacts(contacts, query, Int.MAX_VALUE) }
+    BackHandler {
+        if (query.isNotEmpty()) query = "" else onBack()
+    }
 
     if (showCreate) {
         var name by remember { mutableStateOf("") }
@@ -7004,6 +7242,9 @@ fun NewChatScreen(
     onOpenNumber: (String) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    BackHandler {
+        if (query.isNotEmpty()) query = "" else onBack()
+    }
     val contactMatches = remember(contacts, query) {
         if (query.isBlank()) contacts else ChatMedia.filterContacts(contacts, query)
     }
@@ -7121,6 +7362,8 @@ fun ContactProfileScreen(
     var saving by remember { mutableStateOf(false) }
     // Qué se está editando: "nombre", "telefono" o la clave de variable.
     var editing by remember { mutableStateOf<String?>(null) }
+    // Diálogo de edición encima trae su propio regreso.
+    BackHandler { onBack() }
     var editValue by remember { mutableStateOf("") }
 
     fun save(request: ContactSaveRequest, onConfirmed: () -> Unit) {

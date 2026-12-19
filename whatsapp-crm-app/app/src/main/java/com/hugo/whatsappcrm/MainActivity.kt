@@ -7,13 +7,13 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -126,9 +126,13 @@ class MainActivity : ComponentActivity() {
             // Tema sistema/claro/oscuro (v2.5.1, Configuración).
             CrmTheme(themeMode = themeMode) {
                 Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                    key(uiTick) {
-                        CrmApp()
-                    }
+                    // v2.6.2: uiTick se LEE para recomponer con datos
+                    // nuevos, sin key(): key recreaba toda la
+                    // composición en cada cambio del store y se
+                    // perdía el estado local (subsección abierta de
+                    // Configuración, editor, buscador) al guardar.
+                    @Suppress("UNUSED_EXPRESSION") uiTick
+                    CrmApp()
                     // Overlay SIN pantalla propia y FUERA de key(uiTick)
                     // para que un refresco de datos no reinicie la
                     // secuencia ni pierda la respuesta de un diálogo.
@@ -247,6 +251,14 @@ class MainActivity : ComponentActivity() {
                 // que el último elemento suba por encima de ella y
                 // se lea entero. Dentro del chat no hay píldora
                 // (sigue así: AppScreen.Chat no usa CrmBottomBar).
+                // v2.6.2 (bug de Hugo): atrás baja un nivel cada
+                // vez. Este manejador es el de la SECCIÓN (va a la
+                // lista principal); los de cada pantalla (subsección
+                // o lo abierto encima) se componen después y ganan.
+                // En Chats (raíz) no hay manejador: atrás sale.
+                BackHandler(enabled = s.section != Section.CHATS) {
+                    screen = AppScreen.Main(Section.CHATS)
+                }
                 when (s.section) {
                     Section.CHATS -> ChatListScreen(
                         store = chatStore,
@@ -293,9 +305,16 @@ class MainActivity : ComponentActivity() {
                         },
                         onRefresh = { loadSection(Section.CONFIG) },
                         onSavePatch = { patch, msg -> saveSettingsPatch(patch, msg) },
+                        onSaveSystemMessage = { key, value, onResult ->
+                            saveSystemMessage(key, value, onResult)
+                        },
+                        onSaveGlobalErrors = { ge, onResult ->
+                            saveGlobalErrors(ge, onResult)
+                        },
                         onRestartTunnel = { restartTunnel() },
-                        onSavePublicUrl = { url -> savePublicUrl(url) },
-                        onSaveTunnelSettings = { auto, path -> saveTunnelSettings(auto, path) },
+                        onSaveCloudflare = { auto, path, url, saveTunnel, saveUrl ->
+                            saveCloudflare(auto, path, url, saveTunnel, saveUrl)
+                        },
                         onDownloadBackup = { uri -> downloadToUri(uri, "crm.db descargado") { link ->
                             api.downloadBackup(link.serverUrl, link.deviceToken)
                         } },
@@ -1128,6 +1147,19 @@ class MainActivity : ComponentActivity() {
                         }
                         is ApiResult.NetworkError -> handleSectionNetworkError(r) { sectionsStore.setSettingsError("Sin conexión con el servidor.") }
                     }
+                    // v2.6.2: Mensajes del sistema (GET
+                    // /api/system-messages), como escritorio v29-v32.
+                    sectionsStore.setSystemMessagesLoading(true)
+                    when (val sm = api.getSystemMessages(link.serverUrl, link.deviceToken)) {
+                        is ApiResult.Ok -> sectionsStore.applySystemMessages(sm.value)
+                        is ApiResult.HttpError -> {
+                            if (sm.status == 401) checkLinkAsync()
+                            else sectionsStore.setSystemMessagesError(sm.message)
+                        }
+                        is ApiResult.NetworkError -> handleSectionNetworkError(sm) {
+                            sectionsStore.setSystemMessagesError("Sin conexión con el servidor.")
+                        }
+                    }
                     when (val m = api.getMobileStatus(link.serverUrl, link.deviceToken)) {
                         is ApiResult.Ok -> sectionsStore.applyMobileStatus(m.value)
                         is ApiResult.HttpError -> Unit
@@ -1611,11 +1643,102 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun savePublicUrl(url: String) =
-        configAction("URL pública guardada") { link -> api.savePublicUrl(link.serverUrl, link.deviceToken, url) }
+    /**
+     * Guardar inteligente de la tarjeta Cloudflare (v2.6.2, como
+     * escritorio v32): primero el túnel si cambió y al final la URL
+     * solo si Hugo la editó (queda manual); sin edición la URL
+     * automática no se toca. Sin cambios no se llama: la pantalla
+     * dice «Sin cambios».
+     */
+    private fun saveCloudflare(
+        auto: Boolean, path: String, url: String,
+        saveTunnel: Boolean, saveUrl: Boolean
+    ) {
+        val link = store.loadLink() ?: return
+        sectionsStore.setSaving(true)
+        thread {
+            var failure: String? = null
+            if (saveTunnel) {
+                when (val r = api.saveTunnelSettings(link.serverUrl, link.deviceToken, auto, path)) {
+                    is ApiResult.Ok -> Unit
+                    is ApiResult.HttpError -> failure = r.message
+                    is ApiResult.NetworkError -> failure = "Sin conexión con el servidor."
+                }
+            }
+            if (failure == null && saveUrl) {
+                when (val r = api.savePublicUrl(link.serverUrl, link.deviceToken, url)) {
+                    is ApiResult.Ok -> Unit
+                    is ApiResult.HttpError -> failure = r.message
+                    is ApiResult.NetworkError -> failure = "Sin conexión con el servidor."
+                }
+            }
+            runOnUiThread {
+                if (failure == null) {
+                    sectionsStore.setSaving(false, "Guardado")
+                    Toast.makeText(this, "Guardado", Toast.LENGTH_SHORT).show()
+                } else {
+                    sectionsStore.setSaving(false, failure)
+                    Toast.makeText(this, failure, Toast.LENGTH_LONG).show()
+                }
+            }
+            loadSection(Section.CONFIG)
+        }
+    }
 
-    private fun saveTunnelSettings(auto: Boolean, path: String) =
-        configAction("Túnel guardado") { link -> api.saveTunnelSettings(link.serverUrl, link.deviceToken, auto, path) }
+    /**
+     * Un mensaje del sistema (v2.6.2): POST /api/settings con esa
+     * clave, como escritorio. Sin recargar la sección ni toast por
+     * campo: la pantalla muestra «Guardado» y Hugo sigue donde
+     * estaba; si falla, se dice y el campo conserva su texto.
+     */
+    private fun saveSystemMessage(key: String, value: String, onResult: (Boolean) -> Unit) {
+        val link = store.loadLink() ?: run { onResult(false); return }
+        thread {
+            val patch = BotSections.buildSystemMessagePatchBody(key, value)
+            when (val r = api.saveSettings(link.serverUrl, link.deviceToken, patch)) {
+                is ApiResult.Ok -> {
+                    sectionsStore.applySystemMessageValue(key, value)
+                    runOnUiThread { onResult(true) }
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                        onResult(false)
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread { onResult(false) }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
+
+    /** Errores globales enteros, conservando err1 guardado antes. */
+    private fun saveGlobalErrors(ge: GlobalErrors, onResult: (Boolean) -> Unit) {
+        val link = store.loadLink() ?: run { onResult(false); return }
+        thread {
+            val patch = BotSections.buildGlobalErrorsPatchBody(ge)
+            when (val r = api.saveSettings(link.serverUrl, link.deviceToken, patch)) {
+                is ApiResult.Ok -> {
+                    sectionsStore.applyGlobalErrors(ge)
+                    runOnUiThread { onResult(true) }
+                }
+                is ApiResult.HttpError -> {
+                    if (r.status == 401) checkLinkAsync()
+                    runOnUiThread {
+                        Toast.makeText(this, r.message, Toast.LENGTH_LONG).show()
+                        onResult(false)
+                    }
+                }
+                is ApiResult.NetworkError -> {
+                    runOnUiThread { onResult(false) }
+                    handleSectionNetworkError(r) { }
+                }
+            }
+        }
+    }
 
     private fun restoreLocalBackup(name: String) =
         configAction("Respaldo restaurado") { link -> api.restoreLocalBackup(link.serverUrl, link.deviceToken, name) }

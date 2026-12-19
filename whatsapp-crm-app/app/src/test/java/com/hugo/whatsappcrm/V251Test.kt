@@ -216,41 +216,40 @@ class V251Test {
         val screens = mainSrc("AppScreens.kt")
         val config = screens.substringAfter("fun ConfigScreen")
             .substringBefore("fun ContactsScreen")
-        // Grupos y tarjetas de escritorio, en su orden.
+        // v2.6.2: mapa de escritorio v32, en su orden.
         val orden = listOf(
-            "PREFERENCIAS", "Sistema y Apariencia", "Información del Negocio",
+            "PREFERENCIAS", "Modo Oscuro", "Información del Negocio",
             "Horarios de Atención", "PERSONALIZACIÓN DEL BOT", "Variables Dinámicas",
-            "Manejo de Errores", "Recordatorio de citas", "RESPALDO",
-            "Respaldo y Restauración", "Token del panel", "Exportar contactos",
-            "MÓVIL", "Bot y conexión", "URL pública de Cloudflare",
-            "Túnel automático", "Este teléfono"
+            "Mensajes del sistema", "DATOS", "Respaldo y Restauración",
+            "Móvil", "Contactos"
         )
-        var pos = config.indexOf("v2.5.5 menu como escritorio")
+        var pos = config.indexOf("Menú como escritorio v32")
         for (titulo in orden) {
             val i = config.indexOf(titulo, pos + 1)
             assertTrue("falta o fuera de orden: $titulo", i > pos)
             pos = i
         }
-        // Contactos se queda en Configuración.
+        // Fuera las paginas fusionadas en v32.
+        for (fuera in listOf(
+            "configPage = \"sistema\"", "configPage = \"errores\"",
+            "configPage = \"recordatorio\"", "configPage = \"token\"",
+            "configPage = \"exportar\"", "configPage = \"bot\"",
+            "configPage = \"url\"", "configPage = \"tunel\"",
+            "configPage = \"telefono\"", "Tema, zona horaria y notificaciones",
+            "Se guarda solo", "Actualizar lista", "Guardar URL", "Guardar túnel"
+        )) assertFalse(fuera, config.contains(fuera))
         assertTrue(config.contains("onOpenContacts"))
-        // Sin Primeros pasos y sin cerrar sesión de WhatsApp.
         assertFalse(config.contains("Primeros pasos"))
         assertFalse(config.contains("Cerrar sesión"))
-        // La URL ya no se repite ni va suelta: una sola fila URL.
-        assertFalse(config.contains("URL pública: \${mobile.publicUrl}"))
-        assertFalse(config.contains("Túnel: \${mobile.tunnelState}"))
-        assertTrue(config.contains("ConfigUrlRow(\"URL pública\", publicUrl)"))
-        // Filas etiqueta/valor y tarjetas.
-        assertTrue(config.contains("\"Bot de WhatsApp\""))
-        assertTrue(config.contains("ConfigRow(\"Este teléfono\""))
         // Controles reales: SAF para respaldo/exportar/restaurar.
         assertTrue(config.contains("ActivityResultContracts.CreateDocument()"))
         assertTrue(config.contains("ActivityResultContracts.OpenDocument()"))
         assertTrue(config.contains("Descargar crm.db"))
         assertTrue(config.contains("Descargar contactos.xlsx"))
-        assertTrue(config.contains("Respaldos automáticos"))
-        // Token no se muestra, como escritorio v15.
-        assertTrue(config.contains("No se muestra aquí por seguridad"))
+        assertTrue(config.contains("Copias automáticas"))
+        // Token: nota en Cloudflare, valor nunca mostrado.
+        assertTrue(config.contains("Token del panel: el valor de API_TOKEN"))
+        assertFalse(config.contains("ConfigRow(\"API_TOKEN\""))
     }
 
     @Test
@@ -260,7 +259,7 @@ class V251Test {
             "/api/mobile/public-url", "/api/mobile/tunnel-settings",
             "/api/backup/download", "/api/backup/list", "/api/backup/file/",
             "/api/backup/restore", "/api/backup/restore-local",
-            "/api/contacts/export"
+            "/api/contacts/export", "/api/system-messages"
         )) {
             assertTrue("falta $ruta", api.contains(ruta))
         }

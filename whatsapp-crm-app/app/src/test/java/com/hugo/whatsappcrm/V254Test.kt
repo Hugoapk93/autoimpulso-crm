@@ -85,7 +85,8 @@ class V254Test {
         // Toggle: tocar abre, tocar de nuevo (la X) cierra.
         assertTrue(flow.contains("selectedId = if (expanded) null else step.id"))
         // Guardar, borrar y cerrar vuelven a la lista.
-        assertEquals(3, flow.split("selectedId = null").size - 1)
+        // v2.6.2: +1 por el gesto atras que cierra el editor.
+        assertEquals(4, flow.split("selectedId = null").size - 1)
         // Por niveles / Todas intactos (Hugo: era scroll en la captura).
         assertTrue(flow.contains("label = \"Por niveles\""))
         assertTrue(flow.contains("label = \"Todas\""))

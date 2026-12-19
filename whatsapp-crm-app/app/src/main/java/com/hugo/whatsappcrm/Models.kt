@@ -47,6 +47,29 @@ val BOTTOM_SECTIONS = listOf(
     Section.CONFIG
 )
 
+/**
+ * Regreso nivel por nivel (v2.6.2, bug de Hugo): el gesto/botón
+ * atrás cerraba la app desde cualquier subsección porque solo el
+ * chat tenía BackHandler. La pila es: lo abierto encima (diálogo,
+ * cámara, clip, emojis, rayito, buscador, editor desplegado) ->
+ * subsección (p. ej. un ajuste de Configuración, un nivel de
+ * Flujo, la tarjeta de Agenda) -> sección/pantalla padre ->
+ * lista principal de chats (raíz). Solo en la raíz, sin nada
+ * encima, atrás sale de la app (EXIT = sin BackHandler).
+ */
+enum class BackAction { CLOSE_OVERLAY, CLOSE_SUBSECTION, GO_PARENT, EXIT }
+
+fun resolveBackAction(
+    overlayOpen: Boolean,
+    subsectionOpen: Boolean,
+    hasParent: Boolean
+): BackAction = when {
+    overlayOpen -> BackAction.CLOSE_OVERLAY
+    subsectionOpen -> BackAction.CLOSE_SUBSECTION
+    hasParent -> BackAction.GO_PARENT
+    else -> BackAction.EXIT
+}
+
 data class ChatUser(
     val phone: String,
     val name: String,

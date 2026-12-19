@@ -29,7 +29,7 @@ class V260Test {
     @Test fun `configuracion trae cada encabezado una sola vez`() {
         val src = mainSrc("AppScreens.kt")
         // Los del menu como escritorio, una vez cada uno.
-        for (g in listOf("PREFERENCIAS", "PERSONALIZACIÓN DEL BOT", "RESPALDO", "MÓVIL")) {
+        for (g in listOf("PREFERENCIAS", "PERSONALIZACIÓN DEL BOT", "DATOS")) {
             val needle = "ConfigGroupTitle(\"$g\")"
             assertEquals(g, 1, src.split(needle).size - 1)
         }
@@ -37,10 +37,11 @@ class V260Test {
         // en el menu salian otra vez vacios debajo de las tarjetas.
         assertFalse(src.contains("if (configPage == null) ConfigGroupTitle"))
         // Las filas del menu y las paginas de cada ajuste siguen.
-        assertTrue(src.contains("configPage = \"sistema\""))
-        assertTrue(src.contains("configPage = \"telefono\""))
-        assertTrue(src.contains("if (configPage == \"sistema\")"))
-        assertTrue(src.contains("if (configPage == \"bot\")"))
+        // v2.6.2: Movil sin titulo de grupo, Modo Oscuro en el menu.
+        assertFalse(src.contains("ConfigGroupTitle(\"MÓVIL\")"))
+        assertTrue(src.contains("configPage = \"movil\""))
+        assertTrue(src.contains("if (configPage == \"movil\")"))
+        assertTrue(src.contains("text = \"Modo Oscuro\""))
     }
 
     @Test fun `agenda abre la tarjeta en su sitio con lapiz y equis`() {
@@ -92,8 +93,8 @@ class V260Test {
 
     @Test fun `version y artefacto fijo`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 37"))
-        assertTrue(gradle.contains("versionName '2.6.1'"))
+        assertTrue(gradle.contains("versionCode 38"))
+        assertTrue(gradle.contains("versionName '2.6.2'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(workflow.contains("name: Build WhatsApp CRM Nativa"))
         assertTrue(workflow.contains("name: whatsapp-crm"))

@@ -377,6 +377,25 @@ class CrmApi(private val http: HttpTransport = HttpUrlConnectionTransport()) {
         return ApiResult.Ok(parsed)
     }
 
+    /**
+     * GET /api/system-messages (v2.6.2, paridad v29-v32): grupos,
+     * textos por defecto, valores personalizados y errores
+     * globales, los mismos que pinta escritorio.
+     */
+    fun getSystemMessages(serverUrl: String, deviceToken: String): ApiResult<SystemMessagesData> {
+        val resp = try {
+            http.get(serverUrl.trimEnd('/') + "/api/system-messages", authHeaders(deviceToken))
+        } catch (e: Exception) {
+            return ApiResult.NetworkError("Sin conexión con el servidor: ${e.message ?: e.javaClass.simpleName}", ConnectionFailure.classify(e))
+        }
+        if (resp.status != 200) {
+            return ApiResult.HttpError(resp.status, readError(resp.body, "No se pudieron cargar los mensajes del sistema (HTTP ${resp.status})"))
+        }
+        val parsed = BotSections.parseSystemMessages(resp.body)
+            ?: return ApiResult.HttpError(resp.status, "Respuesta inválida del servidor")
+        return ApiResult.Ok(parsed)
+    }
+
     /** patchJson: lo arma BotSections.buildSettingsPatchBody. */
     fun saveSettings(serverUrl: String, deviceToken: String, patchJson: String): ApiResult<Unit> {
         val resp = try {

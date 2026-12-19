@@ -491,7 +491,8 @@ class V253Test {
         assertTrue(flow.contains("label = \"Por niveles\""))
         assertTrue(flow.contains("label = \"Todas\""))
         // Guardar/borrar/cerrar regresan a la lista.
-        assertEquals(3, flow.split("selectedId = null").size - 1)
+        // v2.6.2: +1 por el gesto atras que cierra el editor.
+        assertEquals(4, flow.split("selectedId = null").size - 1)
         // MainActivity: placeholders, renombre y borrado reapuntando.
         val main = mainSrc("MainActivity.kt")
         assertTrue(main.contains("BotSections.stepsToCreate(steps, edit)"))

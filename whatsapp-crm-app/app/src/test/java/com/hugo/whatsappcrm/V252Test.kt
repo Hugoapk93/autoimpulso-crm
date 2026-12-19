@@ -108,7 +108,8 @@ class V252Test {
         assertEquals(1, flow.split("FlowStepEditor(").size - 1)
         assertTrue(flow.indexOf("FlowStepCard(") < flow.indexOf("FlowStepEditor("))
         // Guardar, borrar y cerrar vuelven a la lista (selectedId null).
-        assertEquals(3, flow.split("selectedId = null").size - 1)
+        // v2.6.2: +1 por el gesto atras que cierra el editor.
+        assertEquals(4, flow.split("selectedId = null").size - 1)
         // El editor ya no es otra tarjeta: es el interior «Editar
         // Paso» de escritorio (v2.5.4) dentro de la misma tarjeta.
         val editor = screens.substringAfter("private fun FlowStepEditor(")

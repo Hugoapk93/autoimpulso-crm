@@ -65,6 +65,18 @@ class SectionsStore {
         private set
 
     @Volatile
+    var systemMessages: SystemMessagesData? = null
+        private set
+
+    @Volatile
+    var systemMessagesLoading: Boolean = false
+        private set
+
+    @Volatile
+    var systemMessagesError: String? = null
+        private set
+
+    @Volatile
     var backups: List<BackupFile> = emptyList()
         private set
 
@@ -162,6 +174,40 @@ class SectionsStore {
         settingsLoading = false
         settingsError = message
         notifyChange()
+    }
+
+    fun setSystemMessagesLoading(loading: Boolean) {
+        systemMessagesLoading = loading
+        if (loading) systemMessagesError = null
+        notifyChange()
+    }
+
+    fun applySystemMessages(value: SystemMessagesData) {
+        systemMessages = value
+        systemMessagesLoading = false
+        systemMessagesError = null
+        notifyChange()
+    }
+
+    fun setSystemMessagesError(message: String) {
+        systemMessagesLoading = false
+        systemMessagesError = message
+        notifyChange()
+    }
+
+    /**
+     * Valor ya confirmado por el servidor, sin avisar cambio: la
+     * pantalla ya lo pinta y avisar recrearía la composición,
+     * sacando a Hugo de Mensajes del sistema al guardar un campo.
+     */
+    fun applySystemMessageValue(key: String, value: String) {
+        val current = systemMessages ?: return
+        systemMessages = current.copy(values = current.values + (key to value.trim()))
+    }
+
+    fun applyGlobalErrors(value: GlobalErrors) {
+        val current = systemMessages ?: return
+        systemMessages = current.copy(globalErrors = value)
     }
 
     fun applyBackups(list: List<BackupFile>) {
