@@ -152,17 +152,17 @@ class V247Test {
         // 8 dp (antes 16, como la píldora principal) y botón de
         // 52 dp (antes 48). Abajo y sombra, como la principal.
         assertEquals(8f, CHAT_FLOATING_INPUT_SIDE_MARGIN_DP, 0.01f)
-        assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
+        assertEquals(360f * 40f / 945f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
         assertEquals(8f, CHAT_FLOATING_INPUT_SHADOW_DP, 0.01f)
-        assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
+        assertEquals(360f * 40f / 945f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
         assertEquals(55.62f, CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f)
         // Borde superior de la caja: 16 de margen + 56 de píldora.
-        assertEquals(71.62f, chatFloatingInputTopFromBottomDp(), 0.01f)
+        assertEquals(70.86f, chatFloatingInputTopFromBottomDp(), 0.01f)
         // Despeje: 88 dp dejan el último mensaje entero con 16 dp
         // de aire; 72 dp (pegado) y 80 dp ya no bastan.
-        assertEquals(87.62f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
+        assertEquals(86.86f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
         assertTrue(chatFloatingInputClearsLastMessage(CHAT_FLOATING_INPUT_CLEARANCE_DP))
-        assertFalse(chatFloatingInputClearsLastMessage(71.62f))
+        assertFalse(chatFloatingInputClearsLastMessage(70.86f))
         assertFalse(chatFloatingInputClearsLastMessage(80f))
         assertFalse(chatFloatingInputClearsLastMessage(0f))
     }
@@ -174,7 +174,7 @@ class V247Test {
         assertFalse("sin fondo de barra de lado a lado", chat.contains("CrmColors.InputBarBackground"))
         assertTrue("overlay alineado abajo", chat.contains(".align(Alignment.BottomCenter)"))
         assertTrue("margen lateral", chat.contains("start = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp"))
-        assertTrue("margen inferior", chat.contains("CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP.dp"))
+        assertTrue("margen inferior", chat.contains("chatFloatingInputBottomMarginDp(chatScreenWidthDp).dp"))
         // Sombra en la píldora de texto y en el botón redondo.
         assertTrue("sombra de la píldora",
             chat.contains(".shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(chatPillCornerDp(showMovePanel, chatScreenWidthDp).dp))"))

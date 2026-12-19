@@ -89,14 +89,17 @@ class SecureStore(
     }
 
     /**
-     * ¿Ya corrió la secuencia de permisos de arranque de la v2.4.6
+     * ¿Ya corrió la secuencia de permisos de arranque
      * (cámara -> escáner QR -> interfaz abierta -> notificaciones
-     * -> micrófono, sin
-     * pantalla previa)? Clave NUEVA a propósito: quien actualice
-     * desde la v2.4.4 (con permissionsAsked ya puesto por la puerta
-     * eliminada) debe ver la secuencia nueva una vez. clear() NO lo
-     * borra. Si un permiso quedó negado, se vuelve a pedir al usar
-     * la cámara o el micrófono, no en cada arranque.
+     * -> micrófono, sin pantalla previa)? Clave NUEVA en v2.6.1
+     * a propósito: con targetSdk 30 el dialogo de notificaciones
+     * nunca salio al entrar (el sistema lo diferia hasta el
+     * primer mensaje de un cliente), asi que quien actualice
+     * debe ver la secuencia una vez mas ya con targetSdk 33;
+     * lo ya concedido se salta en silencio y solo se pide lo
+     * que falte. clear() NO lo borra. Si un permiso quedó
+     * negado, se vuelve a pedir al usar la cámara o el
+     * micrófono, no en cada arranque.
      */
     fun setStartupPermissionSequenceDone() {
         prefs.edit().putString(KEY_STARTUP_PERMISSION_SEQUENCE, crypto.encrypt("1")).apply()
@@ -174,7 +177,7 @@ class SecureStore(
         const val KEY_DEVICE_ID = "device_id_v1"
         const val KEY_FCM_TOKEN = "fcm_token_v1"
         const val KEY_PERMISSIONS_ASKED = "permissions_asked_v1"
-        const val KEY_STARTUP_PERMISSION_SEQUENCE = "startup_permission_sequence_v246"
+        const val KEY_STARTUP_PERMISSION_SEQUENCE = "startup_permission_sequence_v261"
         const val KEY_LAST_CONN_ERROR = "last_conn_error_v1"
         const val KEY_FLOW_VIEW_MODE = "flow_view_mode_v1"
         const val KEY_THEME_MODE = "theme_mode_v251"

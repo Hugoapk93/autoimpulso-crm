@@ -288,7 +288,7 @@ class V245Test {
         // ve la secuencia nueva una vez aunque permissionsAsked ya
         // estuviera puesto.
         val storeSrc = mainSrc("SecureStore.kt")
-        assertTrue(storeSrc.contains("startup_permission_sequence_v246"))
+        assertTrue(storeSrc.contains("startup_permission_sequence_v261"))
         val fake = FakePrefs()
         val key = TestKeyProvider.newKey()
         val store = SecureStore(fake.prefs, AesGcmCrypto { key })

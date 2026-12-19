@@ -39,11 +39,11 @@ class V259Test {
         assertEquals(27.81f, chatPillCornerDp(false, 360f), 0.01f)
         assertEquals(31.75f, chatPillCornerDp(false, 411f), 0.01f)
         assertEquals(24f, chatPillCornerDp(true, 411f), 0.01f)
-        // Despeje acorde a cada ancho: 16 + alto + 16 de aire.
-        assertEquals(87.62f, chatFloatingInputClearanceDp(false, false, false, 360f), 0.01f)
-        assertEquals(95.50f, chatFloatingInputClearanceDp(false, false, false, 411f), 0.01f)
-        assertTrue(chatFloatingInputClearsLastMessage(95.50f, 411f))
-        assertFalse(chatFloatingInputClearsLastMessage(87.62f, 411f))
+        // Despeje acorde a cada ancho: hueco principal + alto + 16.
+        assertEquals(86.86f, chatFloatingInputClearanceDp(false, false, false, 360f), 0.01f)
+        assertEquals(96.90f, chatFloatingInputClearanceDp(false, false, false, 411f), 0.01f)
+        assertTrue(chatFloatingInputClearsLastMessage(96.90f, 411f))
+        assertFalse(chatFloatingInputClearsLastMessage(86.86f, 411f))
         // Nace en ese alto y la primera medicion va de golpe: no
         // vuelve el crecimiento al entrar de la v2.5.8. La fila
         // mide el alto base con una linea y crece desde ahi.
@@ -156,8 +156,8 @@ class V259Test {
 
     @Test fun `version 2_5_9 artefacto fijo`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 36"))
-        assertTrue(gradle.contains("versionName '2.6.0'"))
+        assertTrue(gradle.contains("versionCode 37"))
+        assertTrue(gradle.contains("versionName '2.6.1'"))
         val wf = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(wf.contains("name: Build WhatsApp CRM Nativa"))
         assertTrue(wf.contains("name: whatsapp-crm"))

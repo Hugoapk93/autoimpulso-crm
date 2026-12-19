@@ -35,8 +35,8 @@ class V258Test {
         // v2.5.9: el alto base es el de la pildora principal
         // (55,6 dp a 360 dp); nace en ese alto, sin crecer.
         assertEquals(55.62f, CHAT_FLOATING_INPUT_PILL_HEIGHT_DP, 0.01f)
-        assertEquals(71.62f, chatFloatingInputTopFromBottomDp(), 0.01f)
-        assertEquals(87.62f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
+        assertEquals(70.86f, chatFloatingInputTopFromBottomDp(), 0.01f)
+        assertEquals(86.86f, CHAT_FLOATING_INPUT_CLEARANCE_DP, 0.01f)
         val chat = chatScreen()
         // Nace en el alto final y la primera medicion se aplica de
         // golpe (snap), no animada; la animacion queda para abrir
@@ -208,8 +208,8 @@ class V258Test {
 
     @Test fun `version 2_5_8 artefacto fijo y dependencia de animacion`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 36"))
-        assertTrue(gradle.contains("versionName '2.6.0'"))
+        assertTrue(gradle.contains("versionCode 37"))
+        assertTrue(gradle.contains("versionName '2.6.1'"))
         assertTrue(gradle.contains("androidx.compose.animation:animation"))
         val wf = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(wf.contains("name: Build WhatsApp CRM Nativa"))

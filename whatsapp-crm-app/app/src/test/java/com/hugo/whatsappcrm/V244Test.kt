@@ -230,7 +230,7 @@ class V244Test {
         // y texto claro si quedó negado.
         assertFalse("sin botón de activar cámara", scanner.contains("Abrir cámara para escanear"))
         assertTrue("apertura automática tras el permiso", scanner.contains("if (!cameraOpened)"))
-        assertTrue("texto claro si falta el permiso", scanner.contains("Falta el permiso de cámara"))
+        assertTrue("sin indicacion de permisos (v2.6.1)", !scanner.contains("Falta el permiso de cámara"))
         assertTrue("re-chequeo al volver de Ajustes", scanner.contains("permissionRefreshTick"))
     }
 

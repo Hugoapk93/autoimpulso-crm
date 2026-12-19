@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -285,12 +286,19 @@ fun ScannerScreen(
                 .padding(top = 64.dp, start = 24.dp, end = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "Apunta la cámara al QR de Configuración > Móvil del panel",
-                color = Color.White,
-                fontSize = 17.sp,
-                textAlign = TextAlign.Center
-            )
+            // v2.6.1 (Hugo): sin indicacion previa de permisos.
+            // Antes de conceder la camara no se pinta texto
+            // alguno: sale directo el dialogo del sistema y de
+            // ahi la camara del QR. La instruccion de apuntar
+            // solo sale ya con la camara abierta.
+            if (cameraOpened && hasCameraPermission) {
+                Text(
+                    text = "Apunta la cámara al QR de Configuración > Móvil del panel",
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
             if (message != null) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(text = message, color = Color(0xFFFFCDD2), fontSize = 15.sp, textAlign = TextAlign.Center)
@@ -300,22 +308,12 @@ fun ScannerScreen(
                 Text(text = error!!, color = Color(0xFFFFCDD2), fontSize = 15.sp, textAlign = TextAlign.Center)
             }
         }
-        if (!hasCameraPermission && !linking) {
-            // Sin permiso y sin botón (v2.4.11): texto claro de qué
-            // falta. El diálogo lo pide la secuencia de arranque;
-            // si quedó negado, se activa en Ajustes y al volver la
-            // cámara arranca sola (re-chequeo en onResume).
-            Text(
-                text = "Falta el permiso de cámara para leer el QR. " +
-                    "Si lo negaste, actívalo en Ajustes > Aplicaciones > " +
-                    "WhatsApp CRM > Permisos > Cámara y vuelve a esta pantalla.",
-                color = Color.White,
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = 72.dp, start = 32.dp, end = 32.dp)
-            )
-        }
+        // v2.6.1: fuera el texto de "falta el permiso" que
+        // salia como indicacion antes del dialogo del sistema
+        // (Hugo lo elimino). Sin permiso la pantalla queda
+        // negra y el dialogo de la secuencia pide la camara;
+        // si quedo negado permanente, se activa en Ajustes y
+        // al volver la camara arranca sola (re-chequeo).
         if (linking) {
             Column(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp),
@@ -1146,6 +1144,17 @@ fun ChatScreen(
     val chatPillBaseHeightDp = chatInputPillBaseHeightDp(chatScreenWidthDp)
 
     Scaffold(
+        // v2.6.1 (captura de Hugo): sin insets de ventana. El
+        // Scaffold de Material3 por defecto suma el inset de
+        // navegacion abajo a su padding, y ese padding se
+        // aplicaba a la caja entera: la pildora de escribir
+        // quedaba el inset MAS ARRIBA que la principal (que es
+        // overlay sin ese inset), aunque su margen ya era el
+        // mismo. Por eso el ajuste anterior no se veia en su
+        // telefono. La cabecera ya va bajo statusBarsPadding
+        // de MainActivity; abajo manda el hueco de la
+        // principal, igual que en la lista.
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopAppBar(
                 title = {
@@ -1390,7 +1399,7 @@ fun ChatScreen(
                                 start = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp,
                                 end = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp,
                                 top = 8.dp,
-                                bottom = CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP.dp
+                                bottom = chatFloatingInputBottomMarginDp(chatScreenWidthDp).dp
                             )
                             .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
                             .background(CrmColors.ChatInputPillBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
@@ -1436,7 +1445,7 @@ fun ChatScreen(
                                 start = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp,
                                 end = CHAT_FLOATING_INPUT_SIDE_MARGIN_DP.dp,
                                 top = 8.dp,
-                                bottom = CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP.dp
+                                bottom = chatFloatingInputBottomMarginDp(chatScreenWidthDp).dp
                             )
                             .shadow(CHAT_FLOATING_INPUT_SHADOW_DP.dp, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
                             .background(CrmColors.ChatInputPillBackground, RoundedCornerShape(CHAT_FLOATING_INPUT_CORNER_DP.dp))
@@ -1551,9 +1560,9 @@ fun ChatScreen(
                                 top = 8.dp,
                                 // Con el selector de emojis abierto la
                                 // caja flota sobre el panel, con 8 dp
-                                // de aire; sin él, 16 dp del borde
-                                // inferior, como la píldora principal.
-                                bottom = if (showEmojiPicker || showClipMenu) 8.dp else CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP.dp
+                                // de aire; sin el, el mismo hueco al
+                                // borde inferior que la principal.
+                                bottom = if (showEmojiPicker || showClipMenu) 8.dp else chatFloatingInputBottomMarginDp(chatScreenWidthDp).dp
                             ),
                         // El botón redondo se queda abajo cuando la
                         // píldora crece, como en el video.

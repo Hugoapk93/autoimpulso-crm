@@ -206,7 +206,7 @@ class V2412Test {
         // mide 344 - 8 de hueco - 52 de botón = 284 dp.
         assertEquals(8f, CHAT_FLOATING_INPUT_SIDE_MARGIN_DP, 0.01f)
         assertEquals(55.62f, CHAT_FLOATING_INPUT_BUTTON_SIZE_DP, 0.01f)
-        assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
+        assertEquals(360f * 40f / 945f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
         assertEquals(8f, CHAT_FLOATING_INPUT_SHADOW_DP, 0.01f)
         val rowWidth = 360f - 2f * CHAT_FLOATING_INPUT_SIDE_MARGIN_DP
         assertEquals(344f, rowWidth, 0.01f)

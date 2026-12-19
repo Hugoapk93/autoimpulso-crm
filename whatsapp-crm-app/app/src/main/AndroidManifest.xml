@@ -17,13 +17,16 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 13+: sin este permiso no se muestran las notificaciones.
-         Con targetSdk 30 el sistema lo concede solo al instalar. -->
+         v2.6.1: con targetSdk 33 se pide con dialogo del sistema
+         en la secuencia de arranque (con target 30 el sistema lo
+         diferia hasta el primer canal, al llegar un mensaje). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- v2.4.9: solo para la tira de fotos recientes de la cámara
          dentro de la app. Se pide al abrir la cámara, NO al arrancar;
          si se niega, la tira no sale y la galería sigue con el
-         selector. maxSdk 32: en Android 13+ con targetSdk 30 el
-         sistema lo trata como acceso a medios heredado. -->
+         selector. maxSdk 32: en Android 13+ ya no existe este
+         permiso; la tira simplemente no sale y la galeria sigue
+         con el selector del sistema. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 

@@ -41,7 +41,7 @@ class V2410Test {
         // Sin emojis/clip/filtro: 92 dp (v2.5.8, alto real 60), abra o cierre el rayito.
         // La función ni recibe ese estado, así que el espaciador
         // de la lista invertida no cambia y nada se desplaza.
-        assertEquals(87.62f, chatFloatingInputClearanceDp(
+        assertEquals(86.86f, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = false, hasFilterOpts = false), 0.01f)
         assertEquals(CHAT_FLOATING_INPUT_CLEARANCE_DP, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = false, hasFilterOpts = false), 0.01f)
@@ -59,11 +59,11 @@ class V2410Test {
         // Filtro: 92 + 48 = 140, también con el rayito abierto
         // (antes su despeje desaparecía al abrirlo y la lista se
         // movía 48 dp).
-        assertEquals(343.62f, chatFloatingInputClearanceDp(
+        assertEquals(342.86f, chatFloatingInputClearanceDp(
             showEmojiPicker = true, showClipMenu = false, hasFilterOpts = false), 0.01f)
-        assertEquals(395.62f, chatFloatingInputClearanceDp(
+        assertEquals(394.86f, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = true, hasFilterOpts = false), 0.01f)
-        assertEquals(135.62f, chatFloatingInputClearanceDp(
+        assertEquals(134.86f, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = false, hasFilterOpts = true), 0.01f)
     }
 

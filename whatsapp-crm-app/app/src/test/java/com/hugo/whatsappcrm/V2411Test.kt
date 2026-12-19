@@ -87,12 +87,12 @@ class V2411Test {
             chat.contains(".align(Alignment.BottomCenter)"))
         assertTrue("el botón redondo se queda abajo",
             chat.contains("verticalAlignment = Alignment.Bottom"))
-        assertEquals(16f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
-        assertEquals(71.62f, chatFloatingInputTopFromBottomDp(), 0.01f)
+        assertEquals(360f * 40f / 945f, CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP, 0.01f)
+        assertEquals(70.86f, chatFloatingInputTopFromBottomDp(), 0.01f)
         assertEquals(250, MOVE_PANEL_ANIM_MS)
         // Y la conversación sigue sin moverse (v2.4.10): el
         // despeje no depende del rayito.
-        assertEquals(87.62f, chatFloatingInputClearanceDp(
+        assertEquals(86.86f, chatFloatingInputClearanceDp(
             showEmojiPicker = false, showClipMenu = false, hasFilterOpts = false), 0.01f)
     }
 
@@ -185,14 +185,13 @@ class V2411Test {
     }
 
     @Test
-    fun `sin permiso el escaner muestra texto claro sin boton`() {
+    fun `sin permiso el escaner no muestra indicacion ni boton`() {
+        // v2.6.1 (Hugo): fuera la indicacion de permisos; sin
+        // permiso no se pinta texto, sale el dialogo del sistema.
         val scanner = scannerScreen()
-        assertTrue("texto de permiso faltante",
-            scanner.contains("if (!hasCameraPermission && !linking)") &&
-                scanner.contains("Falta el permiso de cámara para leer el QR."))
-        assertTrue("dónde activarlo",
-            scanner.contains("Ajustes > Aplicaciones > ") &&
-                scanner.contains("WhatsApp CRM > Permisos > Cámara"))
+        assertFalse("sin indicacion de permiso faltante",
+            scanner.contains("Falta el permiso de cámara"))
+        assertFalse(scanner.contains("Ajustes > Aplicaciones > "))
         // El diálogo lo sigue pidiendo la secuencia de arranque,
         // no el escáner (nada de doble diálogo).
         assertFalse("el escáner no pide el permiso por su cuenta",

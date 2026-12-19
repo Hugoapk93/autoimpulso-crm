@@ -1187,7 +1187,7 @@ fun chatListSearchTopDp(): Float =
 // reservan el despeje al final de la lista invertida (un
 // espaciador como primer ítem, que en reverseLayout queda abajo)
 // para que el último mensaje se lea completo por encima de la
-// caja: despeje 92 dp = 16 de margen inferior + 60 de alto de la
+// caja: despeje = hueco inferior de la principal + alto de la
 // píldora de texto + 16 de aire hasta el último mensaje. Dentro
 // del chat sigue sin aparecer la píldora de navegación.
 /** Margen lateral de la caja flotante del chat (v2.4.12, Hugo:
@@ -1195,8 +1195,18 @@ fun chatListSearchTopDp(): Float =
  * más espacio): 8 dp por lado, antes 16 dp. La píldora gana
  * 16 dp de ancho y el botón queda a 8 dp del borde derecho. */
 const val CHAT_FLOATING_INPUT_SIDE_MARGIN_DP = 8f
-/** Margen inferior de la caja flotante del chat, como la píldora principal. */
-const val CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP = 16f
+/** Margen inferior de la caja flotante del chat (v2.6.1, Hugo:
+ * misma posicion que la pildora principal): el MISMO hueco
+ * proporcional al borde inferior que la principal
+ * (floatingBarBottomGapDp: 15,2 dp a 360 dp, 17,4 dp a 411 dp),
+ * no 16 dp fijos. Ojo: el Scaffold del chat ademas sumaba su
+ * inset de navegacion abajo (contentWindowInsets por defecto)
+ * y por eso en el telefono la caja quedaba muy arriba aunque
+ * el margen dijera 16; eso se quito en AppScreens. */
+fun chatFloatingInputBottomMarginDp(screenWidthDp: Float): Float =
+    floatingBarBottomGapDp(screenWidthDp)
+/** Referencia a 360 dp (compatibilidad con pruebas). */
+const val CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP = 360f * 40f / 945f
 /** Sombra de la caja flotante y del botón redondo, como la píldora principal. */
 const val CHAT_FLOATING_INPUT_SHADOW_DP = 8f
 /** Esquina de la píldora de texto flotante a 360 dp: la mitad de
@@ -1224,8 +1234,8 @@ const val CHAT_FLOATING_INPUT_PILL_HEIGHT_DP = 360f * 146f / 945f
 fun chatInputButtonSizeDp(screenWidthDp: Float): Float =
     chatInputPillBaseHeightDp(screenWidthDp)
 const val CHAT_FLOATING_INPUT_BUTTON_SIZE_DP = CHAT_FLOATING_INPUT_PILL_HEIGHT_DP
-/** Despeje al final de los mensajes a 360 dp: 16 de margen +
- * 55,6 de alto + 16 de aire = 87,6 dp. */
+/** Despeje al final de los mensajes a 360 dp: 15,2 de hueco +
+ * 55,6 de alto + 16 de aire = 86,8 dp. */
 const val CHAT_FLOATING_INPUT_CLEARANCE_DP =
     CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP + CHAT_FLOATING_INPUT_PILL_HEIGHT_DP + 16f
 
@@ -1277,9 +1287,10 @@ fun chatFloatingInputClearanceDp(
     (if (hasFilterOpts) 48f else 0f)
 
 /** Borde superior de la caja flotante desde el borde inferior:
- * 16 de margen + el alto de la píldora principal a ese ancho. */
+ * el hueco de la principal + su mismo alto a ese ancho, o sea
+ * exactamente donde termina la pildora principal. */
 fun chatFloatingInputTopFromBottomDp(screenWidthDp: Float = 360f): Float =
-    CHAT_FLOATING_INPUT_BOTTOM_MARGIN_DP + chatInputPillBaseHeightDp(screenWidthDp)
+    chatFloatingInputBottomMarginDp(screenWidthDp) + chatInputPillBaseHeightDp(screenWidthDp)
 
 /** ¿El despeje deja el último mensaje entero por encima de la caja
  * flotante, con aire? Hacen falta los 76 dp de la caja más 16 dp
