@@ -209,6 +209,24 @@ data class SystemMessagesData(
     val globalErrors: GlobalErrors?
 )
 
+/** Resultado del buscador de Mensajes del sistema (v2.6.3, v33). */
+data class SystemMessageSearchHit(
+    val group: SystemMessageGroup,
+    val field: SystemMessageField,
+    val edited: Boolean
+)
+
+/**
+ * Pila de navegación de Configuración (v2.6.3, paridad v33):
+ * [page] null = menú principal; [mensajesGroup] solo dentro de
+ * Mensajes del sistema (id del grupo o «errores» para Errores
+ * globales, entrada propia dentro de Validación).
+ */
+data class ConfigNavState(
+    val page: String? = null,
+    val mensajesGroup: String? = null
+)
+
 object BotSections {
 
     // ---- v2.5.0: sistema visual v27 de escritorio (medido en
@@ -1427,6 +1445,95 @@ object BotSections {
         JSONObject().apply {
             put("systemMessages", JSONObject().apply { put(key, value.trim()) })
         }.toString()
+
+    // --------------------------------- mensajes agrupados (v2.6.3, v33)
+    // Como settings.js de escritorio: filas con conteo total y
+    // editados, editados primero dentro del grupo (orden estable:
+    // el resto conserva el orden del catálogo), marca «Editado» y
+    // buscador entre todos los grupos sin acentos. Editado = valor
+    // guardado no vacío (vacío = texto de siempre).
+
+    fun systemMessageEdited(values: Map<String, String>, key: String): Boolean =
+        !values[key].isNullOrBlank()
+
+    fun systemMessageEditedCount(
+        group: SystemMessageGroup,
+        values: Map<String, String>
+    ): Int = group.fields.count { systemMessageEdited(values, it.key) }
+
+    /** «14 mensajes · 1 editados» o «14 mensajes · sin cambios». */
+    fun systemMessageGroupSubtitle(
+        group: SystemMessageGroup,
+        values: Map<String, String>
+    ): String {
+        val edited = systemMessageEditedCount(group, values)
+        return "${group.fields.size} mensajes · " +
+            if (edited > 0) "$edited editados" else "sin cambios"
+    }
+
+    /** Editados primero, sin reordenar dentro de cada mitad. */
+    fun systemMessageFieldsEditedFirst(
+        group: SystemMessageGroup,
+        values: Map<String, String>
+    ): List<SystemMessageField> {
+        val (edited, rest) = group.fields.partition {
+            systemMessageEdited(values, it.key)
+        }
+        return edited + rest
+    }
+
+    /**
+     * Buscador entre todos los grupos (settings.js): etiqueta,
+     * grupo, valor guardado y texto por defecto, sin acentos ni
+     * mayúsculas. Consulta vacía = sin resultados (se ven las
+     * filas de grupos, como escritorio).
+     */
+    fun searchSystemMessages(
+        data: SystemMessagesData,
+        query: String
+    ): List<SystemMessageSearchHit> {
+        val q = Models.foldSearch(query)
+        if (q.isEmpty()) return emptyList()
+        val hits = mutableListOf<SystemMessageSearchHit>()
+        for (group in data.groups) {
+            for (field in group.fields) {
+                val hay = Models.foldSearch(
+                    listOf(
+                        field.label, group.title,
+                        data.values[field.key] ?: "",
+                        data.defaults[field.key] ?: ""
+                    ).joinToString(" ")
+                )
+                if (hay.contains(q)) {
+                    hits += SystemMessageSearchHit(
+                        group, field,
+                        systemMessageEdited(data.values, field.key)
+                    )
+                }
+            }
+        }
+        return hits
+    }
+
+    // --------------------------- retroceso protagonista (v2.6.3, v33)
+    /** Dentro de una sección: la píldora se oculta y manda Atrás. */
+    fun configSubsectionOpen(state: ConfigNavState): Boolean =
+        state.page != null
+
+    /**
+     * Atrás baja un nivel cada vez: Errores globales -> Validación
+     * -> Mensajes del sistema -> menú de Configuración. Null =
+     * ya en el menú: manda el regreso de sección (a Chats), sin
+     * romper el regreso por niveles de v2.6.2.
+     */
+    fun configBack(state: ConfigNavState): ConfigNavState? = when {
+        state.mensajesGroup == "errores" ->
+            ConfigNavState(page = "mensajes", mensajesGroup = "validacion")
+        state.mensajesGroup != null ->
+            ConfigNavState(page = "mensajes")
+        state.page != null -> ConfigNavState()
+        else -> null
+    }
 
     /** Referencia compacta «Del sistema» (settings.js SYSTEM_VARIABLES). */
     val SYSTEM_VAR_REFERENCE: List<Pair<String, String>> = listOf(

@@ -122,8 +122,8 @@ class V261Test {
 
     @Test fun `version y artefacto fijo`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 38"))
-        assertTrue(gradle.contains("versionName '2.6.2'"))
+        assertTrue(gradle.contains("versionCode 39"))
+        assertTrue(gradle.contains("versionName '2.6.3'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(workflow.contains("name: Build WhatsApp CRM Nativa"))
         assertTrue(workflow.contains("name: whatsapp-crm"))

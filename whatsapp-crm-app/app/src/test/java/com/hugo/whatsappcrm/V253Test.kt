@@ -103,7 +103,7 @@ class V253Test {
         // Hoja claro/oscuro del tema (--modal-bg).
         val theme = mainSrc("CrmTheme.kt")
         assertTrue(theme.contains("editorSheetBackground = Color(0xFFFFFFFF)"))
-        assertTrue(theme.contains("editorSheetBackground = Color(0xFF233138)"))
+        assertTrue(theme.contains("editorSheetBackground = Color(0xFF1C1C1C)"))
     }
 
     // ------------------------------------------ 4 burbuja editable

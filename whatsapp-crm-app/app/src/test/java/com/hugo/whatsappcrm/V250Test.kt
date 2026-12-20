@@ -49,9 +49,9 @@ class V250Test {
         for (hex in listOf("0xFFF0F2F5", "0xFF008069", "0xFF54656F", "0xFFEFEAE2", "0xFFD9FDD3")) {
             assertTrue("falta $hex claro", theme.contains(hex))
         }
-        // Oscuro v27: global #0b141a, tarjeta #111b21, encabezado
-        // #202c33, secundario #aebac1, icono verde #25d366.
-        for (hex in listOf("0xFF111B21", "0xFF202C33", "0xFFAEBAC1", "0xFF25D366")) {
+        // Oscuro v35: global #000, tarjeta #0d0d0d, encabezado
+        // #111111, secundario #b3b3b3, icono verde #25d366.
+        for (hex in listOf("0xFF000000", "0xFF0D0D0D", "0xFF111111", "0xFFB3B3B3", "0xFF25D366")) {
             assertTrue("falta $hex oscuro", theme.contains(hex))
         }
         assertTrue("formas 9/12/16/20", theme.contains("RoundedCornerShape(9.dp)") &&

@@ -24,15 +24,15 @@ import androidx.compose.ui.unit.dp
  * El tema sigue al del teléfono (isSystemInDarkTheme): en claro se
  * ve claro y en oscuro oscuro, como la captura de WhatsApp real en
  * oscuro que mandó Hugo como referencia. Los valores oscuros son los
- * de WhatsApp, medidos en la captura real (v2.4.4): fondo #0B141A,
- * cabecera #0B141A (igual que el fondo, como en la captura),
- * entrantes #1F2C34, salientes #005C4B, texto #E9EDEF, secundario
- * #8696A0, búsqueda #23282C (antes #2A3942). En oscuro ya no queda
- * azul marino (#111B21 / #1F2C34) en los fondos: el fondo de
- * pantalla es negro #0B141A en toda la app y las superficies
- * elevadas (burbujas entrantes, tarjetas, campo de texto del chat,
- * píldora flotante) siguen en #1F2C34, como en WhatsApp real, para
- * distinguirse del fondo.
+ * de WhatsApp. Desde v2.6.3 el oscuro es el negro de verdad de
+ * escritorio v35, sin tono azulado: fondo #000000 en todas las
+ * secciones, tarjetas #0d0d0d apenas por encima, entradas y
+ * burbujas entrantes #1a1a1a, cabeceras #111111 un paso mas
+ * arriba, activo/bordes #262626, modales/editor #1c1c1c, texto
+ * #f2f2f2, secundario #b3b3b3, tenue #999999, salientes #005C4B
+ * y verde WhatsApp intacto. La pildora principal sigue negra con
+ * iconos blancos y la del chat conserva su diseno confirmado.
+ * El modo claro no se toca.
  *
  * `CrmColors` sigue siendo el punto de acceso de siempre, pero ahora
  * sus valores se leen de la paleta activa (CompositionLocal): las
@@ -56,11 +56,11 @@ data class CrmPalette(
     /**
      * Tarjeta de sección (v2.2.1): color PROPIO, distinto del fondo de
      * la pantalla. Antes la tarjeta usaba `surface`, que es EXACTAMENTE
-     * el color de fondo del Scaffold (oscuro #0B141A, claro blanco),
+     * el color de fondo del Scaffold (oscuro #000000, claro blanco),
      * así que en las capturas de Hugo (Flujo, Preguntas, Agenda) las
      * tarjetas eran invisibles: todo se veía como una lista continua.
-     * Oscuro: #1F2C34 (el gris verdoso de las burbujas entrantes de
-     * WhatsApp); claro: #F0F2F5 sobre fondo blanco.
+     * Oscuro v35: #0d0d0d apenas sobre el negro; claro: blanco
+     * sobre el fondo global #f0f2f5.
      */
     val cardBackground: Color,
     /** Borde de 1 dp de la tarjeta, para separarla aunque el color
@@ -80,12 +80,12 @@ data class CrmPalette(
      */
     val floatingBarBackground: Color,
     val floatingBarContent: Color,
-    /** Borde de 1 dp de la píldora (oscuro #2A3942; en claro no se ve). */
+    /** Borde de 1 dp de la píldora (oscuro #262626; en claro gris suave). */
     val floatingBarBorder: Color,
     /**
      * Píldora de escribir del chat (v2.5.8, capturas de Hugo de
      * WhatsApp real en claro): BLANCA en claro con iconos grises y
-     * texto negro, #1F2C34 en oscuro. La grabación y su vista
+     * texto negro, #1a1a1a en oscuro v35. La grabación y su vista
      * previa usan la misma píldora.
      */
     val chatInputPillBackground: Color,
@@ -100,7 +100,7 @@ data class CrmPalette(
      * en claro): fondo blanco, nombre negro, subtitulo gris y
      * flecha negra. Solo el chat: la lista y las secciones siguen
      * con su cabecera verde de siempre (headerGreen). En oscuro,
-     * fondo #0B141A y nombre #E9EDEF, como el real oscuro.
+     * fondo #111111 y nombre #f2f2f2 (v35, sin azulado).
      */
     val chatHeaderBackground: Color,
     val chatHeaderContent: Color,
@@ -114,18 +114,18 @@ data class CrmPalette(
     val sendButtonContent: Color,
     // v2.5.0 sistema v27 (styles.css lote v27): fondo global, verde
     // oscuro de iconos/botones, verde suave de cajas de icono y
-    // encabezado de seccion (view-header: #f0f2f5 claro, #202c33 oscuro).
+    // encabezado de seccion (view-header: #f0f2f5 claro, #111111 oscuro v35).
     val globalBackground: Color,
     val primaryDark: Color,
     val primarySoft: Color,
     val sectionHeaderBackground: Color,
     // v2.5.2 tarjeta de flujo v27: cabecera --bg-secondary claro
-    // #e9edef / oscuro rgba(0,0,0,.28) sobre #111b21 = #0c1216;
-    // chip --hover-soft sobre la tarjeta (claro #f3f4f4, oscuro #1e282d).
+    // #e9edef / oscuro v35 rgba(0,0,0,.28) sobre #0d0d0d = #090909;
+    // chip --bg-input (claro #f3f4f4, oscuro #1a1a1a).
     val flowCardHeaderBackground: Color,
     val flowChipBackground: Color,
     // v2.5.3 interior del editor (modal v27): hoja --modal-bg
-    // (#ffffff claro, #233138 oscuro), X circular --hover-soft sobre
+    // (#ffffff claro, #1c1c1c oscuro v35), X circular --hover-soft sobre
     // la hoja, y rojo de la basura --danger/--danger-soft.
     val editorSheetBackground: Color,
     val editorCloseBackground: Color,
@@ -189,52 +189,52 @@ val LightPalette = CrmPalette(
 )
 
 val DarkPalette = CrmPalette(
-    headerGreen = Color(0xFF0B141A),
+    headerGreen = Color(0xFF111111),
     brandGreen = Color(0xFF00A884),
     teal = Color(0xFF00A884),
-    chatBackground = Color(0xFF0B141A),
+    chatBackground = Color(0xFF000000),
     outgoingBubble = Color(0xFF005C4B),
-    incomingBubble = Color(0xFF202C33),
-    textPrimary = Color(0xFFE9EDEF),
-    textSecondary = Color(0xFFAEBAC1),
+    incomingBubble = Color(0xFF1A1A1A),
+    textPrimary = Color(0xFFF2F2F2),
+    textSecondary = Color(0xFFB3B3B3),
     unreadBadge = Color(0xFF25D366),
     ticksBlue = Color(0xFF53BDEB),
-    ticksGrey = Color(0xFF8696A0),
-    divider = Color(0xFF222D34),
-    placeholderBg = Color(0xFF0B141A),
-    surface = Color(0xFF0B141A),
-    cardBackground = Color(0xFF111B21),
-    cardBorder = Color(0xFF2A3942),
-    searchBackground = Color(0xFF1F2C34),
-    inputBackground = Color(0xFF1F2C34),
-    inputBarBackground = Color(0xFF0B141A),
-    dayChipBackground = Color(0xFF182229),
+    ticksGrey = Color(0xFF999999),
+    divider = Color(0xFF262626),
+    placeholderBg = Color(0xFF0D0D0D),
+    surface = Color(0xFF000000),
+    cardBackground = Color(0xFF0D0D0D),
+    cardBorder = Color(0xFF262626),
+    searchBackground = Color(0xFF1A1A1A),
+    inputBackground = Color(0xFF1A1A1A),
+    inputBarBackground = Color(0xFF000000),
+    dayChipBackground = Color(0xFF1A1A1A),
     selectedIndicator = Color(0x29FFFFFF),
     errorRed = Color(0xFFF15C6D),
     floatingBarBackground = Color(0xFF000000),
     floatingBarContent = Color(0xFFFFFFFF),
-    floatingBarBorder = Color(0xFF2A3942),
-    // v2.5.8 oscuro como WhatsApp real oscuro: pildora #1F2C34
-    // (la superficie de las burbujas entrantes, no negra), iconos
-    // gris claro, texto #E9EDEF y boton redondo blanco con el
-    // microfono/avioncito negro, el inverso del claro.
-    chatInputPillBackground = Color(0xFF1F2C34),
-    chatInputPillContent = Color(0xFFE9EDEF),
-    chatInputPillPlaceholder = Color(0xFF8696A0),
-    chatInputPillIcon = Color(0xFFAEBAC1),
-    chatHeaderBackground = Color(0xFF0B141A),
-    chatHeaderContent = Color(0xFFE9EDEF),
-    chatHeaderSecondary = Color(0xFFAEBAC1),
+    floatingBarBorder = Color(0xFF262626),
+    // v2.6.3 (v35 escritorio): pildora de escribir #1a1a1a (la
+    // entrada de escritorio), iconos gris claro, texto #f2f2f2 y
+    // boton redondo blanco con el microfono/avioncito negro, el
+    // inverso del claro. Diseno y tamano intactos.
+    chatInputPillBackground = Color(0xFF1A1A1A),
+    chatInputPillContent = Color(0xFFF2F2F2),
+    chatInputPillPlaceholder = Color(0xFF999999),
+    chatInputPillIcon = Color(0xFFB3B3B3),
+    chatHeaderBackground = Color(0xFF111111),
+    chatHeaderContent = Color(0xFFF2F2F2),
+    chatHeaderSecondary = Color(0xFFB3B3B3),
     sendButtonBackground = Color(0xFFFFFFFF),
     sendButtonContent = Color(0xFF000000),
-    globalBackground = Color(0xFF0B141A),
+    globalBackground = Color(0xFF000000),
     primaryDark = Color(0xFF25D366),
     primarySoft = Color(0x2400A884),
-    sectionHeaderBackground = Color(0xFF202C33),
-    flowCardHeaderBackground = Color(0xFF0C1216),
-    flowChipBackground = Color(0xFF1E282D),
-    editorSheetBackground = Color(0xFF233138),
-    editorCloseBackground = Color(0xFF2D3A42),
+    sectionHeaderBackground = Color(0xFF111111),
+    flowCardHeaderBackground = Color(0xFF090909),
+    flowChipBackground = Color(0xFF1A1A1A),
+    editorSheetBackground = Color(0xFF1C1C1C),
+    editorCloseBackground = Color(0xFF2C2C2C),
     danger = Color(0xFFEF4444),
     dangerSoft = Color(0x14EF4444),
     isDarkTheme = true
@@ -251,7 +251,7 @@ fun CrmTheme(themeMode: String = BotSections.THEME_SISTEMA, content: @Composable
     val palette = if (dark) DarkPalette else LightPalette
     // Barra de estado (v2.4.14, pedido de Hugo): del mismo color
     // que la cabecera de la app en cada tema (claro #075E54,
-    // oscuro #0B141A), no el verde distinto del tema Material
+    // oscuro #111111 v35), no el verde distinto del tema Material
     // por defecto que se veía en sus capturas. La cabecera es
     // oscura en los dos temas, así que los iconos de la barra
     // (hora, batería) van claros y legibles en ambos: se quita
@@ -292,9 +292,18 @@ fun CrmTheme(themeMode: String = BotSections.THEME_SISTEMA, content: @Composable
                     onPrimary = Color.White,
                     secondary = palette.teal,
                     background = palette.surface,
-                    surface = palette.surface,
+                    // Diálogos/modales Material en el gris de modal
+                    // v35 (#1c1c1c), no negro sobre negro ni el
+                    // gris morado por defecto de Material.
+                    surface = palette.editorSheetBackground,
                     onBackground = palette.textPrimary,
-                    onSurface = palette.textPrimary
+                    onSurface = palette.textPrimary,
+                    surfaceVariant = Color(0xFF262626),
+                    onSurfaceVariant = palette.textSecondary,
+                    outline = Color(0xFF262626),
+                    outlineVariant = Color(0xFF262626),
+                    secondaryContainer = Color(0xFF1A1A1A),
+                    onSecondaryContainer = palette.textPrimary
                 )
             } else {
                 lightColorScheme(

@@ -3,7 +3,7 @@
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/white</item>
         <!-- Barra de estado del color de la cabecera (v2.4.14):
-             claro #075E54; en values-night, #0B141A. -->
+             claro #075E54; en values-night, #111111. -->
         <item name="android:statusBarColor">#075E54</item>
     </style>
 </resources>

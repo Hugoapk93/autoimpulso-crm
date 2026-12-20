@@ -99,19 +99,19 @@ class V240Test {
     }
 
     @Test
-    fun `la paleta oscura es la exacta de WhatsApp`() {
-        assertEquals("FF0B141A", paletteHex("chatBackground", true))
-        assertEquals("FF0B141A", paletteHex("headerGreen", true))
-        assertEquals("FF202C33", paletteHex("incomingBubble", true))
+    fun `la paleta oscura es la negra v35`() {
+        assertEquals("FF000000", paletteHex("chatBackground", true))
+        assertEquals("FF111111", paletteHex("headerGreen", true))
+        assertEquals("FF1A1A1A", paletteHex("incomingBubble", true))
         assertEquals("FF005C4B", paletteHex("outgoingBubble", true))
-        assertEquals("FFE9EDEF", paletteHex("textPrimary", true))
-        assertEquals("FFAEBAC1", paletteHex("textSecondary", true))
+        assertEquals("FFF2F2F2", paletteHex("textPrimary", true))
+        assertEquals("FFB3B3B3", paletteHex("textSecondary", true))
         assertEquals("FF00A884", paletteHex("brandGreen", true))
         assertEquals("FF25D366", paletteHex("unreadBadge", true))
-        assertEquals("FF1F2C34", paletteHex("searchBackground", true))
-        assertEquals("FF222D34", paletteHex("divider", true))
+        assertEquals("FF1A1A1A", paletteHex("searchBackground", true))
+        assertEquals("FF262626", paletteHex("divider", true))
         assertEquals("FF53BDEB", paletteHex("ticksBlue", true))
-        assertEquals("FF0B141A", paletteHex("surface", true))
+        assertEquals("FF000000", paletteHex("surface", true))
     }
 
     @Test

@@ -280,20 +280,20 @@ class V244Test {
 
     // --------------------------------------------- 3. oscuro negro real
     @Test
-    fun `en oscuro el fondo y la cabecera son negro 0B141A y la pildora 23282C, en claro nada cambia`() {
-        // Medido en la foto real de WhatsApp: fondo (11,16,20),
-        // píldora (35,40,44); texto #E9EDEF, secundario #8696A0.
-        assertEquals("FF0B141A", paletteHex("surface", true))
-        assertEquals("FF0B141A", paletteHex("headerGreen", true))
-        assertEquals("FF0B141A", paletteHex("chatBackground", true))
-        assertEquals("FF1F2C34", paletteHex("searchBackground", true))
-        assertEquals("FFE9EDEF", paletteHex("textPrimary", true))
-        assertEquals("FFAEBAC1", paletteHex("textSecondary", true))
+    fun `en oscuro el fondo es negro v35 y la cabecera 111111, en claro nada cambia`() {
+        // Escritorio v35: fondo #000, cabecera #111, entradas
+        // #1a1a1a; texto #f2f2f2, secundario #b3b3b3.
+        assertEquals("FF000000", paletteHex("surface", true))
+        assertEquals("FF111111", paletteHex("headerGreen", true))
+        assertEquals("FF000000", paletteHex("chatBackground", true))
+        assertEquals("FF1A1A1A", paletteHex("searchBackground", true))
+        assertEquals("FFF2F2F2", paletteHex("textPrimary", true))
+        assertEquals("FFB3B3B3", paletteHex("textSecondary", true))
         val dark = mainSrc("CrmTheme.kt").substringAfter("val DarkPalette")
-        assertTrue("tarjeta v27 #111B21 sobre fondo #0B141A", dark.contains("0xFF111B21"))
+        assertTrue("tarjeta #0d0d0d sobre fondo #000", dark.contains("0xFF0D0D0D"))
         // Las superficies elevadas siguen distinguiéndose del negro.
-        assertEquals("FF111B21", paletteHex("cardBackground", true))
-        assertEquals("FF202C33", paletteHex("incomingBubble", true))
+        assertEquals("FF0D0D0D", paletteHex("cardBackground", true))
+        assertEquals("FF1A1A1A", paletteHex("incomingBubble", true))
         assertEquals("FF000000", paletteHex("floatingBarBackground", true)) // v2.4.6: píldora negra
         // Claro intacto.
         assertEquals("FFFFFFFF", paletteHex("surface", false))

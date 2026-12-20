@@ -92,9 +92,9 @@ class V252Test {
         // Colores claro/oscuro de cabecera y chip en el tema.
         val theme = mainSrc("CrmTheme.kt")
         assertTrue(theme.contains("flowCardHeaderBackground = Color(0xFFE9EDEF)"))
-        assertTrue(theme.contains("flowCardHeaderBackground = Color(0xFF0C1216)"))
+        assertTrue(theme.contains("flowCardHeaderBackground = Color(0xFF090909)"))
         assertTrue(theme.contains("flowChipBackground = Color(0xFFF3F4F4)"))
-        assertTrue(theme.contains("flowChipBackground = Color(0xFF1E282D)"))
+        assertTrue(theme.contains("flowChipBackground = Color(0xFF1A1A1A)"))
     }
 
     // ------------------------------------------ sin duplicado

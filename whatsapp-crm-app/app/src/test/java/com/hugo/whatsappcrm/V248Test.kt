@@ -122,14 +122,14 @@ class V248Test {
     fun `la pildora de escribir es como WhatsApp real en claro y oscuro`() {
         val theme = mainSrc("CrmTheme.kt")
         // v2.5.8: claro blanca con texto negro e iconos grises;
-        // oscuro #1F2C34 con texto claro. Ya no negra en los dos.
+        // oscuro #1a1a1a v35 con texto claro. Ya no negra en los dos.
         val light = theme.substringAfter("val LightPalette").substringBefore("val DarkPalette")
         val dark = theme.substringAfter("val DarkPalette")
         assertTrue(light.contains("chatInputPillBackground = Color(0xFFFFFFFF)"))
         assertTrue(light.contains("chatInputPillContent = Color(0xFF111B21)"))
         assertTrue(light.contains("chatInputPillIcon = Color(0xFF54656F)"))
-        assertTrue(dark.contains("chatInputPillBackground = Color(0xFF1F2C34)"))
-        assertTrue(dark.contains("chatInputPillContent = Color(0xFFE9EDEF)"))
+        assertTrue(dark.contains("chatInputPillBackground = Color(0xFF1A1A1A)"))
+        assertTrue(dark.contains("chatInputPillContent = Color(0xFFF2F2F2)"))
         val chat = chatScreen()
         // Grabación y vista previa: píldoras negras esquina 28; la
         // de escribir usa la esquina según crezca o no (v2.4.9).

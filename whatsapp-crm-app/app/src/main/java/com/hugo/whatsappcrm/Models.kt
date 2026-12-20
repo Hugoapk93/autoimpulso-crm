@@ -1474,12 +1474,12 @@ const val DOODLE_ALPHA_DARK = 0.07f
  * Barra de estado (v2.4.14, pedido de Hugo): del mismo color que
  * la cabecera de la app en cada tema, no el verde distinto del
  * tema Material por defecto. Claro: cabecera #075E54; oscuro:
- * cabecera/fondo #0B141A. En los dos temas la cabecera es oscura,
+ * cabecera #111111 sobre fondo negro (v35). En los dos temas la cabecera es oscura,
  * así que los iconos de la barra van claros (sin
  * LIGHT_STATUS_BAR), legibles sobre ambos colores.
  */
 const val STATUS_BAR_LIGHT_ARGB = 0xFF075E54.toInt()
-const val STATUS_BAR_DARK_ARGB = 0xFF0B141A.toInt()
+const val STATUS_BAR_DARK_ARGB = 0xFF111111.toInt()
 fun statusBarColorArgb(dark: Boolean): Int =
     if (dark) STATUS_BAR_DARK_ARGB else STATUS_BAR_LIGHT_ARGB
 /** true = iconos oscuros; aquí siempre claros sobre cabecera oscura. */

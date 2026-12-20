@@ -32,7 +32,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FloatingActionButton
@@ -640,7 +643,11 @@ fun ChatListScreen(
             if (botConnected == false && qrBitmap != null) {
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1))
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (CrmColors.IsDarkTheme) {
+                            CrmColors.CardBackground
+                        } else Color(0xFFFFF8E1)
+                    )
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -1116,14 +1123,14 @@ fun ChatScreen(
 
     // Barra de estado del chat (v2.5.8): del color de la cabecera
     // del chat, como WhatsApp real (blanca con iconos oscuros en
-    // claro, #0B141A con iconos claros en oscuro). Al salir se
+    // claro, #111111 con iconos claros en oscuro v35). Al salir se
     // restaura la de la app (verde en claro) para la lista.
     val chatDarkTheme = CrmColors.IsDarkTheme
     val chatView = LocalView.current
     DisposableEffect(chatDarkTheme) {
         val window = (chatView.context as? Activity)?.window
         if (window != null) {
-            window.statusBarColor = if (chatDarkTheme) 0xFF0B141A.toInt() else 0xFFFFFFFF.toInt()
+            window.statusBarColor = if (chatDarkTheme) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
             @Suppress("DEPRECATION")
             var flags = window.decorView.systemUiVisibility
             flags = if (chatDarkTheme) {
@@ -1220,9 +1227,9 @@ fun ChatScreen(
                                 checkedThumbColor = Color.White,
                                 checkedTrackColor = CrmColors.BrandGreen,
                                 uncheckedThumbColor = Color.White,
-                                uncheckedTrackColor = Color(0xFF8696A0),
+                                uncheckedTrackColor = if (CrmColors.IsDarkTheme) Color(0xFF999999) else Color(0xFF8696A0),
                                 disabledCheckedTrackColor = CrmColors.BrandGreen.copy(alpha = 0.5f),
-                                disabledUncheckedTrackColor = Color(0xFF8696A0).copy(alpha = 0.5f)
+                                disabledUncheckedTrackColor = (if (CrmColors.IsDarkTheme) Color(0xFF999999) else Color(0xFF8696A0)).copy(alpha = 0.5f)
                             )
                         )
                     }
@@ -2310,7 +2317,7 @@ private fun ClipSheet(
             .fillMaxWidth()
             .offset(y = with(density) { dragOffsetPx.toDp() })
             .background(
-                CrmColors.Surface,
+                CrmColors.EditorSheetBackground,
                 RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
             )
             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -3682,7 +3689,17 @@ private fun FlowViewToggleButton(label: String, selected: Boolean, onClick: () -
  * lista conservan el verde que Hugo pulio (decision en NOTAS.md).
  */
 @Composable
-private fun SectionTopBar(title: String, onRefresh: () -> Unit, onBack: (() -> Unit)? = null) {
+private fun SectionTopBar(
+    title: String,
+    onRefresh: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    bigBack: Boolean = false
+) {
+    // Altura y alineación de cabecera SIN cambios (Hugo: en móvil
+    // funciona perfecto); v2.6.3 solo cambia el botón dentro de
+    // una sección de Configuración: Atrás grande en píldora, como
+    // escritorio v33 (.settings-back-btn), cabiendo en la misma
+    // cabecera de siempre.
     Row(
         modifier = Modifier.fillMaxWidth()
             .heightIn(min = BotSections.V27_HEADER_MIN_HEIGHT_DP.dp)
@@ -3690,7 +3707,24 @@ private fun SectionTopBar(title: String, onRefresh: () -> Unit, onBack: (() -> U
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (onBack != null) {
+        if (onBack != null && bigBack) {
+            Row(
+                modifier = Modifier.height(40.dp)
+                    .background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
+                    .border(1.dp, CrmColors.BrandGreen, RoundedCornerShape(999.dp))
+                    .clickable { onBack() }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WaBackIcon(color = CrmColors.PrimaryDark, iconSize = 18.dp)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Atrás", fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    color = CrmColors.PrimaryDark
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+        } else if (onBack != null) {
             WaBackIcon(color = CrmColors.PrimaryDark, iconSize = 22.dp,
                 modifier = Modifier.padding(end = 10.dp).clickable { onBack() })
         }
@@ -5947,7 +5981,13 @@ private fun CreateAppointmentDialog(
 
 // ------------------------------------------------ configuración
 /**
- * Configuración como escritorio tras v28-v32 (v2.6.2): Preferencias
+ * Configuración como escritorio tras v28-v33 y v35 (v2.6.3):
+ * Mensajes del sistema agrupado con buscador y conteos, retroceso
+ * protagonista dentro de cada sección (píldora oculta, Atrás
+ * grande única salida, aterrizaje en el menú al entrar) y oscuro
+ * negro. La cabecera móvil NO se modifica en altura ni alineación
+ * (Hugo: funciona perfecto; el punto v34 de escritorio no va en
+ * la app). Preferencias
  * (Modo Oscuro directo en el menú, Negocio, Horarios con zona
  * horaria arriba y recordatorio al final), Personalización del Bot
  * (Variables solo personalizadas + referencia «Del sistema»,
@@ -6128,7 +6168,8 @@ fun ConfigScreen(
     onExportContacts: (Uri) -> Unit = {},
     onRefreshBackups: () -> Unit = {},
     onUnlink: () -> Unit,
-    onOpenContacts: () -> Unit = {}
+    onOpenContacts: () -> Unit = {},
+    onSubsectionOpenChange: (Boolean) -> Unit = {}
 ) {
     val settings = sections.settings
     val mobile = sections.mobileStatus
@@ -6137,16 +6178,33 @@ fun ConfigScreen(
     var confirmRestoreUri by remember { mutableStateOf<Uri?>(null) }
     var confirmRestoreLocal by remember { mutableStateOf<String?>(null) }
     var pendingBackupName by remember { mutableStateOf<String?>(null) }
-    // v2.6.2 (paridad escritorio v32): null = menú; con valor, esa
-    // subsección. Páginas: negocio, horarios, variables, mensajes,
-    // respaldo, movil. Sistema/token/exportar/errores/recordatorio/
-    // URL/túnel/teléfono ya no son páginas: viven donde dice el mapa.
-    var configPage by remember { mutableStateOf<String?>(null) }
+    // v2.6.3 (paridad escritorio v33): pila de Configuración.
+    // page null = menú principal; mensajesGroup dentro de Mensajes
+    // del sistema (grupo o «errores»). Páginas: negocio, horarios,
+    // variables, mensajes, respaldo, movil.
+    var nav by remember { mutableStateOf(ConfigNavState()) }
+    val configPage = nav.page
+    // Campo al que lleva un resultado del buscador de mensajes.
+    var mensajesFocusKey by remember { mutableStateOf<String?>(null) }
 
-    // v2.6.2 (bug de Hugo): atrás desde una subsección vuelve al
-    // menú de Configuración, no sale de la app. Los diálogos de
-    // confirmación traen su propio regreso encima.
-    BackHandler(enabled = configPage != null) { configPage = null }
+    // Retroceso protagonista (v33): dentro de una sección la
+    // píldora principal se oculta (aviso a MainActivity) y el
+    // Atrás grande es la única salida. Al salir de Configuración
+    // la píldora vuelve siempre.
+    LaunchedEffect(nav) {
+        onSubsectionOpenChange(BotSections.configSubsectionOpen(nav))
+    }
+    DisposableEffect(Unit) {
+        onDispose { onSubsectionOpenChange(false) }
+    }
+
+    // Atrás baja un nivel cada vez (v2.6.2 + v33): Errores
+    // globales -> Validación -> Mensajes -> menú; en el menú
+    // manda el regreso de sección de MainActivity (a Chats).
+    // Los diálogos de confirmación traen su propio regreso encima.
+    BackHandler(enabled = nav.page != null) {
+        nav = BotSections.configBack(nav) ?: ConfigNavState()
+    }
 
     // La lista de copias se carga sola al abrir Respaldo (v32),
     // sin botón de actualizar.
@@ -6233,17 +6291,25 @@ fun ConfigScreen(
 
     Scaffold(containerColor = CrmColors.GlobalBackground, topBar = {
         SectionTopBar(
-            title = when (configPage) {
-                "negocio" -> "Información del Negocio"
-                "horarios" -> "Horarios de Atención"
-                "variables" -> "Variables Dinámicas"
-                "mensajes" -> "Mensajes del sistema"
-                "respaldo" -> "Respaldo y Restauración"
-                "movil" -> "Móvil"
+            title = when {
+                nav.mensajesGroup == "errores" -> "Errores globales"
+                nav.mensajesGroup != null ->
+                    sections.systemMessages?.groups
+                        ?.firstOrNull { it.id == nav.mensajesGroup }?.title
+                        ?: "Mensajes del sistema"
+                configPage == "negocio" -> "Información del Negocio"
+                configPage == "horarios" -> "Horarios de Atención"
+                configPage == "variables" -> "Variables Dinámicas"
+                configPage == "mensajes" -> "Mensajes del sistema"
+                configPage == "respaldo" -> "Respaldo y Restauración"
+                configPage == "movil" -> "Móvil"
                 else -> "Configuración"
             },
             onRefresh = onRefresh,
-            onBack = if (configPage != null) ({ configPage = null }) else null
+            onBack = if (nav.page != null) {
+                { nav = BotSections.configBack(nav) ?: ConfigNavState() }
+            } else null,
+            bigBack = nav.page != null
         )
     }) { padding ->
         LazyColumn(
@@ -6296,20 +6362,20 @@ fun ConfigScreen(
                                 )
                             }
                         },
-                        { ConfigMenuRow({ WaShopIcon(CrmColors.PrimaryDark, 20.dp) }, "Información del Negocio", "Nombre, asesor y ubicación") { configPage = "negocio" } },
-                        { ConfigMenuRow({ WaCalendarIcon(CrmColors.PrimaryDark, 20.dp) }, "Horarios de Atención", "Días, horas, zona horaria y recordatorio") { configPage = "horarios" } }
+                        { ConfigMenuRow({ WaShopIcon(CrmColors.PrimaryDark, 20.dp) }, "Información del Negocio", "Nombre, asesor y ubicación") { nav = ConfigNavState(page = "negocio") } },
+                        { ConfigMenuRow({ WaCalendarIcon(CrmColors.PrimaryDark, 20.dp) }, "Horarios de Atención", "Días, horas, zona horaria y recordatorio") { nav = ConfigNavState(page = "horarios") } }
                     ))
                     ConfigGroupTitle("PERSONALIZACIÓN DEL BOT")
                     ConfigMenuGroup(listOf(
-                        { ConfigMenuRow({ WaEditSquareIcon(CrmColors.PrimaryDark, 20.dp) }, "Variables Dinámicas", "Datos que el bot usa en sus mensajes") { configPage = "variables" } },
-                        { ConfigMenuRow({ WaBoltIcon(CrmColors.PrimaryDark, 20.dp) }, "Mensajes del sistema", "Textos automáticos que recibe el cliente") { configPage = "mensajes" } }
+                        { ConfigMenuRow({ WaEditSquareIcon(CrmColors.PrimaryDark, 20.dp) }, "Variables Dinámicas", "Datos que el bot usa en sus mensajes") { nav = ConfigNavState(page = "variables") } },
+                        { ConfigMenuRow({ WaBoltIcon(CrmColors.PrimaryDark, 20.dp) }, "Mensajes del sistema", "Textos automáticos que recibe el cliente") { nav = ConfigNavState(page = "mensajes") } }
                     ))
                     ConfigGroupTitle("DATOS")
                     ConfigMenuGroup(listOf(
-                        { ConfigMenuRow({ WaDocIcon(CrmColors.PrimaryDark, 20.dp) }, "Respaldo y Restauración", "Respaldo, restauración y contactos") { configPage = "respaldo" } }
+                        { ConfigMenuRow({ WaDocIcon(CrmColors.PrimaryDark, 20.dp) }, "Respaldo y Restauración", "Respaldo, restauración y contactos") { nav = ConfigNavState(page = "respaldo") } }
                     ))
                     ConfigMenuGroup(listOf(
-                        { ConfigMenuRow({ WaPhoneIcon(CrmColors.PrimaryDark, 20.dp) }, "Móvil", "Cloudflare y este teléfono") { configPage = "movil" } }
+                        { ConfigMenuRow({ WaPhoneIcon(CrmColors.PrimaryDark, 20.dp) }, "Móvil", "Cloudflare y este teléfono") { nav = ConfigNavState(page = "movil") } }
                     ))
                     // Contactos se queda aquí, como ya estaba en la app.
                     SectionCard(onClick = onOpenContacts) {
@@ -6577,6 +6643,16 @@ fun ConfigScreen(
                         SystemMessagesSection(
                             sections = sections,
                             steps = steps,
+                            openGroup = nav.mensajesGroup,
+                            focusKey = mensajesFocusKey,
+                            onOpenGroup = { groupId, fieldKey ->
+                                mensajesFocusKey = fieldKey
+                                nav = ConfigNavState(
+                                    page = "mensajes",
+                                    mensajesGroup = groupId
+                                )
+                            },
+                            onFocusConsumed = { mensajesFocusKey = null },
                             onSaveSystemMessage = onSaveSystemMessage,
                             onSaveGlobalErrors = onSaveGlobalErrors
                         )
@@ -6860,23 +6936,147 @@ fun ConfigScreen(
 }
 
 /**
- * Mensajes del sistema completo y editable (v2.6.2, paridad
- * escritorio v29-v32): grupos del servidor (Validación, Agenda
- * con solo los cinco errores y sus etiquetas, Botones, Asesor y
- * sistema), campo vacío = texto por defecto en gris, variables
- * {hora}/{fecha} visibles y Errores globales tras Validación con
- * límite + mover a a la vista y 2º/3er error tras plegable.
- * Guardar un campo no saca de la pantalla.
+ * Mensajes del sistema agrupado (v2.6.3, paridad escritorio v33):
+ * abre con buscador y los cuatro grupos como filas del menú de
+ * Configuración con conteo total/editados; clic abre SOLO ese
+ * grupo, editados primero, marca «Editado» y botón «Original»;
+ * el buscador filtra entre todos los grupos y el resultado lleva
+ * al mensaje; Errores globales es entrada propia en Validación,
+ * cerrada por defecto. Vacío = texto de siempre en gris,
+ * variables {hora}/{fecha} visibles. Guardar no saca de la
+ * pantalla.
  */
 @Composable
 private fun SystemMessagesSection(
     sections: SectionsStore,
     steps: List<FlowStep>,
+    openGroup: String?,
+    focusKey: String?,
+    onOpenGroup: (String, String?) -> Unit,
+    onFocusConsumed: () -> Unit,
     onSaveSystemMessage: (String, String, (Boolean) -> Unit) -> Unit,
     onSaveGlobalErrors: (GlobalErrors, (Boolean) -> Unit) -> Unit
 ) {
     val data = sections.systemMessages
     var status by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    // Atrás con búsqueda en la entrada de mensajes limpia primero
+    // (como los demás buscadores); dentro de un grupo manda la
+    // pila de Configuración y regresa a esta entrada.
+    BackHandler(enabled = query.isNotEmpty() && openGroup == null) { query = "" }
+    SectionStateLine(
+        loading = sections.systemMessagesLoading,
+        error = sections.systemMessagesError,
+        emptyText = "No se pudieron cargar los mensajes del sistema.",
+        isEmpty = data == null
+    )
+    if (data == null) return
+
+    if (openGroup == null) {
+        // Buscador entre todos los grupos (píldora, como v33).
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                .background(CrmColors.CardBackground, RoundedCornerShape(999.dp))
+                .border(1.dp, CrmColors.CardBorder, RoundedCornerShape(999.dp))
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            WaSearchIcon(CrmColors.TextSecondary, iconSize = 18.dp)
+            Spacer(modifier = Modifier.width(10.dp))
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "Buscar mensaje…", fontSize = 15.sp,
+                        color = CrmColors.TextSecondary
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 15.sp, color = CrmColors.TextPrimary),
+                    cursorBrush = SolidColor(CrmColors.BrandGreen),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (query.isNotEmpty()) {
+                WaCloseIcon(
+                    CrmColors.TextSecondary, iconSize = 18.dp,
+                    modifier = Modifier.clickable { query = "" }
+                )
+            }
+        }
+        if (status.isNotBlank()) {
+            Text(
+                text = status, fontSize = 13.sp, color = CrmColors.PrimaryDark,
+                modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+            )
+        }
+        val hits = remember(data, query) {
+            BotSections.searchSystemMessages(data, query)
+        }
+        if (query.isBlank()) {
+            // Cuatro grupos como filas del menú principal, con
+            // «14 mensajes · 1 editados» o «sin cambios».
+            ConfigMenuGroup(data.groups.map { group ->
+                {
+                    ConfigMenuRow(
+                        icon = { SystemMessageGroupIcon(group.id) },
+                        title = group.title,
+                        subtitle = BotSections.systemMessageGroupSubtitle(
+                            group, data.values
+                        )
+                    ) { onOpenGroup(group.id, null) }
+                }
+            })
+        } else if (hits.isEmpty()) {
+            Text(
+                text = "Sin mensajes que coincidan.", fontSize = 14.sp,
+                color = CrmColors.TextSecondary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp)
+            )
+        } else {
+            ConfigMenuGroup(hits.map { hit ->
+                {
+                    ConfigMenuRow(
+                        icon = { SystemMessageGroupIcon(hit.group.id) },
+                        title = hit.field.label,
+                        subtitle = hit.group.title +
+                            if (hit.edited) " · Editado" else ""
+                    ) { onOpenGroup(hit.group.id, hit.field.key) }
+                }
+            })
+        }
+        return
+    }
+
+    if (openGroup == "errores") {
+        GlobalErrorsCard(
+            initial = data.globalErrors ?: GlobalErrors(
+                active = true,
+                menu = ErrorRule(3, "", "", "", ""),
+                name = ErrorRule(3, "", "", "", ""),
+                date = ErrorRule(3, "", "", "", ""),
+                mediaAudio = "", mediaImage = ""
+            ),
+            steps = steps,
+            saving = sections.saving,
+            onSave = { ge ->
+                onSaveGlobalErrors(ge) { ok ->
+                    status = if (ok) "Guardado" else "No se pudo guardar"
+                }
+            }
+        )
+        if (status.isNotBlank()) {
+            Text(
+                text = status, fontSize = 13.sp, color = CrmColors.PrimaryDark,
+                modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+            )
+        }
+        return
+    }
+
+    val group = data.groups.firstOrNull { it.id == openGroup } ?: return
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -6890,45 +7090,39 @@ private fun SystemMessagesSection(
             Text(text = status, fontSize = 13.sp, color = CrmColors.PrimaryDark)
         }
     }
-    SectionStateLine(
-        loading = sections.systemMessagesLoading,
-        error = sections.systemMessagesError,
-        emptyText = "No se pudieron cargar los mensajes del sistema.",
-        isEmpty = data == null
-    )
-    if (data == null) return
-    data.groups.forEach { group ->
-        ConfigGroupTitle(group.title.uppercase())
-        ConfigCard("") {
-            group.fields.forEachIndexed { index, field ->
-                if (index > 0) {
-                    Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 10.dp))
-                }
-                SystemMessageFieldEditor(
-                    field = field,
-                    defaultText = data.defaults[field.key] ?: "",
-                    savedValue = data.values[field.key] ?: "",
-                    onSave = { value ->
-                        onSaveSystemMessage(field.key, value) { ok ->
-                            status = if (ok) "Guardado" else "No se pudo guardar"
-                        }
-                    }
-                )
+    if (group.id == "validacion") {
+        // Errores globales: entrada propia, cerrada por defecto.
+        ConfigMenuGroup(listOf({
+            ConfigMenuRow(
+                icon = {
+                    StepTypeIcon(
+                        type = "filtro", color = CrmColors.PrimaryDark,
+                        iconSize = 20.dp
+                    )
+                },
+                title = "Errores globales",
+                subtitle = "Límite, mover a y mensajes de 2º/3er error"
+            ) { onOpenGroup("errores", null) }
+        }))
+    }
+    // Editados primero al entrar; el orden no se mueve bajo Hugo
+    // mientras edita (escritorio ordena al pintar el grupo).
+    val orderedFields = remember(group.id, group.fields) {
+        BotSections.systemMessageFieldsEditedFirst(group, data.values)
+    }
+    ConfigCard("") {
+        orderedFields.forEachIndexed { index, field ->
+            if (index > 0) {
+                Divider(color = CrmColors.Divider, modifier = Modifier.padding(vertical = 10.dp))
             }
-        }
-        if (group.id == "validacion") {
-            GlobalErrorsCard(
-                initial = data.globalErrors ?: GlobalErrors(
-                    active = true,
-                    menu = ErrorRule(3, "", "", "", ""),
-                    name = ErrorRule(3, "", "", "", ""),
-                    date = ErrorRule(3, "", "", "", ""),
-                    mediaAudio = "", mediaImage = ""
-                ),
-                steps = steps,
-                saving = sections.saving,
-                onSave = { ge ->
-                    onSaveGlobalErrors(ge) { ok ->
+            SystemMessageFieldEditor(
+                field = field,
+                defaultText = data.defaults[field.key] ?: "",
+                savedValue = data.values[field.key] ?: "",
+                highlighted = focusKey == field.key,
+                onFocusConsumed = onFocusConsumed,
+                onSave = { value ->
+                    onSaveSystemMessage(field.key, value) { ok ->
                         status = if (ok) "Guardado" else "No se pudo guardar"
                     }
                 }
@@ -6937,17 +7131,89 @@ private fun SystemMessagesSection(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Icono de cada grupo, como SYSMSG_GROUP_META de escritorio. */
+@Composable
+private fun SystemMessageGroupIcon(groupId: String) {
+    when (groupId) {
+        "agenda" -> WaCalendarIcon(CrmColors.PrimaryDark, 20.dp)
+        "botones" -> WaMenuListIcon(CrmColors.PrimaryDark, iconSize = 20.dp)
+        "sistema" -> WaPhoneIcon(CrmColors.PrimaryDark, 20.dp)
+        else -> StepTypeIcon(
+            type = "filtro", color = CrmColors.PrimaryDark, iconSize = 20.dp
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun SystemMessageFieldEditor(
     field: SystemMessageField,
     defaultText: String,
     savedValue: String,
+    highlighted: Boolean = false,
+    onFocusConsumed: () -> Unit = {},
     onSave: (String) -> Unit
 ) {
     var value by remember(field.key, savedValue) { mutableStateOf(savedValue) }
     var lastSaved by remember(field.key, savedValue) { mutableStateOf(savedValue) }
-    Text(text = field.label, fontSize = 14.sp, color = CrmColors.TextPrimary)
+    // Resultado del buscador (v33): lleva al mensaje, lo resalta
+    // un momento y le da el foco, como escritorio.
+    val focusRequester = remember { FocusRequester() }
+    val bringIntoView = remember { BringIntoViewRequester() }
+    var flash by remember(field.key) { mutableStateOf(false) }
+    LaunchedEffect(highlighted) {
+        if (highlighted) {
+            flash = true
+            bringIntoView.bringIntoView()
+            delay(350)
+            focusRequester.requestFocus()
+            delay(1250)
+            flash = false
+            onFocusConsumed()
+        }
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .bringIntoViewRequester(bringIntoView)
+            .background(
+                if (flash) CrmColors.PrimarySoft else Color.Transparent,
+                RoundedCornerShape(12.dp)
+            )
+            .padding(if (flash) 8.dp else 0.dp)
+    ) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = field.label, fontSize = 14.sp, color = CrmColors.TextPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        if (value.isNotBlank()) {
+            // Marca «Editado» y botón «Original» (v33): Original
+            // vacía el campo y guarda vacío = texto de siempre.
+            Text(
+                text = "Editado", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                color = CrmColors.PrimaryDark,
+                modifier = Modifier
+                    .background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 9.dp, vertical = 2.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Original", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                color = CrmColors.TextSecondary,
+                modifier = Modifier
+                    .border(1.dp, CrmColors.CardBorder, RoundedCornerShape(999.dp))
+                    .clickable {
+                        value = ""
+                        lastSaved = ""
+                        onSave("")
+                    }
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            )
+        }
+    }
     if (field.vars.isNotEmpty()) {
         Text(
             text = field.vars.joinToString("  ") { "{$it}" },
@@ -6968,15 +7234,17 @@ private fun SystemMessageFieldEditor(
             focusedIndicatorColor = CrmColors.BrandGreen,
             unfocusedIndicatorColor = Color.Transparent
         ),
-        modifier = Modifier.fillMaxWidth().onFocusChanged { state ->
-            if (!state.isFocused && value.trim() != lastSaved.trim()) {
-                lastSaved = value.trim()
-                onSave(value)
+        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
+            .onFocusChanged { state ->
+                if (!state.isFocused && value.trim() != lastSaved.trim()) {
+                    lastSaved = value.trim()
+                    onSave(value)
+                }
             }
-        }
     )
     if (field.hint.isNotBlank()) {
         Text(text = field.hint, fontSize = 12.sp, color = CrmColors.TextSecondary)
+    }
     }
 }
 

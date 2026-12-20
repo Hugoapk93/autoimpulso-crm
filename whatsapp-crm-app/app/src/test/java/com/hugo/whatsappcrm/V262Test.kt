@@ -67,7 +67,7 @@ class V262Test {
         // saca de la subsección abierta.
         assertFalse(main.contains("key(uiTick) {"))
         // Configuración: subsección -> menú.
-        assertTrue(config().contains("BackHandler(enabled = configPage != null) { configPage = null }"))
+        assertTrue(config().contains("BackHandler(enabled = nav.page != null)"))
         // Flujo: editor -> nivel del camino.
         assertTrue(screens.contains(
             "BackHandler(enabled = selectedId != null || flowPath.isNotEmpty())"))
@@ -270,8 +270,8 @@ class V262Test {
 
     @Test fun `version 2_6_2 artefacto fijo workflow sin cambios`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 38"))
-        assertTrue(gradle.contains("versionName '2.6.2'"))
+        assertTrue(gradle.contains("versionCode 39"))
+        assertTrue(gradle.contains("versionName '2.6.3'"))
         val workflow = projectFile(".github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(workflow.lines().any { it.trim() == "name: whatsapp-crm" })
         assertTrue(workflow.lines().any { it.trim() == "name: Build WhatsApp CRM Nativa" })

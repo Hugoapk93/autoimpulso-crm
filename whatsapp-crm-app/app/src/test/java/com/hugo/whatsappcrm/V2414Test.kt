@@ -169,9 +169,9 @@ class V2414Test {
     // ----------------- 7. barra de estado del color de la app
     @Test
     fun `barra de estado del color de la cabecera en cada tema`() {
-        // Claro: cabecera #075E54; oscuro: cabecera/fondo #0B141A.
+        // Claro: cabecera #075E54; oscuro: cabecera #111111 v35.
         assertEquals(0xFF075E54.toInt(), statusBarColorArgb(dark = false))
-        assertEquals(0xFF0B141A.toInt(), statusBarColorArgb(dark = true))
+        assertEquals(0xFF111111.toInt(), statusBarColorArgb(dark = true))
         // Iconos claros legibles sobre cabecera oscura en ambos.
         assertFalse(statusBarLightIcons(dark = false))
         assertFalse(statusBarLightIcons(dark = true))
@@ -180,7 +180,7 @@ class V2414Test {
         val styles = projectFile("app/src/main/res/values/styles.xml").readText()
         assertTrue(styles.contains("android:statusBarColor\">#075E54"))
         val night = projectFile("app/src/main/res/values-night/styles.xml").readText()
-        assertTrue(night.contains("android:statusBarColor\">#0B141A"))
+        assertTrue(night.contains("android:statusBarColor\">#111111"))
     }
 
     // ----------------- versión

@@ -256,7 +256,7 @@ class MediaNullBarTest {
     }
 
     @Test
-    fun `el tema oscuro existe con los valores de WhatsApp real`() {
+    fun `el tema oscuro existe con los valores negros v35`() {
         // Paletas en CrmTheme.kt (sin inflar Compose en JVM: se lee el
         // archivo, como hace NoWebViewTest con las pantallas).
         var dir: File? = File(System.getProperty("user.dir") ?: ".").canonicalFile
@@ -268,11 +268,11 @@ class MediaNullBarTest {
         }
         val src = theme!!.readText()
         assertTrue(src.contains("isSystemInDarkTheme"))
-        assertTrue(src.contains("0xFF0B141A"))
-        assertTrue(src.contains("0xFF1F2C34"))
+        assertTrue(src.contains("0xFF000000"))
+        assertTrue(src.contains("0xFF1A1A1A"))
         assertTrue(src.contains("0xFF005C4B"))
-        assertTrue(src.contains("0xFFE9EDEF"))
-        assertTrue(src.contains("0xFF2A3942"))
+        assertTrue(src.contains("0xFFF2F2F2"))
+        assertTrue(src.contains("0xFF262626"))
         assertTrue(src.contains("0xFFEFEAE2"))
     }
 

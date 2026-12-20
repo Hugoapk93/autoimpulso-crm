@@ -162,10 +162,10 @@ class V258Test {
         assertTrue(light.contains("sendButtonContent = Color(0xFFFFFFFF)"))
         assertTrue(light.contains("incomingBubble = Color(0xFFFFFFFF)"))
         assertTrue(light.contains("outgoingBubble = Color(0xFFD9FDD3)"))
-        // Oscuro: cabecera #0B141A, pildora #1F2C34, boton inverso.
-        assertTrue(dark.contains("chatHeaderBackground = Color(0xFF0B141A)"))
-        assertTrue(dark.contains("chatHeaderContent = Color(0xFFE9EDEF)"))
-        assertTrue(dark.contains("chatInputPillBackground = Color(0xFF1F2C34)"))
+        // Oscuro v35: cabecera #111111, pildora #1a1a1a, boton inverso.
+        assertTrue(dark.contains("chatHeaderBackground = Color(0xFF111111)"))
+        assertTrue(dark.contains("chatHeaderContent = Color(0xFFF2F2F2)"))
+        assertTrue(dark.contains("chatInputPillBackground = Color(0xFF1A1A1A)"))
         assertTrue(dark.contains("sendButtonBackground = Color(0xFFFFFFFF)"))
         assertTrue(dark.contains("sendButtonContent = Color(0xFF000000)"))
         val chat = chatScreen()
@@ -208,8 +208,8 @@ class V258Test {
 
     @Test fun `version 2_5_8 artefacto fijo y dependencia de animacion`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 38"))
-        assertTrue(gradle.contains("versionName '2.6.2'"))
+        assertTrue(gradle.contains("versionCode 39"))
+        assertTrue(gradle.contains("versionName '2.6.3'"))
         assertTrue(gradle.contains("androidx.compose.animation:animation"))
         val wf = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(wf.contains("name: Build WhatsApp CRM Nativa"))

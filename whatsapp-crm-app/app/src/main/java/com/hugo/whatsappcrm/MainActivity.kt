@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,6 +79,16 @@ class MainActivity : ComponentActivity() {
 
     /** Tema (v2.5.1): sistema/claro/oscuro, guardado en SecureStore. */
     private var themeMode by mutableStateOf(BotSections.THEME_SISTEMA)
+
+    /** v2.6.3 (v33): dentro de una sección de Configuración la
+     * píldora principal se oculta y manda el Atrás grande, como
+     * el lateral oculto de escritorio. */
+    private var configSubsectionOpen by mutableStateOf(false)
+
+    /** v2.6.3 (v33): cada entrada a Configuración desde otra
+     * sección aterriza en su menú principal (key nueva), nunca
+     * atrapado en la subsección donde estaba. */
+    private var configEntryTick by mutableStateOf(0)
 
     /** Contactos guardados del bot (v2.3.0, selector del clip). */
     private var savedContacts by mutableStateOf<List<SavedContact>>(emptyList())
@@ -294,7 +305,7 @@ class MainActivity : ComponentActivity() {
                         onDelete = { appt -> deleteAppointment(appt) },
                         onReschedule = { appt, date, time -> rescheduleAppointment(appt, date, time) }
                     )
-                    Section.CONFIG -> ConfigScreen(
+                    Section.CONFIG -> key(configEntryTick) { ConfigScreen(
                         sections = sectionsStore,
                         botConnected = chatStore.botConnected,
                         lastConnError = lastConnError,
@@ -328,8 +339,9 @@ class MainActivity : ComponentActivity() {
                         } },
                         onRefreshBackups = { loadBackups() },
                         onUnlink = { unlinkMobile() },
-                        onOpenContacts = { loadContacts(); screen = AppScreen.Contacts }
-                    )
+                        onOpenContacts = { loadContacts(); screen = AppScreen.Contacts },
+                        onSubsectionOpenChange = { configSubsectionOpen = it }
+                    ) }
                     Section.CONTACTOS -> ContactsScreen(
                         contacts = savedContacts,
                         saving = sectionsStore.saving,
@@ -340,14 +352,25 @@ class MainActivity : ComponentActivity() {
                         onDelete = { contact -> deleteContact(contact) }
                     )
                 }
-                CrmBottomBar(
-                    current = s.section,
-                    onSelect = { section ->
-                        screen = AppScreen.Main(section)
-                        loadSection(section)
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
+                // v2.6.3 (v33): dentro de una sección de
+                // Configuración no hay píldora (única salida:
+                // Atrás grande); en su menú vuelve.
+                if (!(s.section == Section.CONFIG && configSubsectionOpen)) {
+                    CrmBottomBar(
+                        current = s.section,
+                        onSelect = { section ->
+                            if (section == Section.CONFIG &&
+                                s.section != Section.CONFIG
+                            ) {
+                                configEntryTick++
+                                configSubsectionOpen = false
+                            }
+                            screen = AppScreen.Main(section)
+                            loadSection(section)
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
             }
             is AppScreen.Contacts -> ContactsScreen(
                 contacts = savedContacts,

@@ -39,7 +39,7 @@ class V260Test {
         // Las filas del menu y las paginas de cada ajuste siguen.
         // v2.6.2: Movil sin titulo de grupo, Modo Oscuro en el menu.
         assertFalse(src.contains("ConfigGroupTitle(\"MÓVIL\")"))
-        assertTrue(src.contains("configPage = \"movil\""))
+        assertTrue(src.contains("nav = ConfigNavState(page = \"movil\")"))
         assertTrue(src.contains("if (configPage == \"movil\")"))
         assertTrue(src.contains("text = \"Modo Oscuro\""))
     }
@@ -93,8 +93,8 @@ class V260Test {
 
     @Test fun `version y artefacto fijo`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 38"))
-        assertTrue(gradle.contains("versionName '2.6.2'"))
+        assertTrue(gradle.contains("versionCode 39"))
+        assertTrue(gradle.contains("versionName '2.6.3'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(workflow.contains("name: Build WhatsApp CRM Nativa"))
         assertTrue(workflow.contains("name: whatsapp-crm"))

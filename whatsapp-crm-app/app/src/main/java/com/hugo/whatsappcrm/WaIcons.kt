@@ -585,7 +585,7 @@ fun WaSwitchCameraIcon(color: Color, iconSize: Dp = 24.dp, modifier: Modifier = 
  * externa ni el patron copiado de WhatsApp. El patron es
  * determinista (semilla fija por celda): no cambia al recomponer
  * ni al hacer scroll. En claro el trazo es tierra tenue sobre el
- * beige; en oscuro, blanco tenue sobre #0B141A. El tema es el de
+ * beige; en oscuro, blanco tenue sobre negro #000000. El tema es el de
  * la APP (CrmColors.IsDarkTheme, que sigue el ajuste de Hugo),
  * no solo el del sistema.
  */

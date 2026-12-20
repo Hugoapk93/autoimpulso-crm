@@ -29,10 +29,10 @@ class V255Test {
             assertTrue(g, config.contains("ConfigGroupTitle(\"$g\")"))
         assertTrue(mainSrc("AppScreens.kt").contains("private fun ConfigMenuRow"))
         for (id in listOf("negocio","horarios","variables","mensajes","respaldo","movil")) {
-            assertTrue(id, config.contains("configPage = \"$id\""))
+            assertTrue(id, config.contains("nav = ConfigNavState(page = \"$id\")"))
             assertTrue(id, config.contains("if (configPage == \"$id\")"))
         }
-        assertTrue("regreso", config.contains("onBack = if (configPage != null)"))
+        assertTrue("regreso", config.contains("onBack = if (nav.page != null)"))
         assertTrue("contactos sigue", config.contains("onOpenContacts"))
     }
 
@@ -75,8 +75,8 @@ class V255Test {
 
     @Test fun `version 2_5_5 artefacto fijo`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 38"))
-        assertTrue(gradle.contains("versionName '2.6.2'"))
+        assertTrue(gradle.contains("versionCode 39"))
+        assertTrue(gradle.contains("versionName '2.6.3'"))
         val wf = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(wf.contains("name: Build WhatsApp CRM Nativa"))
         assertTrue(wf.contains("name: whatsapp-crm"))

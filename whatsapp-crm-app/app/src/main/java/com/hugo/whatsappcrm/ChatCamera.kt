@@ -439,7 +439,7 @@ fun ChatCameraScreen(
                         val thumb = recentThumbs[uri]
                         Box(
                             modifier = Modifier.size(width = 64.dp, height = 72.dp)
-                                .background(Color(0xFF1F2C34))
+                                .background(Color(0xFF1A1A1A))
                                 .clickable {
                                     val picked = MediaPicker.readPickedFile(context, uri)
                                     if (picked == null) {

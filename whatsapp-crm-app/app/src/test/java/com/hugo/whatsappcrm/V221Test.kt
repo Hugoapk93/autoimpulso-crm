@@ -154,8 +154,8 @@ class V221Test {
         assertEquals("FFFFFFFF", hex(light, "cardBackground"))
         assertEquals("FFF0F2F5", hex(light, "globalBackground"))
         assertEquals("FFFFFFFF", hex(light, "surface"))
-        assertEquals("FF111B21", hex(dark, "cardBackground"))
-        assertEquals("FF0B141A", hex(dark, "surface"))
+        assertEquals("FF0D0D0D", hex(dark, "cardBackground"))
+        assertEquals("FF000000", hex(dark, "surface"))
         assertFalse(hex(light, "cardBorder") == hex(light, "cardBackground"))
         assertFalse(hex(dark, "cardBorder") == hex(dark, "cardBackground"))
     }
