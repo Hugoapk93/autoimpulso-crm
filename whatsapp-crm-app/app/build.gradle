@@ -21,11 +21,33 @@ android {
         applicationId 'com.hugo.whatsappcrm'
         minSdk 24
         targetSdk 33
-        versionCode 39
-        versionName '2.6.3'
+        versionCode 40
+        versionName '2.6.4'
+    }
+
+    // v2.6.4: firma FIJA. Sin esto, cada compilacion de GitHub
+    // Actions firmaba la APK debug con una clave debug nueva
+    // (maquina nueva = ~/.android/debug.keystore nuevo) y Android
+    // rechazaba instalar encima: "No se instalo la app debido a
+    // un conflicto con un paquete". Hugo tenia que desinstalar y
+    // perdia la vinculacion en cada actualizacion. Con este
+    // keystore versionado en el repo (claves estandar de debug:
+    // android/androiddebugkey, no es una clave de publicacion),
+    // toda compilacion firma igual y la actualizacion se instala
+    // encima conservando datos y vinculacion.
+    signingConfigs {
+        debug {
+            storeFile file('../keystore/debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled false
         }

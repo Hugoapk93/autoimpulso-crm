@@ -81,7 +81,8 @@ class MainActivity : ComponentActivity() {
     private var themeMode by mutableStateOf(BotSections.THEME_SISTEMA)
 
     /** v2.6.3 (v33): dentro de una sección de Configuración la
-     * píldora principal se oculta y manda el Atrás grande, como
+     * píldora principal se oculta y manda el botón de regreso
+     * minimalista de la cabecera de siempre (v2.6.4), como
      * el lateral oculto de escritorio. */
     private var configSubsectionOpen by mutableStateOf(false)
 
@@ -354,7 +355,7 @@ class MainActivity : ComponentActivity() {
                 }
                 // v2.6.3 (v33): dentro de una sección de
                 // Configuración no hay píldora (única salida:
-                // Atrás grande); en su menú vuelve.
+                // botón de regreso de la cabecera); en su menú vuelve.
                 if (!(s.section == Section.CONFIG && configSubsectionOpen)) {
                     CrmBottomBar(
                         current = s.section,

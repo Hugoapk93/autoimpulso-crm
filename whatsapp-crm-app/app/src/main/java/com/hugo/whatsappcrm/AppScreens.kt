@@ -3689,17 +3689,7 @@ private fun FlowViewToggleButton(label: String, selected: Boolean, onClick: () -
  * lista conservan el verde que Hugo pulio (decision en NOTAS.md).
  */
 @Composable
-private fun SectionTopBar(
-    title: String,
-    onRefresh: () -> Unit,
-    onBack: (() -> Unit)? = null,
-    bigBack: Boolean = false
-) {
-    // Altura y alineación de cabecera SIN cambios (Hugo: en móvil
-    // funciona perfecto); v2.6.3 solo cambia el botón dentro de
-    // una sección de Configuración: Atrás grande en píldora, como
-    // escritorio v33 (.settings-back-btn), cabiendo en la misma
-    // cabecera de siempre.
+private fun SectionTopBar(title: String, onRefresh: () -> Unit, onBack: (() -> Unit)? = null) {
     Row(
         modifier = Modifier.fillMaxWidth()
             .heightIn(min = BotSections.V27_HEADER_MIN_HEIGHT_DP.dp)
@@ -3707,24 +3697,7 @@ private fun SectionTopBar(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (onBack != null && bigBack) {
-            Row(
-                modifier = Modifier.height(40.dp)
-                    .background(CrmColors.PrimarySoft, RoundedCornerShape(999.dp))
-                    .border(1.dp, CrmColors.BrandGreen, RoundedCornerShape(999.dp))
-                    .clickable { onBack() }
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                WaBackIcon(color = CrmColors.PrimaryDark, iconSize = 18.dp)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Atrás", fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    color = CrmColors.PrimaryDark
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-        } else if (onBack != null) {
+        if (onBack != null) {
             WaBackIcon(color = CrmColors.PrimaryDark, iconSize = 22.dp,
                 modifier = Modifier.padding(end = 10.dp).clickable { onBack() })
         }
@@ -6189,7 +6162,8 @@ fun ConfigScreen(
 
     // Retroceso protagonista (v33): dentro de una sección la
     // píldora principal se oculta (aviso a MainActivity) y el
-    // Atrás grande es la única salida. Al salir de Configuración
+    // botón minimalista de regreso de siempre es la única salida
+    // (v2.6.4: la cabecera no se toca, Hugo). Al salir de Configuración
     // la píldora vuelve siempre.
     LaunchedEffect(nav) {
         onSubsectionOpenChange(BotSections.configSubsectionOpen(nav))
@@ -6308,8 +6282,7 @@ fun ConfigScreen(
             onRefresh = onRefresh,
             onBack = if (nav.page != null) {
                 { nav = BotSections.configBack(nav) ?: ConfigNavState() }
-            } else null,
-            bigBack = nav.page != null
+            } else null
         )
     }) { padding ->
         LazyColumn(

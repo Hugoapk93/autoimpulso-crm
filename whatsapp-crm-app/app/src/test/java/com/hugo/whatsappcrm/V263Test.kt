@@ -235,7 +235,8 @@ class V263Test {
         }
         assertFalse(BotSections.configSubsectionOpen(ConfigNavState()))
         assertNull(BotSections.configBack(ConfigNavState()))
-        // UI: píldora oculta dentro, Atrás grande, aterrizaje en
+        // UI: píldora oculta dentro, botón de regreso de siempre
+        // (v2.6.4 restauró la cabecera v2.6.2), aterrizaje en
         // el menú al entrar desde otra sección.
         val main = mainSrc("MainActivity.kt")
         assertTrue(main.contains(
@@ -244,8 +245,7 @@ class V263Test {
         assertTrue(main.contains("key(configEntryTick) { ConfigScreen("))
         assertTrue(main.contains("onSubsectionOpenChange = { configSubsectionOpen = it }"))
         val screens = mainSrc("AppScreens.kt")
-        assertTrue(screens.contains("bigBack = nav.page != null"))
-        assertTrue(screens.contains("text = \"Atrás\""))
+        assertFalse(screens.contains("bigBack"))
         assertTrue(screens.contains(
             "BackHandler(enabled = query.isNotEmpty() && openGroup == null)"))
         // El regreso de sección de v2.6.2 sigue intacto.
@@ -262,8 +262,10 @@ class V263Test {
         assertTrue(topBar.contains(".padding(horizontal = 16.dp, vertical = 10.dp)"))
         assertTrue(topBar.contains("verticalAlignment = Alignment.CenterVertically"))
         assertEquals(64, BotSections.V27_HEADER_MIN_HEIGHT_DP)
-        // El Atrás grande cabe en esa cabecera (40 dp).
-        assertTrue(topBar.contains("Modifier.height(40.dp)"))
+        // Botón minimalista de regreso tal cual v2.6.2 (v2.6.4).
+        assertTrue(topBar.contains("WaBackIcon(color = CrmColors.PrimaryDark, iconSize = 22.dp,"))
+        assertFalse(topBar.contains("bigBack"))
+        assertFalse(topBar.contains("Modifier.height(40.dp)"))
     }
 
     @Test fun `oscuro negro de verdad sin azulado claro intacto`() {
@@ -327,8 +329,8 @@ class V263Test {
 
     @Test fun `version 2_6_3 artefacto fijo workflow sin cambios`() {
         val gradle = projectFile("app/build.gradle").readText()
-        assertTrue(gradle.contains("versionCode 39"))
-        assertTrue(gradle.contains("versionName '2.6.3'"))
+        assertTrue(gradle.contains("versionCode 40"))
+        assertTrue(gradle.contains("versionName '2.6.4'"))
         val workflow = projectFile("../.github/workflows/build_whatsapp_crm.yml").readText()
         assertTrue(workflow.lines().any { it.trim() == "name: whatsapp-crm" })
         assertTrue(workflow.lines().any { it.trim() == "name: Build WhatsApp CRM Nativa" })
